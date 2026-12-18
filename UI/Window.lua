@@ -1359,6 +1359,7 @@ local function compareDrop(link)
 end
 
 SLASH_EZSIM1 = "/ezsim"
+SLASH_EZSIM2 = "/ezs"
 SlashCmdList.EZSIM = function(msg)
     local link=extractItemLink(msg)
     if link then compareDrop(link) else ns.Toggle() end
@@ -1406,6 +1407,24 @@ end
 -- AddonCompartmentFunc / minimap entry point.
 function EZSimToggle()
     ns.Toggle()
+end
+
+function ns.RegisterMinimap()
+    local broker=LibStub and LibStub("LibDataBroker-1.1",true)
+    local icons=LibStub and LibStub("LibDBIcon-1.0",true)
+    if not (broker and icons) then return end
+    local launcher=broker:NewDataObject("EZSim",{
+        type="launcher",
+        text="EZSim",
+        icon=MEDIA.."mark",
+        OnClick=EZSimToggle,
+        OnTooltipShow=function(tip)
+            tip:AddLine("EZSim",1,1,1)
+            tip:AddLine("Click to toggle the simulator",.8,.8,.8)
+        end,
+    })
+    ns.db.minimap=ns.db.minimap or {hide=false}
+    icons:Register("EZSim",launcher,ns.db.minimap)
 end
 
 -- With the window open and no chat edit box active, shift-clicked item links

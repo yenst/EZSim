@@ -97,8 +97,23 @@ local ns={}
 for path in io.lines("EZSim.toc") do
     if path:match("%.lua$") then assert(loadfile(path))("EZSim",ns) end
 end
+assert(SLASH_EZSIM1=="/ezsim" and SLASH_EZSIM2=="/ezs")
+local launcher
+local libs={
+    ["LibDataBroker-1.1"]={NewDataObject=function(_,name,obj)
+        assert(name=="EZSim" and obj.type=="launcher" and obj.icon:match("Media.+mark$"))
+        return obj
+    end},
+    ["LibDBIcon-1.0"]={Register=function(_,name,obj,db)
+        assert(name=="EZSim" and db==EZSimDB.minimap and not db.hide)
+        launcher=obj
+    end},
+}
+LibStub=function(id) return libs[id] end
 local events=frames[1]
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
+LibStub=nil
+assert(launcher and launcher.OnClick==EZSimToggle)
 assert(#frames==1 and not events.scripts.OnUpdate)
 local function selected() return ns.profiles[ns.db.activeProfile] end
 local function named(name)
@@ -139,7 +154,7 @@ C_SpecializationInfo=nil
 local ok,msg=pcall(ns.Snapshot)
 assert(not ok and msg:find("talents"),"missing config must explain why the sim stopped")
 C_ClassTalents.GetActiveConfigID=function() return 7 end
-SlashCmdList.EZSIM()
+launcher.OnClick(nil,"LeftButton")
 assert(EZSimWindow.height==240)
 if skinTest then
     assert(shells==1 and closes==1 and buttons==20 and ns.Theme.font=="TestFont")

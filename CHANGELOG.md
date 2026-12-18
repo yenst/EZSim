@@ -1,3 +1,8 @@
+# EZSim 0.9.6
+
+- Click the owl minimap icon to open or close EZSim.
+- Use `/ezs` as a shortcut for `/ezsim`, including item link comparisons.
+
 # EZSim 0.9.5
 
 First public release for level 60 characters on WoW Forever.

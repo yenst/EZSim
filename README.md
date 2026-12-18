@@ -22,7 +22,7 @@ The new models use simplified Lua rotations and selected talent and spell effect
 
 ## In game
 
-Open **/ezsim** or the addon compartment. The **General** tab holds your loadout, buff preset, consumables and encounter settings. Choose **Raid**, **Party** or **Self** for buffs and target debuffs. Use the flask to toggle **Consumables** independently for the model’s food, flask and other effects listed in `Data/CustomEffects.lua`. For raid buffs alone, choose Raid and uncheck Consumables. For consumables alone, choose Self and check Consumables.
+Click the owl on the minimap or in the addon compartment, or type **/ezs** or **/ezsim**. The **General** tab holds your loadout, buff preset, consumables and encounter settings. Choose **Raid**, **Party** or **Self** for buffs and target debuffs. Use the flask to toggle **Consumables** independently for the model’s food, flask and other effects listed in `Data/CustomEffects.lua`. For raid buffs alone, choose Raid and uncheck Consumables. For consumables alone, choose Self and check Consumables.
 
 Settings are saved per character. On first load, Consumables starts on for Raid and off for Party or Self. Changing presets after that keeps your choice. Switching to **Results** reopens the last completed run without starting a simulation. Changing profiles or settings clears reusable comparisons and marks that last run **Previous**. **Next** shows the setup for your next action. Hover the result label beside the DPS to review the setup used. Only the latest result is kept during the session.
 

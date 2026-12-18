@@ -7,7 +7,14 @@ from zipfile import ZipFile, ZIP_DEFLATED
 toc = Path('EZSim.toc').read_text().splitlines()
 version = next(s.split()[-1] for s in toc if s.startswith('## Version:'))
 files = [s for s in toc if s and not s.startswith('#')]
+scripts = []
+for manifest in files:
+    if manifest.endswith('.xml'):
+        scripts.extend(node.attrib['file'].replace('\\','/') for node in ElementTree.parse(manifest).findall('.//{*}Script'))
+files.extend(scripts)
 for file in files:
+    if file.endswith('.xml'):
+        continue
     subprocess.run(['luac5.1','-p',file],check=True)
 ElementTree.parse('Bindings.xml')
 Path('dist').mkdir(exist_ok=True)

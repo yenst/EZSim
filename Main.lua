@@ -322,6 +322,7 @@ events:SetScript("OnEvent",function(self,event,addon)
         if db.consumables==nil then db.consumables=db.preset=="raid" end
         db.cap=math.max(100,math.min(500,math.floor((tonumber(db.cap) or 500)/100)*100))
         EZSimDB,ns.db=db,db
+        ns.RegisterMinimap()
     elseif event=="PLAYER_LOGIN" then
         self:UnregisterEvent(event)
         loadProfiles(ns.db)
