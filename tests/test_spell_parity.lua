@@ -1,0 +1,62 @@
+local ns=dofile("tests/load.lua")
+assert(loadfile("tests/builds.lua"))("EZSim",ns)
+local function kit(name)
+    local c=ns.Builds[name]
+    c.preset,c.consumables,c.areas="self",false,{}
+    for slot,g in pairs(c.gear) do c.gear[slot]=ns.Parse("item:"..g[1]..":"..g[2]) end
+    return c
+end
+
+local prot=kit("Protection")
+local function block(stats)
+    ns.Items[999998]={11,0,stats,0,0,0,0,0,0}
+    return ns.Build(prot,11,ns.Parse("item:999998")).blockRate
+end
+prot.preset="raid" -- full Holy Shield coverage isolates rating changes
+local base=block({})
+-- Five rating points give 1% block and the boss swings every two seconds.
+assert(math.abs(block({[23]=5})-base-.005)<1e-8)
+assert(math.abs(block({[22]=10})-base-.002)<1e-8)
+
+-- A two-handed damage proc rolls on Holy Strike as well as autos.
+local thunder=ns.Build(prot,16,ns.Parse("item:17223"))
+local gearProc
+for i,name in ipairs(thunder.sources) do
+    if name=="Gear procs" then gearProc=thunder.actions[i] end
+end
+assert(gearProc and gearProc.amount/gearProc.cd>200*1.5/60)
+
+local mage=kit("Mage")
+mage.gear={[16]=mage.gear[16]} -- isolate costs from dungeon-set mana procs
+local a=ns.Build(mage).priority[1]
+mage.talents["Arcane Concentration"]=0
+local b=ns.Build(mage).priority[1]
+assert(math.abs(a.cost/b.cost-(1-.10*(1-a.miss)))<1e-8)
+
+-- Evocation multiplies Spirit regen only. MP5 still ticks normally.
+local initial=ns.Build(mage)
+ns.Items[999998]={11,0,{[31]=15},0,0,0,0,0,0}
+local mp5=ns.Build(mage,11,ns.Parse("item:999998"))
+assert(initial.restore==mp5.restore and math.abs(mp5.regen-initial.regen-3)<1e-8)
+
+-- Same gear both ways. Only the 5pc Lightning Mastery cooldown changes.
+local ele=kit("Elemental")
+for i,id in ipairs({280963,280962,280961,280958,280960,16670,16671,16673}) do
+    local slots={1,3,5,10,7,8,9,6}
+    ele.gear[slots[i]]=ns.Parse("item:"..id)
+end
+local on=ns.Build(ele)
+ns.Items[280960][2]=0
+local off=ns.Build(ele)
+ns.Items[280960][2]=2111
+assert(on.masteryCD==90 and off.masteryCD==120)
+assert(on.priority[1].focus)
+local gain=0
+for i=1,100 do
+    local seed=104729*i+7919
+    local dps=ns.Fight(on,seed)
+    assert(dps==ns.Fight(on,seed))
+    gain=gain+dps-ns.Fight(off,seed)
+end
+assert(gain>0,"Elemental 5pc should gain damage on the reference loadout")
+print("Protection rating, Mage Clearcasting and Elemental Mastery passed")

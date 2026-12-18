@@ -4,13 +4,15 @@
 
 An experimental, on-demand level 60 DPS and gear simulator on WoW Forever (interface 16001). Runs locally in Lua 5.1.
 
-**Level 60 accuracy** — The 5% target is tested on 34 individual WoWSims reference profiles. This covers one representative build per new model with and without raid buffs, plus eight Retribution cases. Gear swaps can exceed 5% even when the baseline passes. The 95% interval describes random sampling noise only. Model errors can be larger.
+**Level 60 accuracy** — The 5% total DPS target is tested on 34 WoWSims reference profiles, 258 tier builds and 2,464 single-item swaps. This covers one representative build per new model with and without raid buffs, plus eight Retribution cases. Gear swaps can exceed 5% even when the baseline passes. The 95% interval describes random sampling noise only. Model errors can be larger.
 
 Live sims and profile saves require level 60. On an alt, choose a saved level 60 profile to compare gear. Older low-level profiles remain in saved data and are hidden from the picker.
 
 **Tier sets** — Drop and bag comparisons recalculate T0, T0.5 and T1 bonuses across all 36 Forever class sets. Hover a swap to see which bonuses it adds or removes. Choose the matching creature type in Encounter for conditional T1 damage. Some procs and cooldowns use average uptime. Bonuses to abilities outside the simulated rotation can show zero gain. Healing, threat and survival are outside the DPS score.
 
 **Other gear** — Gear comparisons include Devilsaur hit, crafted and PvP sets, weapon damage enchants, scopes, extra attacks and selected summoned guardians. Live scans record Tailoring, Leatherworking and Blacksmithing for profession bonuses. Resave older profiles on their original characters to pick these up. Missing profession data disables those bonuses.
+
+**Warrior ranks** — Live scans check for Revenge and Heroic Strike book ranks. Resave older Warrior profiles to record them.
 
 **Rogue finishers** — Click the Rogue label on General to switch between Eviscerate only (the reference default) and maintaining Slice and Dice. Results show Slice and Dice uptime. With Consumables enabled, the Combat preset applies Instant Poison VI to the main hand and Deadly Poison IV to the off hand, and uses Thistle Tea. Live scans check for Eviscerate IX. Resave older Rogue profiles to capture the book rank.
 
@@ -108,6 +110,7 @@ lua5.1 tests/run_all.lua
 lua5.1 tests/test_parity.lua
 lua5.1 tests/model_comparison.lua
 lua5.1 tools/sets.lua
+lua5.1 tools/swaps.lua tests/swaps.tsv --strict
 lua5.1 tests/test_perf.lua --strict
 python3 tools/package.py
 ```
@@ -116,21 +119,21 @@ The general suite covers the engine, mocked client, scheduler and timing reports
 
 ### Independent gear comparison
 
-The optional sweep needs Go and generated protobuf bindings in the pinned Forever checkout. The Go overlay collects the upstream test requests, damage by ability, cast counts and resources without changing upstream source files. Keep the output directory outside the addon.
+Rebuilding the frozen swap reference needs Go and generated protobuf bindings in the pinned Forever checkout. The Go overlay collects the upstream test requests, damage by ability, cast counts and resources without changing upstream source files. Keep the output directory outside the addon.
 
 ```sh
 root=/path/to/wowsims/forever
 out=$(mktemp -d)
 python3 tools/reference.py "$root" "$out"
-lua5.1 tools/swaps.lua | python3 tools/swap_inputs.py "$out" > "$out/inputs"
+lua5.1 tools/swaps.lua --inputs | python3 tools/swap_inputs.py "$out" > "$out/inputs"
 runner="$PWD/tools/swaps.go"
-(cd "$root" && go run -tags=with_db "$runner" < "$out/inputs" > "$out/swaps.tsv")
-lua5.1 tools/swaps.lua "$out/swaps.tsv"
+(cd "$root" && EZSIM_ITERATIONS=200 go run -tags=with_db "$runner" < "$out/inputs" > "$out/swaps.tsv")
+lua5.1 tools/swaps.lua "$out/swaps.tsv" --strict
 ```
 
-The sample uses 160 evenly spaced eligible item IDs per model, the first available slot and no new enchant. Each comparison uses the unbuffed profile. The Lua quick comparison runs 100 fights. WoWSims uses its test settings of 20 fights. The report separates absolute DPS error from the direction of changes of at least 5% in WoWSims. Most sampled items are downgrades, so upgrades are counted separately.
+The frozen sample contains the original 160 swaps per model and 16 more per model drawn after the item catalog expanded. Each swaps one item into the first eligible slot of an unbuffed profile, with no new enchant. Lua runs 100 fights per item and Go runs 200. Run without `--inputs` to draw a new sample of 160 per model. The addon package excludes these fixtures.
 
-On the pinned revision, 2,210 of 2,240 swaps were within 5% absolute DPS. The worst miss was 8.1% for Protection Warrior with item 272598. All 619 reference changes of at least 5% had the same direction, including 31 upgrades. At a 1% minimum change the direction matched in 1,798 of 1,835 cases. Losing Devilsaur hit on the Hunter glove swap costs 1.84% here and 4.70% in Go. These figures use the same original 2,240 inputs so they exclude newly admitted low item level pieces. The combat models were iterated using these examples, so this is a regression check and cannot establish accuracy for unseen builds.
+CI requires every frozen swap to land within 5% of Go total DPS and every reference change of at least 2% to agree in direction. In the 2,464 swaps, 635 changed DPS by at least 5%, including 39 upgrades. A few swaps around 1% still point the wrong way. These examples guided development, so passing the checks cannot establish accuracy for unseen builds. The Protection Paladin raid fixture matches the Go Dark Rune selection. The in-game consumable preset also includes flasks, food and elixirs.
 
 The set comparison uses 258 progressive gear changes across 36 sets. Run `lua5.1 tools/sets.lua tests/sets.tsv --all` for individual results. The isolated check keeps item stats fixed and removes just the newly reached bonus in each engine. It divides the difference between the two gains by Go DPS before the bonus. Small gains can still have the wrong sign. See tools/sets.lua for fixture regeneration instructions.
 

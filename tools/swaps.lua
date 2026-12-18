@@ -9,6 +9,14 @@ for _,c in pairs(ns.Builds) do
     for slot,g in pairs(c.gear) do c.gear[slot]=ns.Parse("item:"..g[1]..":"..g[2]..":::::"..(g[3] or 0)) end
 end
 ns.Builds.Retribution=ns.Profile(false,"self","Human")
+if arg[1]=="--inputs" then
+    -- Replay the frozen sample even when the eligible catalog grows.
+    for line in io.lines("tests/swaps.tsv") do
+        local name,pos,id=line:match("^(.-)\t(%d+)\t(%d+)\t")
+        print(name,pos,id,ns.Items[tonumber(id)][5])
+    end
+    return
+end
 if not arg[1] then
     for model,c in pairs(ns.Builds) do
         local options={}
@@ -30,7 +38,7 @@ if not arg[1] then
     return
 end
 local all,significant,correct,within=0,0,0,0
-local loaded={}
+local loaded,seen={},{}
 local counts,matches={0,0,0,0},{0,0,0,0}
 local function average(s)
     local sum=0
@@ -41,6 +49,9 @@ local worst,example=0,""
 local upgrades,hits=0,0
 for line in io.lines(arg[1]) do
     local name,pos,id,base,swap=line:match("^(.-)\t(%d+)\t(%d+)\t(%S+)\t(%S+)$")
+    local key=name.."\t"..pos.."\t"..id
+    assert(not seen[key] and tonumber(base)>0 and tonumber(swap)>0,line)
+    seen[key]=true
     local c=assert(ns.Builds[name])
     local slot=slots[tonumber(pos)]
     local old=loaded[name]
@@ -60,6 +71,7 @@ for line in io.lines(arg[1]) do
     if arg[2]=="--all" then print(name,id,ref,predicted) end
     all=all+1
     local error=math.abs(nextDps/swap-1)
+    if error>.05 then print("DPS mismatch",name,id,nextDps,swap) end
     if error>worst then worst,example=error,name.." item "..id end
     old.count=old.count+1
     if error<=.05 then within=within+1 old.matched=old.matched+1 end
@@ -76,9 +88,14 @@ for line in io.lines(arg[1]) do
 end
 for name in pairs(ns.Builds) do
     local old=assert(loaded[name],name)
-    assert(old.count==160)
+    assert(old.count==176 or (arg[2]~="--strict" and old.count==160),name.." incomplete swap fixture")
     print(name,old.matched,old.count)
 end
 print(("Worst absolute error %.1f%% (%s). Upgrades found %d/%d"):format(worst*100,example,hits,upgrades))
 print(("Within 5%% absolute DPS %d/%d. Direction correct for >=5%% changes %d/%d"):format(within,all,correct,significant))
 for i=1,4 do print(("Direction correct for >=%d%% changes %d/%d"):format(i,matches[i],counts[i])) end
+if arg[2]=="--strict" then
+    assert(all==2464 and within==all,"Absolute DPS outside the 5% swap tolerance")
+    assert(counts[2]>0 and matches[2]==counts[2],"Incorrect direction for a change of at least 2%")
+    assert(significant>0 and correct==significant,"Incorrect direction for a change of at least 5%")
+end

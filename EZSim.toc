@@ -37,6 +37,7 @@ Specs/TierOne.lua
 Specs/OtherSets.lua
 Specs/ClassSets.lua
 Specs/CasterSets.lua
+Specs/Relics.lua
 Specs/PaladinRet.lua
 Specs/Rotations.lua
 Specs/Poisons.lua

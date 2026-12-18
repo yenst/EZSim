@@ -16,7 +16,9 @@ print(outside.." experimental models outside "..limit.."% of upstream NoBuffs ex
 print("Standalone raid timings per 100 fights, 500 fights per sample")
 local misses=0
 for name,c in pairs(ns.Builds) do
-    c.preset,c.consumables="raid",true
+    -- Protection FullBuffs requests only a Dark Rune. Keep the broader
+    -- addon consumable preset available for live comparisons.
+    c.preset,c.consumables="raid",name=="Protection" and {[12662]=true} or true
     local s=ns.Build(c)
     local fight=ns.Fight
     fight(s,42)

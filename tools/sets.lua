@@ -74,3 +74,4 @@ print(("%d sets. Total DPS within 5%% %d/%d. Worst %.1f%% (%s)"):format(groups,p
 print(("Isolated bonus differences within 5%% of pre-bonus Go DPS %d/%d"):format(close,defined))
 print(("Isolated differences within 1%% of pre-bonus Go DPS %d/%d. Worst %.2f%% (%s)"):format(withinOne,defined,largest,case))
 assert(defined==122 and close==defined,"Missing or inaccurate modeled tier breakpoint")
+assert(passed==total,"Total DPS outside the 5% tier tolerance")

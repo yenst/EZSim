@@ -37,6 +37,7 @@ end
 
 function ns.UseBonus(s,a,v)
     if v.mana then a[31]=a[31]+5*v.mana/180 end
+    if v.spellCrit then a[55]=a[55]+v.spellCrit end
     if v.sp then a[5]=a[5]+v.sp end
     if v.haste then a[19]=a[19]+1000*v.haste end
     if v.physical then
@@ -63,6 +64,64 @@ function ns.UseActions(s)
             d.amount=d.amount*(1+s.petUse)
         elseif s.destruction and (name=="Shadow Bolt" or name=="Immolate" or name=="Searing Pain") then
             d.crit=d.crit+s.destruction
+        end
+    end
+end
+
+function ns.EquipmentBonus(s,c,a,id,slot)
+    local v=ns.EquipmentEffects[id]
+    if not v then return end
+    local tank=c.model=="Protection" or c.model=="Prot Warrior" or c.model=="Feral Bear"
+    if v.stationarySP then a[5]=a[5]+v.stationarySP end
+    if v.executeCrit then
+        local bonus=v.executeCrit*v.portion
+        a[54],a[55]=a[54]+bonus,a[55]+bonus
+    end
+    if v.cost then s.costFactor=v.cost end
+    if v.offHit then s.offHit=v.offHit end
+    if v.petDamage then s.petDamage=(1+(s.petDamage or 0))*(1+v.petDamage)-1 end
+    if v.petCrit then s.petCrit=v.petCrit end
+    if tank and v.reflect then s.reflect=(s.reflect or 0)+v.reflect end
+    if tank and v.block then s.blockProc=(s.blockProc or 0)+v.block end
+    if v.onHitMana and c.model=="Protection" then a[31]=a[31]+5*v.onHitMana/(v.icd+2/v.chance) end
+    if v.meleeMana then a[31]=a[31]+v.meleeMana*v.ppm/12*(s.family==4 and 3 or 1) end
+    if v.spellMana then a[31]=a[31]+v.spellMana*v.ppm/12 end
+    if v.mana then
+        a[31]=a[31]+5*v.mana/180
+        a[3]=a[3]-v.intPenalty*v.duration/180
+    end
+    if v.retry then s.retry,s.retryHand,s.retryICD=v.retry,slot,v.icd end
+    if v.resetShots then s.resetShots=true end
+    if v.stacks then
+        -- Each complete group of landed melee hits grants Perfected Form.
+        local hits=180*(1/s.speed+1/6)*.9
+        local triggers=math.floor(hits/v.stacks)
+        local uptime=math.min(triggers*v.duration,180-180*v.stacks/hits)/180
+        for _,k in ipairs({0,1,2,3,13}) do a[k]=a[k]+v.allStats*uptime end
+        s.perfected=triggers*v.damage/180
+    end
+end
+
+function ns.EquipmentActions(s,c)
+    if not (s.costFactor or s.offHit or s.petDamage or s.petCrit or s.retry or s.resetShots) then return end
+    for i,d in ipairs(s.actions) do
+        local name=s.sources[i]
+        if s.costFactor and not d.passive and d.magic then
+            d.cost=d.cost*s.costFactor
+            if d.lowCost then d.lowCost=d.lowCost*s.costFactor end
+        end
+        if name=="Pet" then
+            d.amount=d.amount*(1+(s.petDamage or 0))
+            d.crit=d.crit+(s.petCrit or 0)
+        elseif (name=="Off hand" or name=="Shank") and s.offHit then
+            d.miss=math.max(s.dodgeFloor or 0,d.miss-s.offHit)
+        elseif s.resetShots and (name=="Aimed Shot" or name=="Multi-Shot" or name=="Arcane Shot") then
+            -- One extra cooldown over 180s from Refocus.
+            d.cd=d.cd/(1+d.cd/180)
+        end
+        if s.retry and name==(s.retryHand==16 and "White" or "Off hand") then
+            local rate=math.max(0,d.miss-(s.dodgeFloor or 0))*s.retry/d.cd
+            d.amount=d.amount*(1+d.cd*rate/(1+rate*s.retryICD))
         end
     end
 end

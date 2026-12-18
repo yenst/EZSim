@@ -117,12 +117,13 @@ function ns.Build(c, slot, replacement, omit)
                     s.procs[#s.procs].hand=i
                 end
                 -- Protection schedules its own Siphon Health from seal hits.
-                if not (c.model=="Protection" and i==16 and ns.SiphonHealth[g.id]) then
+                if not (c.model=="Protection" and i==16 and ns.SiphonHealth[g.id]) and (s.generic or not ns.LightningShieldProc[g.id]) then
                     effects(s,ns.Custom[g.id] or ns.Procs[g.id],i==16,g.id,condition and condition.proc)
                 end
                 if not ns.Custom[g.id] then effects(s,ns.OnUse[g.id],false,g.id,condition and condition.use) end
                 if ns.UseBonuses[g.id] then ns.UseBonus(s,a,ns.UseBonuses[g.id]) end
                 ns.SpecialItem(s,c,a,g.id,i,effects,omit)
+                ns.EquipmentBonus(s,c,a,g.id,i)
                 if i==18 then libram=g.id end
                 if i==10 then gloves=g.id end
             end
@@ -145,10 +146,11 @@ function ns.Build(c, slot, replacement, omit)
     ns.OtherSetStats(s,c,a,effects)
     ns.ClassSetStats(s,c,a)
     ns.CasterSetStats(s,c,a)
+    ns.RelicStats(s,c,a,libram,gloves,slot,replacement)
     local justice = counts[2106] or 0
     if (counts[1673] or 0)>=4 or (counts[188] or 0)>=5 then effects(s,ns.Soulforge,false) end
     if c.consumables then
-        local _,stats=ns.ConsumablesFor(c.model)
+        local _,stats=ns.ConsumablesFor(c.model,c.consumables)
         add(a,stats)
         if type(omit)=="table" then
             for stat,value in pairs(omit) do a[stat]=a[stat]-value end
@@ -162,7 +164,7 @@ function ns.Build(c, slot, replacement, omit)
         a[31]=a[31]+5*casts*castEnchant.chance*castEnchant.mana
     end
     if s.generic then
-        if c.consumables then ns.ResourceItems(s,c.model,omit) end
+        if c.consumables then ns.ResourceItems(s,c.model,omit,c.consumables) end
         ns.CasterBuffs(c,a,omit)
         return ns.PrepareDamage(s,c,a,slot,replacement,omit)
     end
@@ -185,6 +187,7 @@ function ns.Build(c, slot, replacement, omit)
     s.mana = 1232+15*int+a[30]
     -- Reverence retains a fraction of Spirit regeneration while casting.
     local spirit=floor((75+a[13]+mark+(raid and 40 or 0))*kings)
+    if race=="Human" then spirit=spirit*1.1 end
     if castEnchant and castEnchant.spirit then
         spirit=spirit*(1+castEnchant.spirit*(1-(1-castEnchant.chance)^(.25*castEnchant.duration)))
     end
@@ -194,20 +197,21 @@ function ns.Build(c, slot, replacement, omit)
     local holy = instant*(1-.2*(t["Holy Conduit"] or 0))
     s.sealCost = ((t["Seal of Command"] or 0)>0 and 210 or 200)*instant*(libram==249442 and .95 or 1)
     s.favor = (t["Divine Favor"] or 0)>0
-    s.shadowOil = c.consumables and (not ns.ShadowOilStats or omit~=ns.ShadowOilStats)
+    s.shadowOil = c.consumables and (type(c.consumables)~="table" or c.consumables[3824]) and (not ns.ShadowOilStats or omit~=ns.ShadowOilStats)
     s.shadowOffset = a[5]+a[11]-s.sp
-    s.chili = c.consumables and (not ns.ChiliStats or omit~=ns.ChiliStats)
+    s.chili = c.consumables and (type(c.consumables)~="table" or c.consumables[12217]) and (not ns.ChiliStats or omit~=ns.ChiliStats)
     s.fireOffset = a[5]+a[7]-s.sp
     s.judgeCost = 90.72*instant
     s.groundCost,s.hammerCost,s.exoCost,s.shockCost = 565*holy,425*holy,345*holy,325*instant
     s.hp = 1381+20+15*(sta-20)+a[29]
-    s.skill = race=="Human" and (w[4]==4 or w[4]==9) and 5 or 0
+    -- Forever Human racial grants one point of physical and spell crit.
+    local racialCrit=race=="Human" and .01 or 0
     s.expertise = a[21]/1000+a[67]/100
-    s.skill = s.skill+a[78]
+    s.skill = a[78]
     s.hit = a[52]/100+a[17]/1000+.01*(t.Precision or 0)
     s.spellhit = .04*(t["Divine Precision"] or 0)+(a[49]+a[53])/100+a[17]/1000
-    s.crit = a[54]/100+.007+agi*.000506+a[18]/1400+.02*(t.Conviction or 0)+(raid and omit~="crit" and .03 or 0)
-    s.spellcrit = a[55]/100+.035+int*.000167+a[18]/1400+(raid and omit~="crit" and .03 or 0)
+    s.crit = racialCrit+a[54]/100+.007+agi*.000506+a[18]/1400+.02*(t.Conviction or 0)+(raid and omit~="crit" and .03 or 0)
+    s.spellcrit = racialCrit+a[55]/100+.035+int*.000167+a[18]/1400+(raid and omit~="crit" and .03 or 0)
     s.haste = a[60]/100+a[19]/1000+(s.guardian and s.guardian.meleeHaste or 0)
     s.armor = math.max(0,3731-(omit=="armor" and 0 or raid and 3360 or party and 2250 or 0)-a[20])
     s.jotc = (ns.Spells[20303][1][1]+(libram==23203 and 33 or 0)+(ns.Gloves[gloves] and 20 or 0))
@@ -217,6 +221,11 @@ function ns.Build(c, slot, replacement, omit)
     s.judgeMult = libram==272435 and 1.04 or 1
     s.shockCrit = libram==279248 and .06 or 0
     s.damageMult = libram==249397 and mob==8 and 1.01 or 1
+    if s.costFactor then
+        for _,key in ipairs({"sealCost","judgeCost","groundCost","hammerCost","exoCost","shockCost"}) do
+            s[key]=s[key]*s.costFactor
+        end
+    end
     ns.Prepare(s)
     if s.mainEnchant then
         s.weaponFlat=s.weaponFlat+s.mainEnchant*(1-math.max(0,.17-s.spellhit))*(1+.5*s.spellcrit)

@@ -1,7 +1,7 @@
 local ns=dofile("tests/load.lua")
 local c=ns.Profile()
 local s=ns.Build(c)
-assert(s.two and s.twist and s.command and s.skill==5 and s.judgeCD==8)
+assert(s.two and s.twist and s.command and s.skill==0 and s.judgeCD==8)
 assert(s.sorCoef==.12 and s.rangedPenalty==.06 and s.vengeance==.03)
 assert(ns.Build(c,16,ns.Parse("item:11684")).sorCoef==.10)
 assert(ns.Build(c,18,ns.Parse("item:272435")).judgeMult==1.04)

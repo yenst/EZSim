@@ -119,6 +119,15 @@ function ns.Snapshot(forceLive)
     local c = {class=class,model=model,gear={},talents={},race=saved and saved.race or select(2,UnitRace("player")),
         preset=ns.db.preset,mob=ns.db.mob,family=ns.db.family,areas=ns.db.areas,consumables=ns.db.consumables}
     c.professions=saved and (saved.professions or {}) or professions()
+    if class=="WARRIOR" then
+        if saved then
+            c.bookRevenge,c.bookHeroic=saved.bookRevenge,saved.bookHeroic
+        else
+            local known=C_SpellBook and C_SpellBook.IsSpellKnown or IsSpellKnown
+            c.bookRevenge=known and known(25288) or false
+            c.bookHeroic=known and known(25286) or false
+        end
+    end
     if class=="ROGUE" then
         c.useSlice=ns.db.useSlice==true
         if saved then c.bookEvis=saved.bookEvis

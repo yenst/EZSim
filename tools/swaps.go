@@ -31,6 +31,7 @@ func main() {
 	var req proto.RaidSimRequest
 	var path string
 	var base float64
+	iterations := os.Getenv("EZSIM_ITERATIONS")
 	for scanner.Scan() {
 		parts := strings.Split(scanner.Text(), "\t")
 		if path != parts[4] {
@@ -38,6 +39,14 @@ func main() {
 			data, err := os.ReadFile(path)
 			check(err)
 			check(protojson.Unmarshal(data, &req))
+			if iterations != "" {
+				n, err := strconv.ParseInt(iterations, 10, 32)
+				check(err)
+				if n < 1 {
+					panic("iterations must be positive")
+				}
+				req.SimOptions.Iterations = int32(n)
+			}
 			base = dps(&req)
 		}
 		slot, err := strconv.Atoi(parts[1])

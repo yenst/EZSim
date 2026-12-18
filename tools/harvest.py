@@ -29,7 +29,7 @@ def emit(name, data, path=None):
 def stats(values):
     if isinstance(values,list):
         values = dict(enumerate(values))
-    return {int(k):v for k,v in values.items() if v and int(k) in (0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,24,20,21,29,30,31,37)}
+    return {int(k):v for k,v in values.items() if v and int(k) in (0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,29,30,31,37)}
 
 
 def attributes(record, values):
@@ -147,7 +147,7 @@ for i in db['items']:
     if not mask:
         continue
     opt = i.get('scalingOptions',{}).get('0',{})
-    if slot!=14 and opt.get('ilvl',0)<45 and i['id'] not in (9449,10758) and i.get('setId') not in (161,163,2131,2133,2134):
+    if slot!=14 and opt.get('ilvl',0)<45 and i['id'] not in (9449,10758) and i.get('setId') not in (161,162,163,221,2131,2133,2134):
         continue
     key, group = i['id'], i.get('setId',0)
     if group:
@@ -253,7 +253,7 @@ emit('RaceStats',rows(base,'Race'))
 ranks={}
 for sid in (603,11713,18881,1316697,11661,11780,408511,10057,10058,1277328,1239700,18809,10436,10392,20662,9904,9896,1235827,1238070,1322605,9912,25298,9830,31018,9881,9908,15208,10605,10414,17364,10947,18807,10894,1309636,
             25304,25306,25346,25345,25307,25311,25309,1293813,20904,14287,2643,25295,11294,31016,
-            25300,1241584,23894,21553,1680,23925,25288,25286,1239570,20414,20418,20423,10333,20924,20286,10314):
+            25300,1241584,23894,21553,1680,23925,11601,11567,25288,25286,1239570,20414,20418,20423,10333,20924,20286,10314):
     h=headers[sid]
     vals=[]
     for e in effects[sid]:

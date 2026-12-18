@@ -1,0 +1,61 @@
+local ns=dofile("tests/load.lua")
+assert(loadfile("tests/builds.lua"))("EZSim",ns)
+for _,c in pairs(ns.Builds) do
+    c.preset,c.consumables,c.areas="self",false,{}
+    for slot,g in pairs(c.gear) do c.gear[slot]=ns.Parse("item:"..g[1]..":"..g[2]) end
+end
+local function check(model,id,mob,slot)
+    local c=ns.Builds[model]
+    c.mob=mob or 0
+    local s=ns.Build(c,slot or 18,ns.Parse("item:"..id))
+    local a={}
+    for i,d in ipairs(s.actions) do a[s.sources[i]]=d end
+    assert(ns.Fight(s,123456)>0)
+    return a,s
+end
+local dream,cat=check("Feral Cat",220606)
+local court,plain=check("Feral Cat",278460)
+assert(dream.Rip.dot==14 and court.Rip.dot==12)
+assert(math.abs(dream.Rip.amount/7-court.Rip.amount/6)<1e-8)
+local delta=0
+for i=1,100 do
+    local seed=104729*i+7919
+    delta=delta+ns.Fight(cat,seed)-ns.Fight(plain,seed)
+end
+assert(delta>0,"Idol of the Dream must beat a caster-only idol on Cat")
+assert(check("Feral Cat",22397).Rake.cost==court.Rake.cost-2)
+assert(check("Feral Cat",278969,2).Rake.dot>check("Feral Cat",278969).Rake.dot)
+assert(check("Feral Bear",23198).Maul.cost==check("Feral Bear",278460).Maul.cost-2)
+assert(check("Balance",278460,1)["Insect Swarm"].dot>check("Balance",278460)["Insect Swarm"].dot)
+assert(check("Balance",249441).Wrath.cost<check("Balance",23197).Wrath.cost)
+assert(check("Elemental",228176)["Lightning Bolt"].crit>check("Elemental",22395)["Lightning Bolt"].crit)
+assert(check("Enhancement",278440,8).Stormstrike.cd<check("Enhancement",278440).Stormstrike.cd)
+assert(check("Enhancement",272433)["Flame Shock"].dot==check("Enhancement",22395)["Flame Shock"].dot+3)
+assert(check("Protection",272434)["Swift Judgement"].cd==50)
+assert(check("Protection",249442)["Seal of Fury"].cost==190)
+assert(check("Hunter",16403,0,10)["Arcane Shot"].cost<check("Hunter",272495,0,10)["Arcane Shot"].cost)
+print("Class relics, glove effects, DoT extensions and real Cat downgrade passed")
+local ferocity,reduced=check("Feral Cat",22397)
+assert(ferocity["Ferocious Bite"].rip==ferocity.Rip)
+assert(ferocity["Ferocious Bite"].need==65)
+local loss=0
+for i=1,200 do
+    local seed=104729*i+7919
+    loss=loss+ns.Fight(cat,seed)-ns.Fight(reduced,seed)
+end
+assert(loss>0,"Rake savings should not offset losing the seventh Rip tick")
+
+for _,id in ipairs({16463,16571,22862,23279}) do
+    local s={classGloves=ns.Relics[id],actions={{amount=100}},sources={"Multi-Shot"}}
+    ns.RelicActions(s,{})
+    assert(s.actions[1].amount==104)
+end
+local mana=check("Hunter",22194,0,10)
+assert(mana["Auto Shot"].returnPower==8 and not mana["Auto Shot"].simple)
+assert(not check("Feral Cat",22194,0,10).White.returnPower)
+local cheap=check("Elemental",263412)
+local normal=check("Elemental",228176)
+assert(cheap["Lightning Bolt"].cost<normal["Lightning Bolt"].cost)
+assert(cheap["Lightning Bolt"].lowCost<normal["Lightning Bolt"].lowCost)
+assert(cheap["Flame Shock"].cost<normal["Flame Shock"].cost)
+assert(cheap["Chain Lightning"].cost==normal["Chain Lightning"].cost)

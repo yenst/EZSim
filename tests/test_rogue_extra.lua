@@ -29,3 +29,8 @@ c.talents["Coup de Grace"]=0
 -- Keep the same weapon and five-point finisher, remove the two percentages.
 close(noGift.Eviscerate.amount,actions("arthas").Eviscerate.amount*1.3*1.2)
 print("Rogue armor categories, Gift of Arthas, Human crit and Eviscerate modifiers passed")
+
+local held=ns.Build(c,17,ns.Parse("item:15989"))
+assert(not held.deadlyPoison)
+for _,name in ipairs(held.sources) do assert(name~="Off hand" and name~="Shank") end
+assert(ns.Fight(held,7919)>0)

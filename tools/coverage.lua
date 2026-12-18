@@ -8,7 +8,7 @@ local function implemented(kind,id,n)
             or ns.ShieldSpikes[id] or ns.Retricutioner[id] or ns.Enchants[id]
     end
     assert(kind=="item")
-    return ns.UseBonuses[id] or ns.Custom[id] or ns.Procs[id] or ns.OnUse[id] or ns.SpecialEffects[id]
+    return ns.EquipmentEffects[id] or ns.Relics[id] or ns.UseBonuses[id] or ns.Custom[id] or ns.Procs[id] or ns.OnUse[id] or ns.SpecialEffects[id]
         or ns.Guardians[id] or ns.CasterEffects[id] or ns.BlockDamage[id]
         or ns.SiphonHealth[id] or ns.Gloves[id]
 end

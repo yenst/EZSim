@@ -57,3 +57,28 @@ local d=neutral.priority[1]
 local chance=.08*(1-d.crit)*(1-d.miss)
 equal(enchanted.crit,d.crit+(1-d.crit)*chance/(1+chance))
 print("Mage Revelation proc eligibility passed")
+mage.gear[16].enchant=0
+mage.talents={["Arcane Blast"]=1,["Missile Barrage"]=2}
+local arcane=spells(mage,0)
+mage.gear[14]=ns.Parse("item:19959")
+local active=spells(mage,0)
+local am,boost=arcane["Arcane Missiles"],active["Arcane Missiles"]
+equal(boost.crit,am.crit+.05/9)
+equal(boost.crit*boost.bonus,am.crit*am.bonus*8/9+(am.crit+.05)*(am.bonus+.50)/9)
+equal(active["Arcane Blast"].crit,arcane["Arcane Blast"].crit)
+mage.gear[14]=nil
+ns.Items[22589]=ns.Items[999998] -- isolate the party aura from gear stats
+mage.gear[16]=ns.Parse("item:22589")
+equal(spells(mage,0)["Arcane Blast"].crit,arcane["Arcane Blast"].crit+.02)
+print("Mage Atiesh and Hazza'rah spell mask passed")
+
+-- Omen grants a charge on a landed spell. A new fight resets it.
+local moonkin=ns.Build(balance)
+assert(moonkin.omenICD==5)
+equal(spells(balance,0).Moonfire.omen,4*1.5/60)
+local first=ns.Fight(moonkin,7919)
+ns.Fight(moonkin,104729)
+equal(first,ns.Fight(moonkin,7919))
+ns.Items[999999]={11,0,{[31]=5},0,0,0,0,0,0}
+equal(ns.Build(balance,11,ns.Parse("item:999999")).restore-moonkin.restore,80)
+print("Omen of Clarity, Innervate and paired replay passed")

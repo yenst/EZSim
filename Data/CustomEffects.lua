@@ -145,17 +145,32 @@ for model,items in pairs(lists) do
     totals[model]=sum
 end
 ns.RaidConsumes=totals.Retribution
-function ns.ConsumablesFor(model)
+function ns.ConsumablesFor(model,selection)
     model=model or "Retribution"
+    if type(selection)=="table" then
+        local items,stats={},{}
+        for _,item in ipairs(lists[model]) do
+            if selection[item.id] then
+                items[#items+1]=item
+                for stat,value in pairs(item.stats) do stats[stat]=(stats[stat] or 0)+value end
+            end
+        end
+        return items,stats
+    end
     return lists[model],totals[model]
 end
 
-function ns.ResourceItems(s,model,omit)
+function ns.ResourceItems(s,model,omit,selection)
     local uses=resources[model]
+    if type(selection)=="table" then
+        local subset={}
+        for id,stats in pairs(uses) do if selection[id] then subset[id]=stats end end
+        uses=subset
+    end
     if model=="Rogue" then
-        s.instantPoison=omit~=uses[8928]
-        s.deadlyPoison=omit~=uses[8985]
-        s.thistleTea=omit~=uses[7676]
+        s.instantPoison=uses[8928] and omit~=uses[8928]
+        s.deadlyPoison=uses[8985] and omit~=uses[8985]
+        s.thistleTea=uses[7676] and omit~=uses[7676]
     end
     s.rune=uses[12662] and omit~=uses[12662]
     if uses[13444] and omit~=uses[13444] then
@@ -212,7 +227,11 @@ for _,effect in ipairs(ns.BuffEffects.raid) do
     end
     if effect.id~="int" and effect.id~="sta" then physicalRaid[#physicalRaid+1]=effect end
 end
-local profiles={Mage=casterParty,Warlock=casterParty,Balance=casterRaid,Elemental=casterParty,
+local bearRaid={{id="thorns",name="Thorns",spell=9910},{id="retAura",name="Retribution Aura",spell=10301}}
+for _,effect in ipairs(physicalRaid) do bearRaid[#bearRaid+1]=effect end
+local protectionRaid={{id="thorns",name="Thorns",spell=9910}}
+for _,effect in ipairs(ns.BuffEffects.raid) do protectionRaid[#protectionRaid+1]=effect end
+local profiles={Protection=protectionRaid,["Feral Bear"]=bearRaid,Mage=casterParty,Warlock=casterParty,Balance=casterRaid,Elemental=casterParty,
     ["DPS Priest"]=casterRaid,["DPS Warrior"]=physicalRaid,Rogue=physicalRaid}
 function ns.BuffsFor(c)
     if c.preset=="raid" then return profiles[c.model] or ns.BuffEffects.raid end
@@ -247,6 +266,8 @@ dungeon(188,1673,{[5]=18},{[5]=23},true,true) -- Paladin
 dungeon(189,1778,{[0]=15},{[0]=20},false,true) -- Warrior
 
 ns.CasterEffects={
+    [22589]={spellCrit=.02}, -- Atiesh (mage), party aura includes wearer
+    [19959]={arcaneCrit=.05,arcaneBonus=.50,duration=20,cooldown=180}, -- Hazza'rah's Charm of Magic
     [17780]={manaPerProc=104,ppm=1.8}, -- Engulfing Shadows, spell 27860
     [278304]={prism=154,ppm=2.8}, -- Prism of Duality
     [14152]={mana=500}, -- Robe of the Archmage
@@ -401,3 +422,57 @@ ns.UseBonuses={
     [19337]={pet=30/180},[19336]={detonation=200},[19957]={destruction=.10*20/180},
     [19169]={vulnerability=.15*(1-math.exp(-2*5/60))},
 }
+
+-- Class equipment, keyed by item ID. Existing direct hooks for Ret,
+-- Swarming Idol and Maelstrom are left in the original rotation builders.
+ns.Relics={
+    [220606]={rip=2}, [22397]={rake=2}, [23198]={rage=2},
+    [272427]={shift=.5}, [272428]={enrage=10}, [272430]={swarm=true},
+    [278460]={wrathExtend=true}, [278969]={shredExtend=true},
+    [279251]={reset=.10}, [23197]={moonfire=33}, [249441]={wrathMana=.5*35},
+    [249396]={spirit=.05}, [8345]={shiftEnergy=5}, [19613]={balanceCrit=.02},
+    [22194]={manaHit=8}, [263412]={chargedFlames=5},
+    [16463]={multi=.04}, [16571]={multi=.04}, [22862]={multi=.04}, [23279]={multi=.04},
+    [16403]={arcane=15}, [16530]={arcane=15},
+    [272495]={multi=.04}, [272536]={multi=.04}, [272715]={multi=.04}, [272772]={multi=.04},
+    [19609]={totemCost=20}, [228176]={bolt=.01}, [22395]={shock=.02},
+    [249398]={meditation=.08}, [272432]={maelstrom=true},
+    [272433]={flame=3}, [278440]={storm=.5}, [278963]={nova=true},
+    [23203]={crusader=33}, [249442]={seal=.05}, [249397]={undead=.01},
+    [272434]={swift=10}, [272435]={judge=.04}, [279248]={holyCrit=.06}, [278278]={wild=true},
+}
+
+-- Additional Forever effects. Expected values assume a stationary 180s
+-- pull and, for damage shields, one incoming swing every two seconds.
+ns.EquipmentEffects={
+    [278970]={stationarySP=15}, [278501]={executeCrit=6,portion=.25},
+    [278238]={cost=.99}, [278264]={offHit=.02},
+    [226881]={petDamage=.03}, [226883]={petCrit=.02},
+    [18326]={reflect=7}, [3475]={reflect=7}, [11669]={reflect=3}, [20517]={reflect=3},
+    [275649]={reflect=3}, [275833]={reflect=3}, [278506]={reflect=6},
+    [282080]={reflect=2}, [18815]={reflect=13},
+    [278216]={block=57}, [276742]={block=25},
+    [274651]={onHitMana=88,icd=15,chance=.05},
+    [17943]={meleeMana=32,ppm=3.2}, [18321]={spellMana=48,ppm=2},
+    [18371]={mana=1250,intPenalty=60,duration=10},
+    [278218]={retry=.5,icd=6}, [19953]={resetShots=true},
+    [2801]={stacks=30,damage=490,allStats=20,duration=20},
+}
+-- Wax and Wane share 1.35 PPM and are equally likely.
+ns.Custom[280080]={{0,.675,0,10,0,{[0]=40},0},{0,.675,0,0,0,{},189}}
+ns.MagicProc[280080]=true
+ns.SpecialEffects[14134]={cd=180,damage=3*25}
+ns.SpecialEffects[274760]={cd=300,damage=467}
+
+-- Forever on-use trinkets, one activation over 180 seconds. Damage shields
+-- only contribute to profiles that receive melee hits.
+ns.EquipmentEffects[13164]={reflect=20}        -- Heart of the Scale, 300s
+ns.EquipmentEffects[21488]={reflect=25*30/180} -- Fetish of Chitinous Spikes
+ns.UseBonuses[19952]={spellCrit=10*15/180}     -- Brilliant Light, percentage points
+ns.UseBonuses[20525]={mana=40*10}              -- Earthen Sigil, ten one-second ticks
+-- Diamond Flask (20130) only registers healing spell 363881 in Go. Its
+-- separate dummy aura 1318073 does not trigger Strength spell 1318070.
+ns.EquipmentEffects[18355]={petDamage=.02} -- Ferra's Collar, Tamed Pet Passive (22854)
+
+-- Lightning Shield rolls on incoming attacks, not weapon hits.
+ns.LightningShieldProc={[18825]=true,[18826]=true,[272591]=true,[272838]=true}

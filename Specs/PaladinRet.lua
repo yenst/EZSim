@@ -23,9 +23,10 @@ ns.Sources = {
 -- shared item descriptors. Fights can alternate between two prepared profiles.
 function ns.Prepare(s)
     local t = s.talents
-    s.avoid = max(0, .08 - s.hit - min(s.skill,5)*.004 - max(0,s.skill-5)*.001)
+    local diff=15-s.skill
+    s.avoid = max(0,.05+diff*(diff>10 and .002 or .001)-s.hit)
     s.dodge = max(0, .065 - s.skill*.001 - (s.expertise or 0))
-    s.glance = min(.95, .65 + .04*s.skill)
+    s.glance = (min(.91,1.3-.05*diff)+min(.99,1.2-.03*diff))*.5
     s.resist = max(.01, .17 - s.spellhit)
     s.physical = 5500 / (5500 + max(0,s.armor))
     s.general = s.damageMult * (1 + (s.two and .02*(t["Two-Handed Weapon Specialization"] or 0) or 0))
@@ -48,6 +49,7 @@ function ns.Prepare(s)
     -- SoR and Fury cost 200 mana at max rank, Command costs 210.
     -- Preserve the same talent and libram reductions for each.
     s.otherSealCost=s.command and s.sealCost*(200/210) or s.sealCost
+    s.strikeCost=20*(1-.02*(t.Benediction or 0))*(s.costFactor or 1)
     s.twist = (t["Unsealed Wrath"] or 0)>0
     s.shock = (t["Holy Shock"] or 0)>0
     s.touch = s.race=="Scourge" or s.race=="Undead"
@@ -111,8 +113,9 @@ function ns.Fight(s,seed,totals)
     local extra,wf,grave,refresh,useCD = 0,0,0,0,0
     local windReady=0
     -- Judgement of the Crusader opens at 10 yards before the first damaging judgement.
-    local time,cast = 0,0
-    judge=s.judgeCD
+    local time,cast = 0,20/7
+    swing,ground,strike=cast,cast,cast
+    judge=15/7+s.judgeCD
     local favor,oil,sealEnd=s.favor and 0 or 999,s.shadowOil and 0 or 999,30
     local oilSeed=((seed+137)*16807)%M
     local chiliSeed=((seed+311)*48271)%M
@@ -120,8 +123,12 @@ function ns.Fight(s,seed,totals)
     local oilHits,chiliHits=log(oilSeed/M)*oilScale,log(chiliSeed/M)*chiliScale
     local refundSeed=((seed+769)*16807)%M
     local sealCost=primary==3 and s.sealCost or s.otherSealCost
-    local mana,lastMana,regen = s.mana-sealCost,0,s.regen
+    -- Pre-pull Seal of the Crusader and its opening judgement.
+    local crusader=160*(1-.02*(s.talents.Benediction or 0))*(s.costFactor or 1)
+    if s.refundChance>refundSeed then crusader=crusader*(1-s.refundFraction) end
+    local mana,lastMana,regen = s.mana-sealCost-crusader-s.judgeCost,0,s.regen
     -- Keep enough mana to refresh a seal after the next ground cast.
+    local hammerReserve=s.hammerCost+(s.twist and s.sealCost or 0)
     local reserve = s.groundCost+s.sealCost
     local groundBonus,vengeanceRank,baseMult=s.ground,s.vengeance,s.general
     local maxMana,twist,windfury,touch=s.mana,s.twist,s.windfury,s.touch
@@ -184,7 +191,7 @@ function ns.Fight(s,seed,totals)
                     if time>=untilStack then stacks=0 end
                     if time>=gcd then
                         local desired=primary
-                        if twist and stored==primary and stacks==3 and judge>time+1.5 then desired=other end
+                        if twist and stored==primary and stacks==3 and judge>=time+1.5/haste and judge<=time+s.judgeCD-.25 then desired=other end
                         -- A non-twisting Shock build refreshes with ten seconds left.
                         local due=sealEnd-time<=(s.shock and 10 or speed/haste)
                         local cost=desired==3 and s.sealCost or s.otherSealCost
@@ -275,12 +282,12 @@ function ns.Fight(s,seed,totals)
                     gcd=time+1.5/haste
                     if time>=hammer then
                         hammer,gcd=time+6,time+1
-                        if mana>=s.hammerCost then mana=mana-s.hammerCost kind=8 end
+                        if mana>=hammerReserve then mana=mana-s.hammerCost kind=8 end
                         chance=crit-s.rangedPenalty
                         damage=(hammerBase+coefficient*sp)*holy+coefficient*jotc
                     elseif time>=strike then
                         strike=time+10
-                        if mana>=20 then mana=mana-20 kind,fail=6,avoid end
+                        if mana>=s.strikeCost then mana=mana-s.strikeCost kind,fail=6,avoid end
                         seed=(seed*48271)%M
                         damage=(low+spread*seed/M+ap*norm/14+strikeBase+coefficient*sp)*s.arbiter*holy+coefficient*jotc
                     elseif time>=shock then
@@ -409,6 +416,7 @@ function ns.Fight(s,seed,totals)
         for i=2,10 do d[i]=d[i]*s.magicTaken end
         d[13]=d[13]*s.magicTaken
     end
+    if s.perfected then d[11]=d[11]+s.perfected*180*s.physical end
     if s.guardian then d[12]=d[12]+s.guardian.damage*s.physical*.75 end
     local sum=0
     for i=1,#d do

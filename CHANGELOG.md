@@ -1,5 +1,9 @@
 # EZSim 0.9.8
 
+- Check 2,464 swaps against WoWSims Forever. Add class relics, trinkets, pet effects and reactive damage.
+- Model Maelstrom Weapon stacks, Elemental Focus, Omen of Clarity, Paladin opening casts and Warrior stance changes.
+- Resave Warrior profiles to record learned Heroic Strike and Revenge ranks.
+
 - Fix missing Devilsaur hit and other crafted, dungeon, PvP and raid bonuses. Resave profiles to capture professions.
 - Add weapon enchants, scopes, periodic damage, extra attacks and estimates for selected trinkets and summons.
 - Check registered Go effects on data updates and report swap direction down to 1%.

@@ -38,3 +38,29 @@ assert(trinket(19950).sp>plain.sp)
 assert(trinket(23027).regen>plain.regen)
 assert(trinket(22954).haste>plain.haste)
 assert(trinket(19949).min>plain.min)
+
+assert(math.abs(trinket(20525).regen-plain.regen-400/180)<1e-8)
+assert(math.abs(trinket(19952).spellcrit-plain.spellcrit-.10*15/180)<1e-8)
+assert(not trinket(13164).reflect and not trinket(21488).reflect)
+assert(loadfile("tests/builds.lua"))("EZSim",ns)
+c=ns.Builds["Prot Warrior"]
+c.preset,c.consumables,c.areas="self",false,{}
+for i,g in pairs(c.gear) do c.gear[i]=ns.Parse("item:"..g[1]..":"..g[2]) end
+local control=trinket(12846)
+assert(trinket(13164).reflect==(control.reflect or 0)+20)
+assert(trinket(21488).reflect==(control.reflect or 0)+25*30/180)
+assert(ns.Fight(trinket(20130),12345)==ns.Fight(control,12345),"Forever Diamond Flask is healing-only in Go")
+print("Trinket spell crit, mana, tank damage shields and Diamond Flask passed")
+c=ns.Builds.Hunter
+c.preset,c.consumables,c.areas="self",false,{}
+for i,g in pairs(c.gear) do c.gear[i]=ns.Parse("item:"..g[1]..":"..g[2]) end
+c.gear[8]=ns.Parse("item:226881")
+c.talents["Lone Wolf"]=nil
+local function petAmount(s)
+    for i,name in ipairs(s.sources) do if name=="Pet" then return s.actions[i].amount end end
+    error("Expected hunter pet")
+end
+local collar=trinket(18355)
+assert(math.abs(collar.petDamage-(1.03*1.02-1))<1e-8)
+assert(math.abs(petAmount(collar)/petAmount(trinket(12846))-1.02)<1e-8)
+print("Ferra's Collar stacks with Beastmaster's Treads on the pet")
