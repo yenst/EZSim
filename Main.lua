@@ -10,7 +10,7 @@ local function remember(result)
         local entry=grouped[key]
         if not entry then
             serial=serial+1
-            entry={rows={},stamp=serial,dps=result.dps,ci=result.ci,partial=result.partial,quick=result.mode=="quick"}
+            entry={snapshot=result.snapshot,rows={},stamp=serial,dps=result.dps,ci=result.ci,partial=result.partial,quick=result.mode=="quick"}
             grouped[key]=entry
             if not cache[key] then count=count+1 end
             cache[key]=entry
@@ -47,7 +47,7 @@ local function finish(result,err)
     running=false
     if result then
         hasResult=true
-        remember(result)
+        if not result.historical then remember(result) end
         if result.mode=="bags" or result.includesBags then
             local upgrades={}
             for _,row in ipairs(result.rows) do
@@ -244,21 +244,29 @@ local function progress(i,n)
     end
 end
 
-function ns.Start(mode,link,plan)
+function ns.Start(mode,link,plan,replay,historical)
     if running then return false end
     ns.quick=mode=="quick"
     if mode=="quick" or mode=="compare" then
-        local hit=lookup(link)
+        local hit=not replay and lookup(link)
         if hit and (mode=="quick" or not hit.quick) then
-            ns.Finish({mode=mode,dps=hit.dps,ci=hit.ci,partial=hit.partial,rows=hit.rows,breakdown={}})
+            ns.Finish({mode=mode,dps=hit.dps,ci=hit.ci,partial=hit.partial,snapshot=hit.snapshot,rows=hit.rows,breakdown={}})
             return true
         end
-        if not link then ns.Finish(nil,"Select an item first.") return false end
+        if not link and not replay then ns.Finish(nil,"Select an item first.") return false end
     end
     running,done,total,last=true,0,1,GetTime()
     ns.Progress(done,total,false)
     ns.Schedule(function()
-        local c=ns.Snapshot()
+        local c
+        if replay then
+            c={}
+            for k,v in pairs(replay.snapshot) do c[k]=v end
+            -- Skip a full block of paired seeds, including for omitted effects.
+            c.seed=((c.seed or 7919)+500*104729)%2147483647
+        else
+            c=ns.Snapshot()
+        end
         if c.omitted then
             local slots={}
             for i=1,18 do
@@ -266,12 +274,27 @@ function ns.Start(mode,link,plan)
             end
             print("EZSim – Partial estimate. Skipped gear and swaps for "..table.concat(slots,", ")..".")
         end
-        if mode=="plan" then
-            local list=plan.bags and ns.Candidates(c) or {}
-            return ns.RunPlan(c,plan,list,ns.db.cap,progress)
+        local list={}
+        if replay then
+            for i,row in ipairs(replay.candidates or replay.rows) do
+                list[i]={gear=row.gear,index=row.index,slot=row.slot,link=row.link}
+                if i%8==0 then ns.Checkpoint() end
+            end
+        elseif mode=="plan" then
+            if plan.bags then list=ns.Candidates(c) end
+        elseif mode~="equipped" then
+            list=ns.Candidates(c,link)
         end
-        local list=mode=="equipped" and {} or ns.Candidates(c,link)
-        return ns.Run(c,mode,list,ns.db.cap,progress)
+        local result
+        if mode=="plan" then
+            result=ns.RunPlan(c,plan,list,ns.db.cap,progress)
+            if plan.bags then result.candidates=list end
+        else
+            result=ns.Run(c,mode,list,ns.db.cap,progress)
+        end
+        result.snapshot=c
+        result.historical=historical
+        return result
     end,finish,function(paused) ns.Progress(done,total,paused) end)
     return true
 end

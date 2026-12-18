@@ -399,6 +399,7 @@ local function renderOptions()
         end
     end
     ui.run:SetDisabled(not first)
+    ui.resim:SetShown(result and result.snapshot~=nil or false)
     ui.heading:SetShown(not state.general and not (result and result.plan))
     ui.heading:SetText(state.running and "Simulation" or state.err and "Simulation stopped" or "Item comparison")
 end
@@ -731,7 +732,7 @@ end
 
 -- Actions ----------------------------------------------------------------------
 
-local function startRun(mode, link, plan)
+local function startRun(mode, link, plan, replay)
     if not ns.Start or state.running or ns.quick then
         return
     end
@@ -742,7 +743,8 @@ local function startRun(mode, link, plan)
     state.running = true
     state.pendingMode = mode
     state.done, state.total, state.paused = 0, 0, false
-    if ns.Start(mode, link, plan)==false then
+    state.replaying=replay~=nil
+    if ns.Start(mode, link, plan, replay, replay and state.stale)==false then
         state.running, state.pendingMode = false, nil
     end
     render()
@@ -1046,9 +1048,15 @@ local function createWindow()
     ui.run:SetPoint("TOPRIGHT",-PAD,-152)
     ui.heading=text(body,13,Theme.text)
     ui.heading:SetPoint("TOPLEFT",PAD,-17)
+    ui.resim=button(body,"Resim",78,24,function()
+        local r=state.result
+        if r and r.snapshot then startRun(r.plan and "plan" or r.mode,nil,r.plan,r) end
+    end,"resim","Resim")
+    ui.resim.reason="Repeat this setup with fresh rolls, including the original items."
+    ui.resim:SetPoint("TOPLEFT",PAD,-48)
     ui.nextRun=text(body,11,Theme.muted)
-    ui.nextRun:SetPoint("TOPLEFT",PAD,-54)
-    ui.nextRun:SetWidth(225)
+    ui.nextRun:SetPoint("TOPLEFT",PAD+86,-54)
+    ui.nextRun:SetWidth(141)
     local sources=CreateFrame("Frame",nil,settings)
     sources:SetSize(248,24)
     sources:SetPoint("TOPLEFT",PAD+72,-12)
@@ -1254,7 +1262,7 @@ end
 -- Engine-facing API --------------------------------------------------------------
 
 function ns.ResetView(keepLast)
-    -- Historical results are display-only. Never reuse their paired samples.
+    -- Keep the setup for Resim but discard paired samples.
     if keepLast and state.result then
         state.stale=true
         state.result.profile,state.result.baseline=nil,nil
@@ -1310,7 +1318,13 @@ function ns.Finish(result, err)
     state.running,state.pendingMode,state.paused=false,nil,false
     if err=="Cancelled" then err=nil end
     state.err=err and tostring(err):gsub("^.*[/\\]([^/\\]+%.lua:%d+: )","%1") or nil
-    if result then
+    local previous=state.replaying and state.result
+    state.replaying=nil
+    if result and previous then
+        state.general=false
+        result.source,result.preset,result.setup=previous.source,previous.preset,previous.setup
+        state.result,state.scroll=result,0
+    elseif result then
         state.general,state.stale=false,false
         state.view="damage"
         if result.plan then

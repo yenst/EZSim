@@ -16,7 +16,7 @@ function ns.Run(c,mode,list,cap,progress)
     local function sample(s,limit)
         local mean,m2,ci = 0,0,0
         for i=1,limit do
-            local seed = (i*104729+7919)%2147483647
+            local seed = (i*104729+(c.seed or 7919))%2147483647
             if not baseline[i] then
                 baseline[i]=ns.Fight(base,seed,totals)
                 ns.Checkpoint()
@@ -100,7 +100,7 @@ function ns.MeasureGains(result,mode,progress)
     local function measure(s,index)
         local mean,m2=0,0
         for i=1,n do
-            local value=baseline[i]-ns.Fight(s,(i*104729+7919)%2147483647)
+            local value=baseline[i]-ns.Fight(s,(i*104729+(c.seed or 7919))%2147483647)
             local diff=value-mean
             mean=mean+diff/i
             m2=m2+diff*(value-mean)

@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 
 glyphs = {
+    'resim': '<path d="M3 10a9 9 0 1 1 1 7M3 4v6h6" stroke-width="2.6"/>',
     'eco': '<path d="M5 19C-2 7 11 6 21 3C21 14 18 23 5 19ZM3 22L15 10"/>',
     'balanced': '<path d="M3 18a10 10 0 1 1 18 0M12 15l5-6M4 10l2 1M12 5v2"/><circle cx="12" cy="15" r="1.6" fill="white"/>',
     'fast': '<path d="M14 2L4 14h7l-1 8 10-13h-7Z" fill="white" stroke-width="1.4"/>',
@@ -34,6 +35,6 @@ for name, path in glyphs.items():
                     '-compress','none',str(out/(name+'.tga'))],input=png,check=True)
 
 # WoW reads the uncompressed 32-bit TGA bottom-up. Keep the mascot in full color.
-subprocess.run(['magick','assets/ezsim-owl.png','-resize','128x128',
+subprocess.run(['magick','assets/ezsim-owl-side.png','-resize','128x128',
                 '-depth','8','-type','TrueColorAlpha','-flip','-orient','BottomLeft',
                 '-compress','none',str(out/'mark.tga')],check=True)

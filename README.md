@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/ezsim-owl.png" width="128" alt="EZSim great horned owl"></p>
+<p align="center"><img src="assets/ezsim-owl-side.png" width="128" alt="EZSim great horned owl"></p>
 
 # EZSim
 
@@ -36,6 +36,8 @@ Choose one or more **Reports** and press **Run sim**. Damage starts selected. Ea
 - For an immediate comparison independent of the report selections, drop or paste an item, Shift-click it with the panel open, or use **/ezsim** followed by its link.
 - Click **–** to keep a small status strip. Click **+** or use **/ezsim** to restore. Closing the window also leaves the job running. Combat pauses it. Gear and talent changes cancel stale Live work.
 - Assign **Quick-sim hovered item** in Key Bindings for an explicit 100-fight comparison. Normal hover reads cached results only.
+
+**Resim** on Results repeats the displayed loadout, encounter, buffs, reports and original item candidates with fresh rolls. The current report stays selected. For changed gear, settings or newly looted items, use **Run sim** on General.
 
 ### Speed and monitoring
 
