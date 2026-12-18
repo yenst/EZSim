@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/ezsim-snow-leopard.png" width="128" alt="EZSim snow leopard"></p>
+
 # EZSim
 
 An experimental, on-demand gear simulator for level 60 Retribution Paladins on WoW Forever (interface 16001). Runs locally in Lua 5.1.
@@ -18,7 +20,7 @@ The scan runs in the game thread. The scheduler targets 6.5% of the previous fra
 
 ## Appearance
 
-EZSim uses the EllesmereUI skin when enabled, including its font, window, buttons and accent. Standalone mode uses charcoal panels and gold highlights. The eight bundled glyphs can be rebuilt with `python3 tools/icons.py` using librsvg and ImageMagick 7. Ability and item thumbnails come from the game client.
+EZSim uses the EllesmereUI skin when enabled, including its font, window, buttons and accent. Standalone mode uses charcoal panels and gold highlights. The snow leopard icon and seven control glyphs can be rebuilt with `python3 tools/icons.py` using librsvg and ImageMagick 7. Ability and item thumbnails come from the game client.
 
 ## Install
 

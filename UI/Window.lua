@@ -659,7 +659,7 @@ end
 local function setMinimized(on)
     state.minimized = on == true
     ui.body:SetShown(not state.minimized)
-    ui.frame:SetWidth(state.minimized and 220 or WIDTH)
+    ui.frame:SetWidth(state.minimized and 236 or WIDTH)
     ui.frame:SetHeight(state.minimized and TITLE_BAR or HEIGHT)
     renderTitle()
     ui.minBtn.icon:SetTexture(MEDIA..(state.minimized and "plus" or "minus"))
@@ -720,7 +720,9 @@ local function createWindow()
         frame:StopMovingOrSizing()
     end)
 
-    ui.logo=glyph(bar,"mark",18,Theme.accent)
+    ui.logo=bar:CreateTexture(nil,"ARTWORK")
+    ui.logo:SetTexture(MEDIA.."mark")
+    ui.logo:SetSize(30,30)
     ui.logo:SetPoint("LEFT",PAD,0)
     local title = text(bar, 13, Theme.accent)
     title:SetPoint("LEFT",ui.logo,"RIGHT",7,0)
@@ -907,7 +909,6 @@ local function createWindow()
     Theme.OnChange(function()
         ACCENT_HEX=Theme.Hex(Theme.accent)
         ns.UI.ACCENT_HEX=ACCENT_HEX
-        ui.logo:SetVertexColor(unpack(Theme.accent))
         for fs,size in pairs(fonts) do setFont(fs,size) end
         ui.busy=nil
         render()

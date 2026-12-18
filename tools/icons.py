@@ -3,7 +3,6 @@ from pathlib import Path
 import subprocess
 
 glyphs = {
-    'mark': '<path fill="currentColor" stroke="none" d="M1 3h7v3H4v7l8 6 8-6V6h-4V3h7v12L12 23 1 15zM12 0l2 7 5 2-5 2-2 6-2-6-5-2 5-2z"/>',
     'run': '<path fill="currentColor" stroke="none" d="M5 3Q5 1 7 2L22 11Q23 12 22 13L7 22Q5 23 5 21Z"/>',
     'bag': '<rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V5a4 4 0 0 1 8 0v2M3 11q9 5 18 0M12 13v3"/>',
     'compare': '<path d="M2 7h19l-5-5M22 17H3l5 5"/>',
@@ -21,3 +20,8 @@ for name, path in glyphs.items():
     png = subprocess.check_output(['rsvg-convert'], input=svg.encode())
     subprocess.run(['magick','png:-','-depth','8','-type','TrueColorAlpha','-flip','-orient','BottomLeft',
                     '-compress','none',str(out/(name+'.tga'))],input=png,check=True)
+
+# WoW reads the uncompressed 32-bit TGA bottom-up. Keep the mascot in full color.
+subprocess.run(['magick','assets/ezsim-snow-leopard.png','-resize','128x128',
+                '-depth','8','-type','TrueColorAlpha','-flip','-orient','BottomLeft',
+                '-compress','none',str(out/'mark.tga')],check=True)
