@@ -51,3 +51,9 @@ local neutral=ns.Build(mage)
 equal(gnome.pool,(neutral.pool+15*intel)*1.05)
 assert(gnome.priority[1].cost<neutral.priority[1].cost)
 print("Expansive Mind and Eureka passed")
+mage.gear[16].enchant=8217
+local enchanted=ns.Build(mage).priority[1]
+local d=neutral.priority[1]
+local chance=.08*(1-d.crit)*(1-d.miss)
+equal(enchanted.crit,d.crit+(1-d.crit)*chance/(1+chance))
+print("Mage Revelation proc eligibility passed")

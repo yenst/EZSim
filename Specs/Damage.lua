@@ -76,7 +76,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 end
             end
             -- Melee PPM effects roll on each eligible landed strike.
-            if dual and p.id==22321 then lash=p.damage*p.ppm/60
+            if (dual or model=="Enhancement") and p.id==22321 then lash=p.damage*p.ppm/60
             elseif dual and p.id==278461 then sky=p.damage*p.ppm/60
             else procDPS=procDPS+rate*p.damage end
         end
@@ -103,11 +103,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     else ap=ap+2*str end
     if cat or bear then ap=ap+a[16]+(cat and agi+120 or 180)+30*rank("Predatory Strikes") end
     if model=="Enhancement" then
+        int=floor(int*(1+pct("Ancestral Knowledge")))
         ap=ap+int*pct("Mental Dexterity")+(c.preset~="raid" and 84 or 0)
         if c.race=="Orc" then ap=ap*(1+.1*30/180) end
     end
-    if s.bonuses["Grimstitch Armor 4pc"] and s.mob==7 then ap=ap+ns.Grimstitch.humanoidAP end
-    if s.bonuses["Grimstitch Armor 5pc"] then s.evisDiscount=ns.Grimstitch.finisherDiscount end
     local usesTotem=model=="DPS Warrior" or class=="ROGUE"
     if class=="WARRIOR" then
         -- Maintain the trained Battle Shout when no raid shout is supplied.
@@ -126,7 +125,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     if c.race=="Orc" and model=="Enhancement" then sp=sp*(1+.1*30/180) end
     local meleeCrit=crit+b.PhysicalCritPercent/100+agi*b.CritPerAgiMaxLevel+a[54]/100
         +.01*(rank("Malice")+rank("Thundering Strikes")+rank("Cruelty"))+pct("Sharpened Claws")+pct("Lethal Attacks")
-    if class=="ROGUE" or model=="Protection" then
+    if class=="ROGUE" or model=="Protection" or hunter then
         local aura=meleeCrit-b.PhysicalCritPercent/100-agi*b.CritPerAgiMaxLevel
         meleeCrit=max(0,meleeCrit-.03-min(.018,max(0,aura)))
     end
@@ -158,7 +157,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     end
     -- Revelation grants a guaranteed crit on the next eligible spell.
     local enchant=ns.CasterEffects[mh.enchant]
-    if enchant and enchant.revelation then spellCrit=spellCrit+(1-spellCrit)*enchant.revelation end
+    if class~="MAGE" and enchant and enchant.revelation then spellCrit=spellCrit+(1-spellCrit)*enchant.revelation end
     local resist=max(0,.17-hit-(a[49]+a[53])/100-pct("Shadow Focus"))
     -- Go uses only the strongest major and minor armor reduction.
     -- Faerie Fire and Recklessness share MinorArmorReduction.
@@ -316,6 +315,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         local duration=12+3*rank("Trial by Fire")
         local shock=attack("Flame Shock",((253.5+.214*fire)*pierce+floor(duration/3)*(64+.1*fire))*(1+pct("Concussion")),duration,345,0,true)
         shock.dot=duration
+        if model=="Elemental" and rank("Lightning Mastery")>0 then
+            s.masteryCD=s.masteryCD or 120
+            shock.masteryCD=s.masteryCD
+        end
         shock.bonus=.5+.1*rank("Elemental Fury")
         shock.cost=shock.cost*(1-.45*rank("Shamanistic Focus"))
     end
@@ -326,9 +329,6 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         spellCrit=spellCrit+.03*form
         local grace=rank("Nature's Grace")*(1-(1-spellCrit)^2)
         haste=haste*(1+.1*grace)
-        if s.bonuses["Feralheart Raiment 4pc"] or s.bonuses["Wildheart Raiment 5pc"] then
-            s.regen=s.regen+200/60
-        end
         local cast=talentValue("Starlight Wrath")/1000
         -- Maintain Moonfire and Insect Swarm with the extended tick counts.
         local duration=12+3*rank("Nature's Splendor")
@@ -473,7 +473,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         end
         local pain=spell(10894,11,18+3*rank("Improved Shadow Word: Pain"))
         pain.amount,pain.dot=pain.amount*pain.cd/18,pain.cd
-        spell(10947,11,8-.5*rank("Improved Mind Blast"))
+        local blast=spell(10947,11,8-.5*rank("Improved Mind Blast"))
+        blast.cd=blast.cd+blast.cast
         spell(1309636,11,18)
         local flay=spell(18807,11,0,3)
         flay.dot=nil
@@ -496,7 +497,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             end
         end
     elseif model=="Warlock" then
-        s.tap=(424+spirit)*(1+pct("Improved Life Tap"))
+        s.tap=(424+spirit)*(1+pct("Improved Life Tap")+(s.tapBonus or 0))
         resist=max(0,resist-pct("Suppression"))
         spellCrit=spellCrit+pct("Malevolence")
         -- Default to the Sayaad used by the SM/Ruin preset.
@@ -557,8 +558,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         end
         local totem=ranks[10436][5]
         passive("Searing Totem",(totem[1]+totem[2]*(sp+a[7]))*(1+pct("Call of Flame")),2.2,true).bonus=.5+.1*rank("Elemental Fury")
-        local mastery=rank("Lightning Mastery")*15*2/180
-        local cast=talentValue("Elemental Alacrity")/1000-.5*mastery
+        local cast=talentValue("Elemental Alacrity")/1000
         local chain=spell(10605,10,6,cast)
         -- Go starts the cooldown on cast completion. The single-target
         -- APL checks Chain Lightning before refreshing Flame Shock.
@@ -566,6 +566,12 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         table.insert(s.actions,1,table.remove(s.actions))
         table.insert(s.sources,1,table.remove(s.sources))
         local bolt=spell(15208,10,0,cast)
+        -- The single-target APL holds Chain Lightning while Mastery is up.
+        -- Its cast-time reduction applies to the two Lightning Bolt ranks.
+        if rank("Lightning Mastery")>0 then
+            bolt.masteryLock=max(1.5/haste,bolt.cast-.5/haste)
+            s.masteryChain=chain
+        end
         chain.bonus,bolt.bonus=.5+.1*rank("Elemental Fury"),.5+.1*rank("Elemental Fury")
         bolt.crit=bolt.crit+.05*rank("Call of Thunder")
         chain.crit=bolt.crit
@@ -589,23 +595,69 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         -- Charge future recasts to regen if the opening pool cannot cover all of them.
         s.regen=max(0,s.regen-max(0,upkeep-s.start)/180)
         s.start=max(0,s.start-upkeep)
+        -- Weapon imbue 439431 has its own 1.5s ICD. Elemental Weapons
+        -- multiplies the bonus AP of rank 4 (16361), not the full swing.
+        local wind=s.actions[s.actions[1].wind]
+        s.windICD=1.5
+        wind.amount=2*(swing+333*(1+pct("Elemental Weapons",3))*speed/14)*physical
         local nature=(1+pct("Concussion"))*(1+.2*rank("Stormstrike"))
-        if rank("Stormstrike")>0 then attack("Stormstrike",swing,10,-ranks[17364][2]*b.Mana/100).wind=s.actions[1].wind end
-        if rank("Maelstrom Weapon")>0 then
-            -- Five Maelstrom stacks make the next bolt free, instant and 75% stronger.
-            local bolt=spell(15208,10,5*60/(talentValue("Maelstrom Weapon",5)*(1+.4+.2+speed/10)),-2.5)
-            bolt.cost,bolt.amount=0,bolt.amount*nature*1.75
+        if rank("Stormstrike")>0 then
+            local normal=s.two and 3.3 or main[4]==2 and 1.7 or 2.4
+            local strike=attack("Stormstrike",swing+(normal-speed)*ap/14,8,-ranks[17364][2]*b.Mana/100)
+            strike.wind=s.actions[1].wind
         end
-        local shock=spell(10414,10,6+talentValue("Reverberation")/1000)
+        if rank("Maelstrom Weapon")>0 then
+            -- PPM is effect 2. Landed swings, Stormstrike and both Windfury
+            -- Weapon hits can proc a stack. Totem strikes cannot.
+            local ppm=talentValue("Maelstrom Weapon",2)
+            local strikeCD=(s.setCounts[2110] or 0)>=5 and 7.5 or 8
+            local landed=(haste+speed*rank("Stormstrike")/strikeCD)*(1-miss)
+            local rate=ppm*landed*(1+.4*(1-miss))/60
+            local relic=slot==18 and replacement or c.gear[18]
+            local bonus=relic and relic.id==272432 and .5*ppm*speed/60*(1-resist) or 0
+            local bolt=spell(15208,10,(5-bonus)/rate,-2.5)
+            bolt.opener=5/rate
+            bolt.cost,bolt.amount=0,bolt.amount*nature*(1+5*pct("Maelstrom Weapon",5))
+        end
+        -- Category 19 is shared. Budget one Flame Shock refresh per DoT
+        -- duration, with Earth Shock using the remaining cast opportunities.
+        local shared=6+talentValue("Reverberation")/1000
+        local refresh=12+3*rank("Trial by Fire")
+        local shock=spell(10414,10,1/(1/shared-1/refresh))
+        shock.opener=shared
         shock.amount=shock.amount*nature
         shock.cost=shock.cost*(1-.45*rank("Shamanistic Focus"))
         attack("Fire Nova",(245.5+.143*(sp+a[7]))*fire*(1+pct("Trial by Fire")),10+talentValue("Trial by Fire",2)/1000,375,0,true)
+        -- Elemental Devastation (30165) grants physical crit for 10s
+        -- following a harmful spell crit. Average the chance of at least one.
+        if rank("Elemental Devastation")>0 then
+            local inactive=1
+            for _,d in ipairs(s.actions) do
+                if d.magic and not d.passive and d.cd>0 then
+                    inactive=inactive*(1-min(1,d.crit)*(1-d.miss))^(10/d.cd)
+                end
+            end
+            local bonus=pct("Elemental Devastation")*(1-inactive)
+            for i,d in ipairs(s.actions) do
+                if not d.magic and s.sources[i]~="Gear procs" and not (s.guardian and s.sources[i]==s.guardian.name) then
+                    d.crit=d.crit+bonus
+                end
+            end
+        end
     elseif model=="Protection" then
         local fury=ranks[20418][5]
         local sworn=shield and rank("Shieldsworn")>0
         local strikeCD=10-4*rank("Shieldsworn")
         local strikeRate=(1-miss)/strikeCD
-        local blocks=shield and (.05+.30*rank("Holy Shield"))/2 or 0
+        -- Seal of the Crusader rank 6 at -1.5s, before Fury.
+        s.start=s.start-160
+        local delay=.25 -- mean 150-350 ms input delay for priority spells
+        local relic=slot==18 and replacement or c.gear[18]
+        local jotc=ns.Spells[20303][1][1]+(relic and relic.id==23203 and 33 or 0)
+        -- Defense relative to the level 63 target. Each point adds
+        -- 0.04 percentage points each to block, dodge, miss and parry.
+        local defense=talentValue("Anticipation")-15+((s.setCounts[2108] or 0)>=2 and ns.JusticeDefense or 0)
+        local blocks=shield and (.05+.0004*defense+.30*rank("Holy Shield"))/2 or 0
         local reckon=blocks*pct("Reckoning")
         if reckon>0 then passive("Reckoning",swing,1/reckon) end
         local sealRate=(1-miss)*(haste/speed+reckon)+strikeRate
@@ -622,7 +674,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             passive("Siphon Health",siphon.damage,1/rate,true).crit=0
         end
         s.regen=s.regen+.04*s.pool*(blocks+(sworn and strikeRate or 0))*pct("Shield Specialization",2)
-        local judge=spell(20414,9,10-rank("Improved Judgement"))
+        local judge=spell(20414,9,10+delay-rank("Improved Judgement"))
         -- Fury uses ranged hit and crit. Swift Judgement has its own
         -- one-minute cooldown and consumes neither mana nor a GCD.
         judge.cost,judge.lock=91,0
@@ -632,20 +684,27 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             local swift=passive("Swift Judgement",judge.amount/s.magicTaken,60,true)
             swift.miss,swift.crit,swift.bonus=judge.miss,judge.crit,1
         end
-        spell(20924,9,8).amount=(30+.042*(sp+a[9]))*8*s.magicTaken
+        -- Eight single-target ticks of 12 base + 27 marked damage.
+        local ground=spell(20924,9,8+delay)
+        ground.amount=((39+.042*(sp+a[9]))*s.magicTaken+.042*jotc)*8
+        ground.dot,ground.cost=8,ground.cost*(1+pct("Holy Conduit"))
         if shield and rank("Holy Shield")>0 then
-            local holy=spell(1239570,9,10,0,6)
-            holy.amount=holy.amount*10*(blocks+(sworn and strikeRate or 0))
+            local holy=spell(1239570,9,10+delay,0,6)
+            -- Only the Shieldsworn copy can crit. Prorate the final activation.
+            local copies=sworn and strikeRate or 0
+            holy.dot=10
+            holy.amount=holy.amount*10*(blocks+copies)
+            holy.crit=holy.crit*copies/(blocks+copies)
         end
         local strike=spell(10333,9,strikeCD)
         local normalized=swing+((s.two and 3.3 or 2.4)-speed)*ap/14
         -- Holy Strike halves weapon, flat and personal spell power together.
         -- The opening Crusader judgement contributes the full coefficient.
-        local relic=slot==18 and replacement or c.gear[18]
-        local jotc=ns.Spells[20303][1][1]+(relic and relic.id==23203 and 33 or 0)
         strike.amount=.5*(strike.amount+normalized*s.magicTaken)+ranks[10333][5][2]*jotc
         strike.miss,strike.crit,strike.bonus=miss,meleeCrit,1
-        passive("Retribution Aura",20,2,true)
+        -- Retaliate only against swings that were not avoided.
+        local avoided=.15+pct("Deflection")+.0012*defense
+        passive("Retribution Aura",20,2/(1-avoided),true).crit=0
         if s.exorcism then spell(10314,9,15) end
     elseif class=="WARRIOR" then
         local prot=model=="Prot Warrior"
@@ -725,9 +784,6 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             local eureka=c.race=="Gnome" and .1*16/180 or 0
             d.amount=d.amount*(1+eureka)
             d.cost=d.cost*(1-.02*rank("Arcane Concentration"))*(1-eureka)
-            if s.bonuses["Sorcerer's Regalia 4pc"] or s.bonuses["Magister's Regalia 5pc"] then
-                d.cost=max(0,d.cost-200*.05)
-            end
             d.refund=d.cost*.1*rank("Master of Elements")
         elseif not d.passive and class=="SHAMAN" then
             d.cost=d.cost*(1+pct("Convection"))*(1-.1*rank("Elemental Focus"))
@@ -737,6 +793,13 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         if d.magic and not d.passive and (class=="MAGE" or class=="SHAMAN" or class=="WARLOCK" or class=="PRIEST" or model=="Balance") then
             local name=s.sources[i]
             if binary[name] then d.miss=max(0,d.miss-a[12]/600) end
+            if class=="MAGE" and enchant and enchant.revelation then
+                -- Only landed non-crits can grant the next guaranteed crit.
+                -- At steady state a charged cast cannot refresh itself.
+                local normal=max(0,1-d.crit)
+                local chance=enchant.revelation*normal*(1-d.miss)
+                d.crit=d.crit+normal*chance/(1+chance)
+            end
             if (not d.dot and not d.directScaled) or name=="Insect Swarm" or name=="Devouring Plague" then
                 d.amount=d.amount*pierce
             end
@@ -783,6 +846,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         s.sources[n+1],s.sources[n+2]="Instant Poison","Deadly Poison"
         s.poisons.main,s.poisons.off=n+1,n+2
     end
+    ns.DungeonActions(s,c)
+    ns.TierOneActions(s,c)
     return ns.PrepareActions(s,180)
 end
 
@@ -868,6 +933,7 @@ function ns.DamageFight(s,seed,totals)
         s.extraSeed=seed*48271%M
         for i=1,#s.extra do s.extra[i].ready=0 end
     end
+    local masteryReady,masteryEnd,flameEnd=0,0,0
     local duration,sliceEnd=s.duration,0
     local actions=s.actions
     for i=1,#actions do
@@ -935,6 +1001,13 @@ function ns.DamageFight(s,seed,totals)
         end
         -- Swings during a global cooldown cannot change which cast is due yet.
         if gcd<=wake then
+            -- The cooldown can become available during an existing Flame
+            -- Shock. Do not wait for another refresh when that happens.
+            if flameEnd>time and flameEnd>gcd and (masteryReady<=time or masteryReady<=gcd) then
+                masteryEnd=max(gcd,time)+15
+                masteryReady=max(gcd,time)+s.masteryCD
+                s.masteryChain.ready=masteryEnd
+            end
             for i=1,ncasts do
                 local d=priority[i]
                 local ready=d.ready
@@ -969,7 +1042,7 @@ function ns.DamageFight(s,seed,totals)
         end
         if shifting and power<30 and shift<=time then
             power=min(100,power+shifting)
-            shift=time+8
+            shift=time+(s.shiftCD or 8)
         elseif not index then break
         else
             if rest and wake>lastSpend+5 then power=power+rest*(wake-max(time,lastSpend+5)) end
@@ -1029,6 +1102,7 @@ function ns.DamageFight(s,seed,totals)
                     if d.eclipse then eclipse=eclipse-1 end
                     d.ready=time+d.cd
                     gcd=time+d.lock
+                    if time<masteryEnd and d.masteryLock then gcd=time+d.masteryLock end
                     if d.weave then
                         actions[1].ready=max(actions[1].ready,time+d.cast)
                         d.weave.ready=max(d.weave.ready,time+d.cast+(13.19-4.99)/7)
@@ -1043,6 +1117,7 @@ function ns.DamageFight(s,seed,totals)
                 if roll>=d.miss and time<=d.lastCast then
                     local amount=low and d.amount*d.lowRatio or d.amount
                     if d.modifies then
+                        if d.masteryCD then flameEnd=time+d.dot end
                         if d.charges then eclipse=eclipse+d.charges end
                         if d.bleedStacks then amount=time<expiry and amount*stacks or 0 end
                         if d.returnPower then

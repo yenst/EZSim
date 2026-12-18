@@ -1,3 +1,10 @@
+# EZSim 0.9.8
+
+- Recalculate damage bonuses for all 36 Forever T0, T0.5 and T1 sets when comparing drops and bag items.
+- Apply creature-specific bonuses using the selected encounter and adjust affected abilities, cooldowns and resource costs.
+- Improve Mage Revelation, Mind Blast timing, Hunter critical strikes and Enhancement attacks.
+- Add comparisons against WoWSims Forever for 258 gear combinations. Small DPS changes remain estimates.
+
 # EZSim 0.9.7
 
 - Correct Chain Lightning timing, Eviscerate modifiers, Fireball burns and Gnome resource caps.

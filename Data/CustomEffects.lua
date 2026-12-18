@@ -29,13 +29,35 @@ ns.Custom = {
 }
 -- These debuffs reduce the target’s attack power, not the character’s.
 for _,id in ipairs({9372,14531,275630}) do ns.Procs[id][1][6][14]=nil end
--- Grimstitch Armor, spells 1300956, 1301088 and 1301708.
-ns.Sets[2099][2][2]={[52]=1,[53]=1}
-ns.Grimstitch={humanoidAP=36,finisherDiscount=5}
+-- Forever T1. The Go class modules register these separately from the
+-- generated set list. Only include thresholds with effects on damage.
+local hit={[52]=1,[53]=1}
+local haste={[19]=10}
+local power={[14]=24,[15]=24}
+local healing={[2]={[13]=10},[4]={[5]=9}}
+local tank={[4]={[21]=12}}
+local function tier(id,two,four,five)
+    ns.Sets[id][2]={[2]=two,[4]=four,[5]=five and {} or nil}
+end
+for _,id in ipairs({2098,2100,2105,2111,2114}) do tier(id,hit,{[5]=14},true) end
+for _,id in ipairs({2101,2102,2106,2110,2115}) do tier(id,haste,power,true) end
+tier(2099,hit,power,true)
+for _,id in ipairs({2103,2113}) do ns.Sets[id][2]=tank end
+-- Justice Battleplate's Defense affects block-triggered damage and mana.
+ns.Sets[2108][2]={[2]={},[4]=tank[4]}
+ns.JusticeDefense=7
+for _,id in ipairs({2104,2109,2112}) do ns.Sets[id][2]=healing end
+tier(2107,healing[2],healing[4],true)
+-- Creature types use the Go proto values. The conditional share is on
+-- top of the 4pc flat bonus and applies only against matching enemies.
+ns.TierOneTargets={
+    [2098]={mob=4,sp=21},[2100]={mob=2,sp=21},[2105]={mob=8,sp=21},
+    [2111]={mob=4,sp=21},[2114]={mob=2,sp=21},
+    [2099]={mob=6},[2101]={mob=1},[2102]={mob=6},[2106]={mob=8},
+    [2110]={mob=4},[2115]={mob=2},
+}
 ns.Crusader = {{0,1,0,15,0,{[0]=100},0}}
 ns.Gloves = {[16410]=true,[16471]=true,[23274]=true}
-ns.Sets[2106][2] = {[2]={[19]=10},[4]={[14]=24},[5]={}}
-ns.Sets[1673][2] = {[2]={},[3]={},[4]={},[6]={[5]=23}}
 ns.Soulforge = {{0,1,0,10,0,{[5]=65},0}}
 ns.Sets[506][2] = {[3]={}}
 
@@ -164,8 +186,6 @@ ns.BuffEffects = {
         {id="mana",name="Mana regeneration",spell=25918},
     },
 }
-ns.Sets[188][2] = {[2]={},[3]={[5]=18},[5]={},[6]={[31]=8}}
-ns.Sets[1673][2][3] = {[31]=8}
 
 -- Damage schools for hand-checked item procs. Other descriptors may be physical.
 -- Tooltip overrides not represented in scalingOptions or the proc's spell.
@@ -207,11 +227,25 @@ function ns.CasterBuffs(c,a,omit)
     end
 end
 
--- Mana restoration thresholds from sim/common/forever/items_sets.go.
-for id,n in pairs({[185]=5,[1667]=4,[181]=5,[1671]=4}) do
-    local set=ns.Sets[id]
-    if set then set[2][n]=set[2][n] or {} end
+-- Forever dungeon sets, sim/common/forever/items_sets.go. Only damage
+-- and resource thresholds are shown. Each reissue shares one ID across roles.
+-- {} marks a proc applied in Specs/Dungeon.lua or Core/Stats.lua.
+local function dungeon(first,reissue,low,high,mana,proc)
+    local one,two={[3]=low},{[6]=high}
+    if mana then one[6],two[3]={[31]=8},{[31]=8} end
+    if proc then one[5],two[4]={},{} end
+    ns.Sets[first][2],ns.Sets[reissue][2]=one,two
 end
+dungeon(181,1671,{[5]=18},{[5]=23},true,true) -- Mage
+dungeon(182,1675,{[5]=18},{[5]=23},true,true) -- Priest
+dungeon(183,1681,{[5]=18},{[5]=23},true,false) -- Warlock heal excluded
+dungeon(184,1676,{[14]=30,[15]=30},{[14]=40,[15]=40},false,true) -- Rogue
+dungeon(185,1667,{[5]=18,[14]=30,[15]=30},{[5]=23,[14]=40,[15]=40},true,true) -- Druid
+dungeon(186,1669,{[14]=30,[15]=30},{[14]=40,[15]=40},true,true) -- Hunter
+dungeon(187,1679,{[5]=18},{[5]=23},true,true) -- Shaman
+dungeon(188,1673,{[5]=18},{[5]=23},true,true) -- Paladin
+dungeon(189,1778,{[0]=15},{[0]=20},false,true) -- Warrior
+
 ns.CasterEffects={
     [17780]={manaPerProc=104,ppm=1.8}, -- Engulfing Shadows, spell 27860
     [278304]={prism=154,ppm=2.8}, -- Prism of Duality

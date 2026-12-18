@@ -8,6 +8,8 @@ An experimental, on-demand level 60 DPS and gear simulator on WoW Forever (inter
 
 Live sims and profile saves require level 60. On an alt, choose a saved level 60 profile to compare gear. Older low-level profiles remain in saved data and are hidden from the picker.
 
+**Tier sets** — Drop and bag comparisons recalculate T0, T0.5 and T1 bonuses across all 36 Forever class sets. Hover a swap to see which bonuses it adds or removes. Choose the matching creature type in Encounter for conditional T1 damage. Some procs and cooldowns use average uptime. Bonuses to abilities outside the simulated rotation can show zero gain. Healing, threat and survival are outside the DPS score.
+
 **Rogue finishers** — Click the Rogue label on General to switch between Eviscerate only (the reference default) and maintaining Slice and Dice. Results show Slice and Dice uptime. With Consumables enabled, the Combat preset applies Instant Poison VI to the main hand and Deadly Poison IV to the off hand, and uses Thistle Tea. Live scans check for Eviscerate IX. Resave older Rogue profiles to capture the book rank.
 
 ## Level 60 damage models
@@ -102,6 +104,7 @@ python3 tools/harvest.py /path/to/wowsims/forever
 lua5.1 tests/run_all.lua
 lua5.1 tests/test_parity.lua
 lua5.1 tests/model_comparison.lua
+lua5.1 tools/sets.lua
 lua5.1 tests/test_perf.lua --strict
 python3 tools/package.py
 ```
@@ -124,7 +127,9 @@ lua5.1 tools/swaps.lua "$out/swaps.tsv"
 
 The sample uses 160 evenly spaced eligible item IDs per model, the first available slot and no new enchant. Each comparison uses the unbuffed profile. The Lua quick comparison runs 100 fights. WoWSims uses its test settings of 20 fights. The report separates absolute DPS error from the direction of changes of at least 5% in WoWSims. Most sampled items are downgrades, so upgrades are counted separately.
 
-On the pinned revision, 2,206 of 2,240 swaps were within 5% absolute DPS. Rogue and Elemental each passed all 160 swaps. The worst miss was 8.6% for Enhancement with item 17780. All 619 reference changes of at least 5% had the same direction, including 31 upgrades. This sample excludes close calls from the direction score. The combat models were iterated using these examples, so this is a regression check and cannot establish accuracy for unseen builds.
+On the pinned revision, 2,210 of 2,240 swaps were within 5% absolute DPS. Rogue and Elemental each passed all 160 swaps. The worst miss was 8.1% for Protection Warrior with item 272598. All 619 reference changes of at least 5% had the same direction, including 31 upgrades. This sample excludes close calls from the direction score. The combat models were iterated using these examples, so this is a regression check and cannot establish accuracy for unseen builds.
+
+The set comparison uses 258 progressive gear changes across 36 sets. Run `lua5.1 tools/sets.lua tests/sets.tsv --all` for individual results. The isolated check keeps item stats fixed and removes just the newly reached bonus in each engine. It divides the difference between the two gains by Go DPS before the bonus. Small gains can still have the wrong sign. See tools/sets.lua for fixture regeneration instructions.
 
 Data and reference fixtures derive from [WoWSims Forever](https://github.com/wowsims/forever) under the [upstream MIT license](LICENSE-WoWSims). Data/Meta.lua pins the revision and hashes of custom effect sources. Review changes reported by the harvester against Data/CustomEffects.lua.
 

@@ -111,6 +111,11 @@ function ns.Build(c, slot, replacement, omit)
             end
         end
     end
+    -- Each candidate has its own counts, including the loss of the old
+    -- off hand when replacing a one-hander with a two-handed weapon.
+    s.setCounts=counts
+    ns.DungeonStats(s,c,a)
+    ns.TierOneStats(s,c,a)
     local justice = counts[2106] or 0
     if (counts[1673] or 0)>=4 or (counts[188] or 0)>=5 then effects(s,ns.Soulforge,false) end
     if c.consumables then
@@ -140,7 +145,6 @@ function ns.Build(c, slot, replacement, omit)
     -- Battle Shout (11551) and Greater Blessing of Might (25782).
     s.ap = 160+2*s.strength+a[14]+(raid and omit~="shout" and 115 or 0)
         +(raid and omit~="might" and 112 or party and omit~="ap" and 185 or 0)
-        +(justice>=4 and mob==8 and 36 or 0)
     s.sp = a[5]+a[9]+int*.12*(t["Champion of the Light"] or 0)
     s.mana = 1232+15*int+a[30]
     -- Reverence retains a fraction of Spirit regeneration while casting.

@@ -29,6 +29,7 @@ jobs:
       - run: lua5.1 tests/run_all.lua
       - run: lua5.1 tests/test_parity.lua
       - run: lua5.1 tests/model_comparison.lua
+      - run: lua5.1 tools/sets.lua
       - name: Measure throughput on shared runner
         run: |
           lua5.1 tests/test_perf.lua

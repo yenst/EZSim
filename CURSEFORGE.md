@@ -31,7 +31,7 @@ Minimize the window and keep playing. The sim pauses during combat and resumes a
 - **Damage** breaks down your DPS by ability, auto-attack and proc.
 - **Buff gains** shows how much you’d lose without each raid effect or party buff group.
 - **Consumable gains** lets you compare the value of food, flasks, elixirs and other consumables for your build.
-- **Bag upgrades** checks one swap at a time, including both ring and trinket slots.
+- **Bag upgrades** checks one swap at a time, including both ring and trinket slots. Hover a swap to see which T0, T0.5 or T1 bonuses you gain or lose. Choose the matching creature type in Encounter for conditional damage.
 
 Each gain is measured by removing one effect while keeping the others active. Buffs can amplify each other, so use the category total to see what the whole group adds.
 

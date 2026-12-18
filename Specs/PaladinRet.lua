@@ -281,7 +281,7 @@ function ns.Fight(s,seed,totals)
                         seed=(seed*48271)%M
                         damage=(low+spread*seed/M+ap*norm/14+strikeBase+coefficient*sp)*s.arbiter*holy+coefficient*jotc
                     elseif time>=shock then
-                        shock=time+10
+                        shock=time+(s.shockCD or 10)
                         if mana>=s.shockCost then
                             mana=mana-s.shockCost
                             kind,fail,chance=10,resist,sc+s.shockCrit
