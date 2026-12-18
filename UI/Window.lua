@@ -63,14 +63,15 @@ local BAD_HEX = "|cffeb6159"
 local MUTED_HEX = "|cff9d9d9d"
 
 -- Shared formatting for UI/Tooltip.lua.
-local function formatDelta(delta, percent, ci)
+local function formatDelta(delta, percent, ci, profile)
     delta = delta or 0
     local hex = math.abs(delta)<=(ci or 0) and ACCENT_HEX or delta >= 0 and GOOD_HEX or BAD_HEX
     local text = format("%s%+.1f DPS (%+.2f%%)|r", hex, delta, percent or 0)
     if ci and ci > 0 then
         text = text .. format(" %s±%.1f|r", MUTED_HEX, ci)
     end
-    if ns.db.activeProfile then text=text.."  "..MUTED_HEX..ns.ProfileLabel(ns.db.activeProfile).."|r" end
+    if profile==nil and ns.db.activeProfile then profile=ns.ProfileLabel(ns.db.activeProfile) end
+    if profile then text=text.."  "..MUTED_HEX..profile.."|r" end
     return text
 end
 
@@ -87,6 +88,7 @@ ns.UI = {
 local ui -- widget refs, built lazily by createWindow()
 
 local state = {
+    general = true,
     running = false,
     pendingMode = nil, -- mode of the window-owned run (quick sims stay nil)
     result = nil,
@@ -277,7 +279,7 @@ local groups={
     {"Environment","areas",areas,13},
 }
 
-local function renderConditions()
+local function encounterSummary(updateChecks)
     local db=ns.db
     local active={}
     for _,group in ipairs(groups) do
@@ -286,7 +288,7 @@ local function renderConditions()
             if names[id] then
                 local on=key=="areas" and db.areas[id] or db[key]==id
                 if on then active[#active+1]=names[id] end
-                if state.expanded then
+                if updateChecks then
                     local btn=ui.checks[key][id]
                     btn.mark:SetShown(on==true)
                     btn.mark:SetVertexColor(unpack(Theme.accent))
@@ -295,13 +297,31 @@ local function renderConditions()
             end
         end
     end
-    ui.target.reason=#active>0 and table.concat(active,", ") or nil
-    ui.target:SetSelected(state.expanded or #active>0)
+    return #active>0 and table.concat(active,", ") or nil
+end
+
+local function renderConditions()
+    ui.target.reason=encounterSummary(state.expanded)
+    ui.target:SetSelected(state.expanded or ui.target.reason~=nil)
     if ui.panel then ui.panel:SetShown(state.expanded==true) end
 end
 
 local function renderOptions()
-    ui.source.label:SetText(ns.ProfileLabel(ns.db.activeProfile))
+    ui.generalTab:SetSelected(state.general)
+    ui.resultsTab:SetSelected(not state.general)
+    ui.generalTab:SetDisabled(state.running)
+    ui.resultsTab:SetDisabled(not state.result or state.running)
+    ui.divider:SetShown(not state.general or state.picking==true or state.expanded==true)
+    ui.divider:ClearAllPoints()
+    ui.divider:SetPoint("TOPLEFT",PAD,state.general and -115 or -82)
+    ui.divider:SetPoint("TOPRIGHT",-PAD,state.general and -115 or -82)
+    ui.settings:SetShown(state.general)
+    ui.nextRun:SetShown(not state.general)
+    local source=ns.ProfileLabel(ns.db.activeProfile)
+    local mob=mobNames[ns.TargetMob(ns.db)]
+    local context=PRESET_LABELS[ns.db.preset]..(ns.db.consumables and " + consumes" or "")
+    ui.nextRun:SetText((state.stale and "Next  ·  " or "")..source.."  ·  "..context..(mob and "  ·  "..mob or ""))
+    ui.source.label:SetText(source)
     ui.source.profile=ns.db.activeProfile
     ui.source:SetSelected(state.picking or ns.db.activeProfile~=nil)
     ui.source:SetDisabled(state.running)
@@ -315,9 +335,9 @@ local function renderOptions()
     ui.consumables:SetSelected(consumables)
     ui.target:SetDisabled(state.running)
     ui.consumables:SetDisabled(state.running)
-    ui.gains.buffs.reason=preset=="self" and "Select Raid or Party." or nil
-    ui.gains.consumes.reason=not consumables and "Enable the flask below." or nil
-    local equipped=state.result and state.result.mode=="equipped" and not state.err
+    ui.gains.buffs.reason=preset=="self" and "Select Raid or Party in General." or nil
+    ui.gains.consumes.reason=not consumables and "Enable consumables in General." or nil
+    local equipped=not state.general and not state.stale and state.result and state.result.mode=="equipped" and not state.err
     for key,btn in pairs(ui.gains) do
         btn:SetDisabled(state.running or btn.reason~=nil)
         btn:SetSelected(state.pendingMode==key or (not state.running and equipped and state.view==key))
@@ -326,10 +346,9 @@ end
 
 local function renderStatus()
     local busy = state.running
-    ui.divider:SetShown(state.expanded or busy or state.result~=nil or state.err~=nil)
     ui.progress:SetShown(busy)
     ui.cancel:SetShown(busy)
-    ui.status:SetShown(not state.expanded and not busy and state.err~=nil)
+    ui.status:SetShown(not state.general and not busy and state.err~=nil)
     if ui.busy~=busy then
         ui.busy=busy
         ui.btnEquipped:SetDisabled(busy)
@@ -560,7 +579,7 @@ local function renderResults()
     ui.barsTitle:Hide()
     ui.rowsTitle:Hide()
 
-    local r = not state.expanded and not state.running and not state.err and state.result or nil
+    local r = not state.general and not state.running and not state.err and state.result or nil
     ui.hDps:SetShown(r ~= nil)
     ui.hCi:SetShown(r ~= nil)
     ui.hMode:SetShown(r ~= nil)
@@ -576,12 +595,11 @@ local function renderResults()
     else
         ui.hCi:SetText("")
     end
-    local preset = currentConfig()
-    local mob=mobNames[ns.TargetMob(ns.db)]
-    ui.hMode:SetText(format("%s · %s%s",
-        r.mode=="equipped" and "Equipped" or "Baseline",
-        PRESET_LABELS[preset] or tostring(preset),
-        mob and " · "..mob or ""))
+    local label=r.mode=="bags" and "Bag scan" or r.mode=="compare" and "Comparison"
+        or state.view=="buffs" and "Buff gains" or state.view=="consumes" and "Consumable gains" or "Damage"
+    ui.hMode:SetText(state.stale and ("Previous  ·  "..r.source.."  ·  "..r.preset) or label)
+    ui.resultInfo.tip=label.."  ·  "..r.source
+    ui.resultInfo.reason=r.setup
 
     local y = -34
     if r.mode=="equipped" then
@@ -594,11 +612,12 @@ end
 local function renderTitle()
     if not ui then return end
     local suffix = "Retribution"
-    ui.sources:SetShown(not state.minimized)
+    ui.tabs:SetShown(not state.minimized)
     if state.minimized then
         if state.running then
             suffix = state.paused and "Paused" or format("%d%%",100*state.done/max(1,state.total))
         elseif state.err then suffix = "Stopped"
+        elseif state.stale then suffix="Previous run"
         elseif state.result then
             local r=state.result
             if r.mode=="bags" then suffix=format("%d upgrades",#r.rows)
@@ -613,10 +632,10 @@ local function render()
     renderTitle()
     if ui and not state.minimized then
         local h=82
-        if state.picking then
-            h=ui.picker:GetHeight()+22
-        elseif state.expanded then
-            h=94+ui.panel:GetHeight()+PAD
+        if state.general then
+            h=116
+            if state.picking then h=126+ui.picker:GetHeight()+PAD
+            elseif state.expanded then h=126+ui.panel:GetHeight()+PAD end
         elseif state.running or state.err then
             h=state.err and 142 or 122
         elseif state.result then
@@ -636,10 +655,9 @@ local function render()
     if not ui or not ui.frame:IsShown() or state.minimized then
         return
     end
-    ui.body:SetShown(not state.picking)
+    ui.body:Show()
     if ui.picker then ui.picker:SetShown(state.picking==true) end
     renderOptions()
-    if state.picking then return end
     renderStatus()
     renderResults()
 end
@@ -650,13 +668,14 @@ local function startRun(mode, link)
     if not ns.Start or state.running or ns.quick then
         return
     end
+    state.general=false
     state.picking=false
     state.expanded=false
     state.err = nil
     state.running = true
     state.pendingMode = mode
     state.done, state.total, state.paused = 0, 0, false
-    if ns.Start(mode, link, state.result)==false then
+    if ns.Start(mode, link, not state.stale and state.result or nil)==false then
         state.running, state.pendingMode = false, nil
     end
     render()
@@ -718,7 +737,7 @@ local function rowOnEnter(self)
         GameTooltip:SetText(self.link)
     end
     local v=self.data
-    GameTooltip:AddLine(v.slot.."   "..formatDelta(v.delta,v.percent,v.ci),1,1,1)
+    GameTooltip:AddLine(v.slot.."   "..formatDelta(v.delta,v.percent,v.ci,state.result and state.result.source or false),1,1,1)
     if self.sets and self.sets ~= "" then
         GameTooltip:AddLine(self.sets, Theme.accent[1], Theme.accent[2], Theme.accent[3], true)
     end
@@ -747,7 +766,7 @@ end
 
 local function createConditions(body)
     local panel=CreateFrame("Frame",nil,body)
-    panel:SetPoint("TOPLEFT",PAD,-94)
+    panel:SetPoint("TOPLEFT",PAD,-126)
     panel:SetWidth(WIDTH-2*PAD)
     ui.panel,ui.checks=panel,{}
     local function checkbox(key,id,label,x,y)
@@ -850,34 +869,20 @@ local function createWindow()
     title:SetPoint("LEFT",ui.logo,"RIGHT",7,0)
     ui.title = title
 
-    local sources=CreateFrame("Frame",nil,bar)
-    sources:SetSize(210,21)
-    sources:SetPoint("RIGHT",-56,0)
-    ui.sources=sources
-    local function closePicker()
-        state.picking=false
+    local tabs=CreateFrame("Frame",nil,bar)
+    tabs:SetSize(188,22)
+    tabs:SetPoint("RIGHT",-56,0)
+    ui.tabs=tabs
+    local function switchTab(general)
+        state.general=general
+        state.picking,state.expanded=false,false
+        state.err=nil
         render()
     end
-    local function openPicker(focus)
-        if state.picking and not focus then closePicker() return end
-        if not ui.picker then
-            ui.picker=ns.CreateProfilePicker(frame,button,text,boxed,setFont,closePicker)
-        end
-        state.picking=true
-        ui.picker:Open(focus)
-        render()
-    end
-    ui.source=button(sources,"Live",174,21,function() openPicker(false) end,nil,"Profiles")
-    ui.source:SetPoint("LEFT")
-    ui.source.label:ClearAllPoints()
-    ui.source.label:SetPoint("LEFT",8,0)
-    ui.source.label:SetPoint("RIGHT",-22,0)
-    ui.source.label:SetJustifyH("LEFT")
-    ui.source.icon=glyph(ui.source,"down",12,Theme.muted)
-    ui.source.icon:SetPoint("RIGHT",-6,0)
-    ui.save=button(sources,"",32,21,function() openPicker(true) end,"save","Save profile")
-    ui.save.toggle=false
-    ui.save:SetPoint("RIGHT")
+    ui.generalTab=button(tabs,"General",92,22,function() switchTab(true) end)
+    ui.generalTab:SetPoint("LEFT")
+    ui.resultsTab=button(tabs,"Results",92,22,function() switchTab(false) end)
+    ui.resultsTab:SetPoint("RIGHT")
 
     titleButton(bar, "×", -4, function()
         frame:Hide()
@@ -902,7 +907,8 @@ local function createWindow()
     local function gainButton(key,label,anchor,width,icon,tip)
         local btn=button(body,label,width,28,function()
             local r=state.result
-            if r and r.mode=="equipped" and r[key] then
+            if not state.stale and r and r.mode=="equipped" and r[key] then
+                state.general,state.picking=false,false
                 state.err=nil
                 state.expanded=false
                 state.view=key
@@ -923,33 +929,69 @@ local function createWindow()
     end, "bag", "Scan Bags")
     ui.btnBags:SetPoint("LEFT", consumesButton, "RIGHT", 6, 0)
 
-    -- Presets, consumables, target and item comparison share the second row.
+    local settings=CreateFrame("Frame",nil,body)
+    settings:SetAllPoints()
+    ui.settings=settings
+    ui.nextRun=text(body,11,Theme.muted)
+    ui.nextRun:SetPoint("TOPLEFT",PAD,-54)
+    ui.nextRun:SetWidth(225)
+    local sources=CreateFrame("Frame",nil,settings)
+    sources:SetSize(225,24)
+    sources:SetPoint("TOPLEFT",PAD,-48)
+    local function closePicker()
+        state.picking=false
+        render()
+    end
+    local function openPicker(focus)
+        if state.picking and not focus then closePicker() return end
+        if not ui.picker then
+            ui.picker=ns.CreateProfilePicker(settings,button,text,boxed,setFont,closePicker)
+        end
+        state.expanded=false
+        state.picking=true
+        ui.picker:Open(focus)
+        render()
+    end
+    ui.source=button(sources,"Live",187,24,function() openPicker(false) end,nil,"Profiles")
+    ui.source:SetPoint("LEFT")
+    ui.source.label:ClearAllPoints()
+    ui.source.label:SetPoint("LEFT",8,0)
+    ui.source.label:SetPoint("RIGHT",-22,0)
+    ui.source.label:SetJustifyH("LEFT")
+    ui.source.icon=glyph(ui.source,"down",12,Theme.muted)
+    ui.source.icon:SetPoint("RIGHT",-6,0)
+    ui.save=button(sources,"",32,24,function() openPicker(true) end,"save","Save profile")
+    ui.save.toggle=false
+    ui.save:SetPoint("RIGHT")
+
     local anchor
     for _, key in ipairs(PRESETS) do
-        local btn = button(body, PRESET_LABELS[key], 47, 24, function()
+        local btn = button(settings, PRESET_LABELS[key], 59, 24, function()
             local _, consumables = currentConfig()
             setConfig(key, consumables)
         end)
         if anchor then btn:SetPoint("LEFT",anchor,"RIGHT",2,0)
-        else btn:SetPoint("TOPLEFT",PAD,-48) end
+        else btn:SetPoint("TOPLEFT",PAD,-80) end
         ui.presetBtns[key] = btn
         anchor = btn
     end
-    ui.consumables = button(body,"",32,24,function()
+    ui.consumables = button(settings,"Consumables",133,24,function()
         local preset, consumables = currentConfig()
         setConfig(preset, not consumables)
     end,"flask","Consumables")
+    ui.consumables.toggle=true
     ui.consumables:SetPoint("LEFT",anchor,"RIGHT",8,0)
-    ui.target = button(body,"",32,24,function()
-        if not ui.panel then createConditions(body) end
+    ui.target = button(settings,"Encounter",120,24,function()
+        state.picking=false
+        if not ui.panel then createConditions(settings) end
         state.expanded=not state.expanded
         render()
     end,"skull","Encounter")
     ui.target.toggle=false
-    ui.target:SetPoint("LEFT",ui.consumables,"RIGHT",4,0)
+    ui.target:SetPoint("LEFT",ui.consumables,"RIGHT",6,0)
 
     local compare = boxed(body, Theme.input, Theme.borderControl)
-    compare:SetPoint("TOPLEFT", ui.target, "TOPRIGHT", 8, 0)
+    compare:SetPoint("TOPLEFT", PAD+233, -48)
     compare:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, -48)
     compare:SetHeight(24)
     glyph(compare,"compare",14,Theme.muted):SetPoint("LEFT",9,0)
@@ -986,8 +1028,6 @@ local function createWindow()
     ui.divider=divider
     divider:SetColorTexture(unpack(Theme.hairline))
     divider:SetHeight(1)
-    divider:SetPoint("TOPLEFT", PAD, -82)
-    divider:SetPoint("TOPRIGHT", -PAD, -82)
 
     -- Status row: idle hint / error, or progress bar + cancel
     ui.status = text(body, 11, Theme.muted)
@@ -1030,6 +1070,13 @@ local function createWindow()
     ui.hCi:SetPoint("BOTTOMLEFT", ui.hDps, "BOTTOMRIGHT", 8, 2)
     ui.hMode = text(results, 11, Theme.muted, "RIGHT")
     ui.hMode:SetPoint("TOPRIGHT", 0, -4)
+    ui.hMode:SetWidth(235)
+    ui.resultInfo=CreateFrame("Frame",nil,results)
+    ui.resultInfo:SetSize(235,22)
+    ui.resultInfo:SetPoint("TOPRIGHT")
+    ui.resultInfo:EnableMouse(true)
+    ui.resultInfo:SetScript("OnEnter",showButtonTip)
+    ui.resultInfo:SetScript("OnLeave",rowOnLeave)
 
     ui.damage=button(results,"Damage",90,22,function()
         state.view="damage"
@@ -1098,8 +1145,15 @@ end
 
 -- Engine-facing API --------------------------------------------------------------
 
-function ns.ResetView()
-    state.result,state.err,state.scroll=nil,nil,0
+function ns.ResetView(keepLast)
+    -- Historical results are display-only. Never reuse their paired samples.
+    if keepLast and state.result then
+        state.stale=true
+        state.result.profile,state.result.baseline=nil,nil
+    else
+        state.result,state.stale,state.general=nil,false,true
+    end
+    state.err,state.scroll=nil,0
     render()
 end
 
@@ -1146,19 +1200,20 @@ function ns.Finish(result, err)
         return
     end
     local mode=state.pendingMode
-    if mode=="buffs" or mode=="consumes" then
-        if result then state.view=mode
-        elseif err=="Cancelled" then err=nil end
-    else
-        state.view="damage"
-    end
-    state.running = false
-    state.pendingMode = nil
-    state.paused = false
-    state.err = err and tostring(err):gsub("^.*[/\\]([^/\\]+%.lua:%d+: )","%1") or nil
+    state.running,state.pendingMode,state.paused=false,nil,false
+    if err=="Cancelled" then err=nil end
+    state.err=err and tostring(err):gsub("^.*[/\\]([^/\\]+%.lua:%d+: )","%1") or nil
     if result then
-        state.result = result
-        state.scroll = 0
+        state.general,state.stale=false,false
+        state.view=(mode=="buffs" or mode=="consumes") and mode or "damage"
+        result.source=ns.ProfileLabel(ns.db.activeProfile)
+        result.preset=PRESET_LABELS[ns.db.preset]
+        result.setup=result.preset.."  ·  "..(ns.db.consumables and "Consumables on" or "Consumables off")
+        local encounter=encounterSummary(false)
+        if encounter then result.setup=result.setup.."\n"..encounter end
+        state.result,state.scroll=result,0
+    elseif not state.err and not state.result then
+        state.general=true
     end
     render()
 end

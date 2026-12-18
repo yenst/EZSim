@@ -8,9 +8,9 @@ An experimental, on-demand gear simulator for level 60 Retribution Paladins on W
 
 ## In game
 
-Open **/ezsim** or the addon compartment. Choose **Raid**, **Party** or **Self** for buffs and target debuffs. Use the flask to toggle **Consumables** independently for the fixed food, flask and other stat bonuses listed in `Data/CustomEffects.lua`. For raid buffs alone, choose Raid and uncheck Consumables. For consumables alone, choose Self and check Consumables.
+Open **/ezsim** or the addon compartment. The **General** tab holds your loadout, buff preset, consumables and encounter settings. Choose **Raid**, **Party** or **Self** for buffs and target debuffs. Use the flask to toggle **Consumables** independently for the fixed food, flask and other stat bonuses listed in `Data/CustomEffects.lua`. For raid buffs alone, choose Raid and uncheck Consumables. For consumables alone, choose Self and check Consumables.
 
-Settings are saved per character. On first load, Consumables starts on for Raid and off for Party or Self. Changing presets after that keeps your choice. Changing any simulation setting clears previous results and cached comparisons.
+Settings are saved per character. On first load, Consumables starts on for Raid and off for Party or Self. Changing presets after that keeps your choice. Switching to **Results** reopens the last completed run without starting a simulation. Changing profiles or settings clears reusable comparisons and marks that last run **Previous**. **Next** shows the setup for your next action. Hover the result label beside the DPS to review the setup used. Only the latest result is kept during the session.
 
 - **Sim** runs 500 fights of 180 seconds and shows damage by source.
 - Select **Buffs** or **Consumes** directly from the top row. EZSim includes the equipped baseline automatically and reuses it across both analyses. Select **Damage** to view the baseline. Completed analyses reopen instantly until the result changes. Raid has 13 effects, Party has three groups and Self has no external buffs. Consumables covers 11 static bonuses.
@@ -24,9 +24,9 @@ The scan runs in the game thread. The scheduler targets 6.5% of the previous fra
 
 ## Profiles
 
-Click the save icon in the header, type a profile name (up to 24 characters) and press Enter or **Save**. Saving captures your currently equipped gear, enchants and talent ranks, even while a different profile is selected. Reusing an existing name requires **Replace** confirmation.
+Click the save icon beside the loadout on **General**, type a profile name (up to 24 characters) and press Enter or **Save**. Saving captures your currently equipped gear, enchants and talent ranks, even while a different profile is selected. Reusing an existing name requires **Replace** confirmation.
 
-Open the header picker to switch between **Live** and your named profiles. Select a profile and reopen the picker to rename or delete it. Hover a profile to check its weapon, item count and captured talent points. Saved profiles are shared across characters on the same WoW account. The picker lists your own profiles first and shows each character and realm. Profile names are unique per character. Each character keeps its own selection and settings. Renaming or deleting a profile affects the shared copy.
+Open the profile picker on **General** to switch between **Live** and your named profiles. Select a profile and reopen the picker to rename or delete it. Hover a profile to check its weapon, item count and captured talent points. Saved profiles are shared across characters on the same WoW account. The picker lists your own profiles first and shows each character and realm. Profile names are unique per character. Each character keeps its own selection and settings. Renaming or deleting a profile affects the shared copy.
 
 Log into each character once to import its existing profiles. An older single snapshot migrates to **Profile 1**. To add an alt without saved profiles, save its loadout while playing that alt. These are snapshots and stay unchanged until you replace them.
 
@@ -34,7 +34,7 @@ Use a profile for drop comparisons, bag scans, damage or gain simulations while 
 
 ## Encounter settings
 
-Click the skull to expand **Encounter**. Check a creature type and optionally a family. Click a checked option again to clear it. A family supplies its default type unless you explicitly choose one, so you can also simulate an Undead Troll. Old Undead / Demon settings migrate to Undead. Both targets enable Exorcism.
+Click **Encounter** on **General** to expand the checkboxes. Check a creature type and optionally a family. Click a checked option again to clear it. A family supplies its default type unless you explicitly choose one, so you can also simulate an Undead Troll. Old Undead / Demon settings migrate to Undead. Both targets enable Exorcism.
 
 Combine terrain flags with water and either day or night. Only environment options with modeled effects are shown. Seasonal shield effects, zone-specific flasks, desert and cavern effects are outside the current model. A selection only changes DPS if a supported effect applies. **Done** collapses the panel and **Reset** clears all encounter choices. Hover the skull to review active settings.
 

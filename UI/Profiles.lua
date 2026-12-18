@@ -2,11 +2,10 @@ local _,ns=...
 local Theme=ns.Theme
 local PAGE=6
 
--- Created on the first click. The picker shares the main window and replaces
--- its body temporarily, leaving the current simulation result intact.
+-- Created on first use and expanded inline under the General controls.
 function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close)
     local panel=CreateFrame("Frame",nil,frame)
-    panel:SetPoint("TOPLEFT",12,-40)
+    panel:SetPoint("TOPLEFT",12,-126)
     panel:SetSize(448,164)
     panel:EnableMouseWheel(true)
     local ids,rows,page={}, {},1

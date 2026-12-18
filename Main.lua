@@ -69,7 +69,7 @@ end
 local function invalidate()
     ns.Cancel()
     cache,count,hasResult={},0,false
-    ns.ResetView()
+    ns.ResetView(true)
 end
 
 local function validProfile(p)
@@ -195,9 +195,9 @@ end
 
 function ns.Configure(preset,consumables)
     if preset~=ns.db.preset or consumables~=ns.db.consumables then
-        invalidate()
         ns.db.preset=preset
         ns.db.consumables=consumables
+        invalidate()
     end
 end
 
