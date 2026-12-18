@@ -45,11 +45,13 @@ def field(line,key):
     return float(m[1]) if m else 0
 
 
-effects, spells = {}, {}
+effects, spells, conditions = {}, {}, {}
 for line in (root/'sim/core/spelldata/spells_auto_gen.go').open():
     if line.startswith('\t{ID:'):
         sid = int(field(line,'ID'))
         effects[sid] = []
+        if 'Versus' in line or 'AreaBonusTypes:' in line:
+            conditions[sid] = line
     elif line.startswith('\t\t\t{ID:') and 'SpellID:' in line:
         effects[sid].append(line)
         if sid in (10333,20293,20286,20920,20924,10314,24239,20271,25902,20966,20303):
@@ -72,6 +74,32 @@ def bonus(ids):
     return stats(out)
 
 
+def conditional_proc(effect, damage):
+    # The multiplier can be on the trigger instead of the spell dealing damage.
+    ids = [effect.get('buffId')]
+    trigger = re.search(r'\((\d+)\)',effect.get('buffName',''))
+    if trigger:
+        ids.append(int(trigger[1]))
+    for sid in ids:
+        line = conditions.get(sid,'')
+        if not line:
+            continue
+        def targets(name):
+            match = re.search(name+r': \[\]int32\{([^}]+)\}',line)
+            return {int(i):1 for i in match[1].split(',')} if match else {}
+        areas = targets('AreaBonusTypes')
+        if areas:
+            return dict(areas=areas,amount=field(line,'AreaMultiplier'),
+                        duration=field(line,'AreaDurationMultiplier') or 1)
+        if damage:
+            index = field(line,'VersusEffectIndex')
+            factor = field(line,'VersusMultiplier') or next(
+                (field(e,'BasePoints') for e in effects[sid] if field(e,'Index')==index),0)
+            if factor>1:
+                return dict(mobs=targets('VersusMobTypes'),families=targets('VersusFamilies'),damage=factor)
+
+
+conditional = {}
 items, sets, procs, uses = {}, {}, {}, {}
 for i in db['items']:
     slot = i.get('type',0)
@@ -82,7 +110,7 @@ for i in db['items']:
     if slot==14 and i.get('rangedWeaponType')!=7:
         continue
     opt = i.get('scalingOptions',{}).get('0',{})
-    if slot!=14 and opt.get('ilvl',0)<45 and i['id']!=9449:
+    if slot!=14 and opt.get('ilvl',0)<45 and i['id'] not in (9449,10758):
         continue
     key, group = i['id'], i.get('setId',0)
     if group:
@@ -90,6 +118,14 @@ for i in db['items']:
     items[key] = [slot,group,attributes(i,opt.get('stats',{})),i.get('weaponType',0),
                   i.get('handType',0),i.get('weaponSpeed',0),opt.get('weaponDamageMin',0),
                   opt.get('weaponDamageMax',0),int(i.get('unique',False))]
+    for field_name,kind in [('mobTypeStats','mob'),('areaStats','area')]:
+        for entry in opt.get(field_name,[]):
+            values = stats(entry.get('stats',{}))
+            if values:
+                for target in entry.get('mobTypes',[entry.get('areaType')]):
+                    bonus_stats = conditional.setdefault(key,{}).setdefault(kind,{}).setdefault(target,{})
+                    for stat,value in values.items():
+                        bonus_stats[stat] = bonus_stats.get(stat,0)+value
     for e in i.get('itemEffects',[]):
         if 'onUse' not in e and 'proc' not in e:
             continue
@@ -103,7 +139,11 @@ for i in db['items']:
         cd = e.get('onUse',{}).get('cooldownMs',0)/1000
         if not (st or damage):
             continue
-        (uses if cd else procs).setdefault(key,[]).append([
+        rule = conditional_proc(e,damage)
+        rows = (uses if cd else procs).setdefault(key,[])
+        if rule:
+            conditional.setdefault(key,{}).setdefault('use' if cd else 'proc',{})[len(rows)+1] = rule
+        rows.append([
             p.get('procChance',0),p.get('ppm',0),p.get('icdMs',0)/1000,
             e.get('effectDurationMs',0)/1000,cd,st,damage])
 
@@ -120,6 +160,7 @@ for key,row in items.items():
     packed[key] = ','.join(map(str,row))
 emit('Packed',packed,'Data/Items.lua')
 emit('Enchants',{e['effectId']:attributes(e,e.get('stats',[])) for e in db['enchants'] if attributes(e,e.get('stats',[]))})
+emit('Conditions',conditional)
 emit('Procs',procs)
 emit('OnUse',uses)
 emit('Sets',sets)

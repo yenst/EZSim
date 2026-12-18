@@ -56,14 +56,17 @@ local function readTalents(ranks)
     end
 end
 
-function ns.Snapshot()
+function ns.Snapshot(forceLive)
     assert(select(2,UnitClass("player"))=="PALADIN" and UnitLevel("player")==60,
         "EZSim supports level 60 Paladins.")
     local c = {gear={},talents={},race=select(2,UnitRace("player")),
-        preset=ns.db.preset,undead=ns.db.undead,consumables=ns.db.consumables}
+        preset=ns.db.preset,mob=ns.db.mob,family=ns.db.family,areas=ns.db.areas,consumables=ns.db.consumables}
+    local saved=not forceLive and ns.db.useSaved and ns.db.savedRet
     for i=1,18 do
         if i~=4 then
-            local item = ns.Parse(GetInventoryItemLink("player",i))
+            local link
+            if saved then link=saved.links[i] else link=GetInventoryItemLink("player",i) end
+            local item=ns.Parse(link)
             if item then
                 if ns.Items[item.id] then
                     c.gear[i]=item
@@ -76,7 +79,11 @@ function ns.Snapshot()
             end
         end
     end
-    readTalents(c.talents)
+    if saved then
+        for name,rank in pairs(saved.talents) do c.talents[name]=rank end
+    else
+        readTalents(c.talents)
+    end
     return c
 end
 

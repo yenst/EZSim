@@ -11,7 +11,7 @@ end
 -- Cache each baseline fight once per job, including for paired extensions.
 function ns.Run(c,mode,list,cap,progress)
     local base = ns.Build(c)
-    local result = {mode=mode,rows={},breakdown={}}
+    local result = {mode=mode,rows={},breakdown={},partial=c.omitted~=nil}
     local totals, baseline = {}, {}
     local function sample(s,limit)
         local mean,m2,ci = 0,0,0

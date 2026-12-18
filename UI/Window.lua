@@ -12,8 +12,8 @@ local ADDON, ns = ...
 --   ns.Start(mode, link, equipped) also supports "buffs" and "consumes"
 --   ns.Cancel()
 --   ns.Cached(link)        best cached row for a link, or nil
---   ns.Configure(preset, undead, consumables)
---   ns.db.preset ("raid" | "party" | "self"), ns.db.undead, ns.db.consumables
+--   ns.Configure(preset, consumables)
+--   ns.db.preset ("raid" | "party" | "self"), ns.db.mob, ns.db.family, ns.db.areas, ns.db.consumables
 --
 -- result = { mode, dps, ci, breakdown = { [name] = dps },
 --            rows = { { link, slot, delta, percent, ci, sets } } }
@@ -70,6 +70,7 @@ local function formatDelta(delta, percent, ci)
     if ci and ci > 0 then
         text = text .. format(" %s±%.1f|r", MUTED_HEX, ci)
     end
+    if ns.db.useSaved then text=text.."  "..MUTED_HEX.."Saved Ret|r" end
     return text
 end
 
@@ -99,7 +100,7 @@ local state = {
 
 local function currentConfig()
     local db = ns.db or {}
-    return db.preset or "raid", db.undead == true, db.consumables == true
+    return db.preset or "raid", db.consumables == true
 end
 
 local function extractItemLink(text)
@@ -170,7 +171,14 @@ local function showButtonTip(btn)
     GameTooltip:SetOwner(btn,"ANCHOR_TOP")
     local suffix = btn.toggle and (btn.selected and "  ·  On" or "  ·  Off") or ""
     GameTooltip:SetText(btn.tip..suffix)
-    if btn.reason then GameTooltip:AddLine(btn.reason,1,1,1) end
+    if btn.reason then GameTooltip:AddLine(btn.reason,1,1,1,true) end
+    if ui and btn==ui.saved and ns.db.savedRet then
+        local saved=ns.db.savedRet
+        local items,points=0,0
+        for _ in pairs(saved.links) do items=items+1 end
+        for _,rank in pairs(saved.talents) do points=points+rank end
+        GameTooltip:AddLine(format("%d items  ·  %d talent points",items,points),.8,.8,.8)
+    end
     GameTooltip:Show()
 end
 
@@ -255,15 +263,57 @@ end
 
 -- Rendering --------------------------------------------------------------------
 
+-- IDs match Forever's MobType, CreatureFamily and AreaType enums.
+local mobNames={"Beast","Demon","Dragonkin","Elemental","Giant","Humanoid","Mechanical","Undead"}
+local families={"Naga","Satyr","Aquatic","Earth elem.","Fire elem.","Mtn. giant","Swine","Plant",
+    "Troll","Orc","Ogre","Wolf","Worgen","Murloc","Furbolg","Dwarf","Dinosaur","Serpentine","Elf"}
+local areas={"Forest / grass","Mountain","Snow",[5]="Swamp",[6]="Wasteland",[7]="Haunted",
+    [9]="Volcanic",[10]="City / fort",[11]="Day",[12]="Night",[13]="In water"}
+local groups={
+    {"Creature type","mob",mobNames,8},
+    {"Family","family",families,19},
+    {"Environment","areas",areas,13},
+}
+
+local function renderConditions()
+    local db=ns.db
+    local active={}
+    for _,group in ipairs(groups) do
+        local key,names=group[2],group[3]
+        for id=1,group[4] do
+            if names[id] then
+                local on=key=="areas" and db.areas[id] or db[key]==id
+                if on then active[#active+1]=names[id] end
+                if state.expanded then
+                    local btn=ui.checks[key][id]
+                    btn.mark:SetShown(on==true)
+                    btn.mark:SetVertexColor(unpack(Theme.accent))
+                    btn.label:SetTextColor(unpack(on and Theme.accent or Theme.text))
+                end
+            end
+        end
+    end
+    ui.target.reason=#active>0 and table.concat(active,", ") or nil
+    ui.target:SetSelected(state.expanded or #active>0)
+    if ui.panel then ui.panel:SetShown(state.expanded==true) end
+end
+
 local function renderOptions()
-    local preset, undead, consumables = currentConfig()
+    ui.live:SetSelected(not ns.db.useSaved)
+    ui.saved:SetSelected(ns.db.useSaved)
+    ui.live:SetDisabled(state.running)
+    ui.saved:SetDisabled(state.running or not ns.db.savedRet)
+    ui.save:SetDisabled(state.running or ns.db.useSaved)
+    ui.saved.reason=ns.db.savedRet and ns.db.savedRet.links[16] or "Save your Ret gear and talents first."
+    ui.save.reason=ns.db.useSaved and "Switch to Live before saving." or nil
+    local preset, consumables = currentConfig()
     for key, btn in pairs(ui.presetBtns) do
         btn:SetSelected(key == preset)
         btn:SetDisabled(state.running)
     end
-    ui.undead:SetSelected(undead)
+    renderConditions()
     ui.consumables:SetSelected(consumables)
-    ui.undead:SetDisabled(state.running)
+    ui.target:SetDisabled(state.running)
     ui.consumables:SetDisabled(state.running)
     ui.gains.buffs.reason=preset=="self" and "Select Raid or Party." or nil
     ui.gains.consumes.reason=not consumables and "Enable the flask below." or nil
@@ -276,10 +326,10 @@ end
 
 local function renderStatus()
     local busy = state.running
-    ui.divider:SetShown(busy or state.result~=nil or state.err~=nil)
+    ui.divider:SetShown(state.expanded or busy or state.result~=nil or state.err~=nil)
     ui.progress:SetShown(busy)
     ui.cancel:SetShown(busy)
-    ui.status:SetShown(not busy and state.err~=nil)
+    ui.status:SetShown(not state.expanded and not busy and state.err~=nil)
     if ui.busy~=busy then
         ui.busy=busy
         ui.btnEquipped:SetDisabled(busy)
@@ -409,6 +459,18 @@ local function layoutRows(r, y, cap)
         title = format("Upgrades   %s%d–%d of %d|r",
             MUTED_HEX, state.scroll + 1, state.scroll + visible, n)
     end
+    if r.mode=="compare" then
+        local best=rows[1]
+        local verdict=GOOD_HEX.."Upgrade"
+        if best.delta<=best.ci then
+            verdict=BAD_HEX.."Downgrade"
+            for _,row in ipairs(rows) do
+                if row.delta+row.ci>=0 then verdict=ACCENT_HEX.."Too close to call" break end
+            end
+        end
+        if r.partial then verdict=ACCENT_HEX.."Partial estimate" end
+        title=format("%s|r  ·  %s  ·  %+.1f DPS  ±%.1f",verdict,best.slot,best.delta,best.ci)
+    end
     ui.rowsTitle:SetText(title)
     placeTitle(ui.rowsTitle, y)
     y = y - SECTION_TITLE
@@ -498,7 +560,7 @@ local function renderResults()
     ui.barsTitle:Hide()
     ui.rowsTitle:Hide()
 
-    local r = not state.running and not state.err and state.result or nil
+    local r = not state.expanded and not state.running and not state.err and state.result or nil
     ui.hDps:SetShown(r ~= nil)
     ui.hCi:SetShown(r ~= nil)
     ui.hMode:SetShown(r ~= nil)
@@ -514,11 +576,12 @@ local function renderResults()
     else
         ui.hCi:SetText("")
     end
-    local preset, undead = currentConfig()
+    local preset = currentConfig()
+    local mob=mobNames[ns.TargetMob(ns.db)]
     ui.hMode:SetText(format("%s · %s%s",
-        r.mode=="equipped" and "Equipped" or "Baseline",
+        ns.db.useSaved and "Saved Ret" or r.mode=="equipped" and "Equipped" or "Baseline",
         PRESET_LABELS[preset] or tostring(preset),
-        undead and " · vs Undead" or ""))
+        mob and " · "..mob or ""))
 
     local y = -34
     if r.mode=="equipped" then
@@ -531,6 +594,7 @@ end
 local function renderTitle()
     if not ui then return end
     local suffix = "Retribution"
+    ui.sources:SetShown(not state.minimized)
     if state.minimized then
         if state.running then
             suffix = state.paused and "Paused" or format("%d%%",100*state.done/max(1,state.total))
@@ -549,7 +613,9 @@ local function render()
     renderTitle()
     if ui and not state.minimized then
         local h=82
-        if state.running or state.err then
+        if state.expanded then
+            h=94+ui.panel:GetHeight()+PAD
+        elseif state.running or state.err then
             h=state.err and 142 or 122
         elseif state.result then
             local r=state.result
@@ -579,6 +645,7 @@ local function startRun(mode, link)
     if not ns.Start or state.running or ns.quick then
         return
     end
+    state.expanded=false
     state.err = nil
     state.running = true
     state.pendingMode = mode
@@ -599,10 +666,10 @@ local function cancelRun()
     render()
 end
 
-local function setConfig(preset, undead, consumables)
+local function setConfig(preset, consumables)
     if state.running then return end
     if ns.Configure then
-        ns.Configure(preset, undead, consumables)
+        ns.Configure(preset, consumables)
     end
     if ui then
         renderOptions()
@@ -670,6 +737,51 @@ local function setMinimized(on)
     end
 end
 
+local function createConditions(body)
+    local panel=CreateFrame("Frame",nil,body)
+    panel:SetPoint("TOPLEFT",PAD,-94)
+    panel:SetWidth(WIDTH-2*PAD)
+    ui.panel,ui.checks=panel,{}
+    local function checkbox(key,id,label,x,y)
+        local btn=CreateFrame("Button",nil,panel)
+        btn:SetSize(112,22)
+        btn:SetPoint("TOPLEFT",x,-y)
+        local box=boxed(btn,Theme.input,Theme.borderControl)
+        box:SetSize(14,14)
+        box:SetPoint("LEFT")
+        btn.mark=glyph(box,"check",12,Theme.accent)
+        btn.mark:SetPoint("CENTER")
+        btn.label=text(btn,11,Theme.text)
+        btn.label:SetPoint("LEFT",box,"RIGHT",5,0)
+        btn.label:SetText(label)
+        btn:SetScript("OnEnter",function() box.edge:SetColorTexture(unpack(Theme.accent)) end)
+        btn:SetScript("OnLeave",function() box.edge:SetColorTexture(unpack(Theme.borderControl)) end)
+        btn:SetScript("OnClick",function() ns.ToggleCondition(key,id) end)
+        ui.checks[key][id]=btn
+    end
+    local y=0
+    for _,group in ipairs(groups) do
+        local title=text(panel,11,Theme.muted)
+        title:SetPoint("TOPLEFT",0,-y-3)
+        title:SetText(group[1])
+        y=y+22
+        local key,names,count=group[2],group[3],0
+        ui.checks[key]={}
+        for id=1,group[4] do
+            if names[id] then
+                checkbox(key,id,names[id],count%4*112,y+floor(count/4)*22)
+                count=count+1
+            end
+        end
+        y=y+math.ceil(count/4)*22+8
+    end
+    panel:SetHeight(y-8)
+    local reset=button(panel,"Reset",56,18,function() ns.ToggleCondition("reset") end)
+    reset:SetPoint("TOPRIGHT")
+    local done=button(panel,"Done",56,20,function() state.expanded=false render() end)
+    done:SetPoint("BOTTOMRIGHT")
+end
+
 local function createWindow()
     Theme.Load()
     ACCENT_HEX=Theme.Hex(Theme.accent)
@@ -730,6 +842,33 @@ local function createWindow()
     title:SetPoint("LEFT",ui.logo,"RIGHT",7,0)
     ui.title = title
 
+    local sources=CreateFrame("Frame",nil,bar)
+    sources:SetSize(166,20)
+    sources:SetPoint("RIGHT",-56,0)
+    ui.sources=sources
+    ui.live=button(sources,"Live",44,20,function() ns.SelectSaved(false) end)
+    ui.live:SetPoint("LEFT")
+    ui.saved=button(sources,"Saved Ret",76,20,function() ns.SelectSaved(true) end,nil,"Saved Ret")
+    ui.saved:SetPoint("LEFT",ui.live,"RIGHT",3,0)
+    ui.save=button(sources,"",38,20,function(self)
+        if ns.db.savedRet and not self.confirm then
+            self.confirm=true
+            self.tip="Click again to replace Saved Ret"
+            showButtonTip(self)
+            return
+        end
+        self.confirm=false
+        self.tip="Save Ret"
+        ns.SaveRet()
+        if self.hover then showButtonTip(self) end
+    end,"save","Save Ret")
+    ui.save.toggle=false
+    ui.save:SetPoint("LEFT",ui.saved,"RIGHT",5,0)
+    ui.save:HookScript("OnLeave",function(self)
+        self.confirm=false
+        self.tip="Save Ret"
+    end)
+
     titleButton(bar, "×", -4, function()
         frame:Hide()
     end)
@@ -755,6 +894,7 @@ local function createWindow()
             local r=state.result
             if r and r.mode=="equipped" and r[key] then
                 state.err=nil
+                state.expanded=false
                 state.view=key
                 render()
             else
@@ -777,8 +917,8 @@ local function createWindow()
     local anchor
     for _, key in ipairs(PRESETS) do
         local btn = button(body, PRESET_LABELS[key], 47, 24, function()
-            local _, undead, consumables = currentConfig()
-            setConfig(key, undead, consumables)
+            local _, consumables = currentConfig()
+            setConfig(key, consumables)
         end)
         if anchor then btn:SetPoint("LEFT",anchor,"RIGHT",2,0)
         else btn:SetPoint("TOPLEFT",PAD,-48) end
@@ -786,18 +926,20 @@ local function createWindow()
         anchor = btn
     end
     ui.consumables = button(body,"",32,24,function()
-        local preset, undead, consumables = currentConfig()
-        setConfig(preset, undead, not consumables)
+        local preset, consumables = currentConfig()
+        setConfig(preset, not consumables)
     end,"flask","Consumables")
     ui.consumables:SetPoint("LEFT",anchor,"RIGHT",8,0)
-    ui.undead = button(body,"",32,24,function()
-        local preset, undead, consumables = currentConfig()
-        setConfig(preset, not undead, consumables)
-    end,"skull","Undead / Demon")
-    ui.undead:SetPoint("LEFT",ui.consumables,"RIGHT",4,0)
+    ui.target = button(body,"",32,24,function()
+        if not ui.panel then createConditions(body) end
+        state.expanded=not state.expanded
+        render()
+    end,"skull","Encounter")
+    ui.target.toggle=false
+    ui.target:SetPoint("LEFT",ui.consumables,"RIGHT",4,0)
 
     local compare = boxed(body, Theme.input, Theme.borderControl)
-    compare:SetPoint("TOPLEFT", ui.undead, "TOPRIGHT", 8, 0)
+    compare:SetPoint("TOPLEFT", ui.target, "TOPRIGHT", 8, 0)
     compare:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, -48)
     compare:SetHeight(24)
     glyph(compare,"compare",14,Theme.muted):SetPoint("LEFT",9,0)
@@ -1012,19 +1154,60 @@ end
 
 -- Entry points -------------------------------------------------------------------
 
-SLASH_EZSIM1 = "/ezsim"
-SlashCmdList["EZSIM"] = function(msg)
-    local link = extractItemLink(msg)
-    if link then
-        if not ui then
-            createWindow()
-        end
-        if state.minimized then setMinimized(false) end
-        ui.frame:Show()
-        startRun("compare", link)
+local function compareDrop(link)
+    if state.running or ns.quick then
+        print("EZSim – A simulation is already running.")
         return
     end
-    ns.Toggle()
+    if not ui then createWindow() end
+    if state.minimized then setMinimized(false) end
+    ui.frame:Show()
+    startRun("compare",link)
+end
+
+SLASH_EZSIM1 = "/ezsim"
+SlashCmdList.EZSIM = function(msg)
+    local link=extractItemLink(msg)
+    if link then compareDrop(link) else ns.Toggle() end
+end
+
+BINDING_NAME_EZSIM_DROP="Compare hovered drop"
+function EZSimDrop()
+    local tip=GameTooltip
+    if not tip:IsShown() then tip=ItemRefTooltip end
+    if tip and tip:IsShown() then
+        local _,link=tip:GetItem()
+        if link then compareDrop(link) return end
+    end
+    print("EZSim – Hover an item or open its chat link.")
+end
+
+-- Chat links stay open and clickable. Re-read the link on click because
+-- Blizzard reuses the same tooltip for subsequent items and non-item links.
+local dropButton
+local function offerDrop(tip)
+    if not tip or tip~=ItemRefTooltip then return end
+    local _,link=tip:GetItem()
+    local gear=ns.Parse(link)
+    if not gear or not ns.Items[gear.id] then
+        if dropButton then dropButton:Hide() end
+        return
+    end
+    if not dropButton then
+        dropButton=button(tip,"Sim drop",98,24,function()
+            local _,current=tip:GetItem()
+            if current then compareDrop(current) end
+        end,"run")
+        dropButton:SetPoint("TOPLEFT",tip,"BOTTOMLEFT",0,-2)
+        tip:HookScript("OnTooltipCleared",function() dropButton:Hide() end)
+    end
+    dropButton:Show()
+end
+
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item,offerDrop)
+elseif ItemRefTooltip and ItemRefTooltip:HasScript("OnTooltipSetItem") then
+    ItemRefTooltip:HookScript("OnTooltipSetItem",offerDrop)
 end
 
 -- AddonCompartmentFunc / minimap entry point.

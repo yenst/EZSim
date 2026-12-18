@@ -10,7 +10,7 @@ local function remember(result)
         local entry=grouped[key]
         if not entry then
             serial=serial+1
-            entry={rows={},stamp=serial,dps=result.dps,ci=result.ci,quick=result.mode=="quick"}
+            entry={rows={},stamp=serial,dps=result.dps,ci=result.ci,partial=result.partial,quick=result.mode=="quick"}
             grouped[key]=entry
             if not cache[key] then count=count+1 end
             cache[key]=entry
@@ -72,12 +72,57 @@ local function invalidate()
     ns.ResetView()
 end
 
-function ns.Configure(preset,undead,consumables)
-    if preset~=ns.db.preset or undead~=ns.db.undead or consumables~=ns.db.consumables then
+function ns.SelectSaved(useSaved)
+    local db=ns.db
+    if running or db.useSaved==useSaved or (useSaved and not db.savedRet) then return end
+    db.useSaved=useSaved
+    invalidate()
+end
+
+function ns.SaveRet()
+    if running or ns.db.useSaved then return end
+    local ok,c=pcall(ns.Snapshot,true)
+    if not ok then print("EZSim – "..tostring(c)) return end
+    if not c.gear[16] or not next(c.talents) then
+        print("EZSim – Equip a weapon and load your talents before saving.")
+        return
+    end
+    local saved={links={},talents=c.talents}
+    for slot,item in pairs(c.gear) do saved.links[slot]=item.link end
+    if c.omitted then
+        for slot in pairs(c.omitted) do saved.links[slot]=GetInventoryItemLink("player",slot) end
+        print("EZSim – Saved with unsupported items. Estimates will be partial.")
+    end
+    ns.db.savedRet=saved
+    ns.SelectSaved(true)
+end
+
+function ns.Configure(preset,consumables)
+    if preset~=ns.db.preset or consumables~=ns.db.consumables then
         invalidate()
-        ns.db.preset,ns.db.undead=preset,undead
+        ns.db.preset=preset
         ns.db.consumables=consumables
     end
+end
+
+-- Mob type and family are single choices. Terrain flags can coexist.
+-- Replace the flags table so completed snapshots remain immutable.
+function ns.ToggleCondition(group,id)
+    if running then return end
+    local db=ns.db
+    if group=="reset" then
+        if db.mob==0 and db.family==0 and not next(db.areas) then return end
+        db.mob,db.family,db.areas=0,0,{}
+    elseif group=="areas" then
+        local areas={}
+        for k,v in pairs(db.areas) do areas[k]=v end
+        if areas[id] then areas[id]=nil else areas[id]=true end
+        if id==11 then areas[12]=nil elseif id==12 then areas[11]=nil end
+        db.areas=areas
+    elseif group=="mob" or group=="family" then
+        db[group]=db[group]==id and 0 or id
+    else return end
+    invalidate()
 end
 
 local function progress(i,n)
@@ -95,7 +140,7 @@ function ns.Start(mode,link,equipped)
     if mode=="quick" or mode=="compare" then
         local hit=lookup(link)
         if hit and (mode=="quick" or not hit.quick) then
-            ns.Finish({mode=mode,dps=hit.dps,ci=hit.ci,rows=hit.rows,breakdown={}})
+            ns.Finish({mode=mode,dps=hit.dps,ci=hit.ci,partial=hit.partial,rows=hit.rows,breakdown={}})
             return true
         end
         if not link then ns.Finish(nil,"Select an item first.") return false end
@@ -135,10 +180,20 @@ events:SetScript("OnEvent",function(self,event,addon)
         self:UnregisterEvent(event)
         local db=EZSimDB or {}
         db.preset=db.preset or "raid"
-        db.undead=not not db.undead
+        if type(db.savedRet)~="table" or type(db.savedRet.links)~="table"
+            or not db.savedRet.links[16] or type(db.savedRet.talents)~="table" then
+            db.savedRet=nil
+        end
+        db.useSaved=db.savedRet~=nil and db.useSaved==true
+        db.mob=db.mob or (db.undead and 8 or 0)
+        db.undead=nil
+        db.family=db.family or 0
+        db.areas=db.areas or {}
         -- Preserve the old preset's consumables on the first load after upgrade.
         if db.consumables==nil then db.consumables=db.preset=="raid" end
         db.cap=math.max(100,math.min(500,math.floor((tonumber(db.cap) or 500)/100)*100))
         EZSimDB,ns.db=db,db
-    elseif running or hasResult then invalidate() end
+    elseif (running or hasResult) and (event=="PLAYER_LEVEL_UP" or not ns.db.useSaved) then
+        invalidate()
+    end
 end)

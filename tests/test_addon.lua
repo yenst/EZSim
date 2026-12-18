@@ -81,6 +81,10 @@ if skinTest then
         })
     end}
 end
+ItemRefTooltip=widget()
+function ItemRefTooltip:HookScript(key,fn) self.scripts[key]=fn end
+function ItemRefTooltip:GetItem() return "Drop",self.link end
+EZSimDB={undead=true}
 local ns={}
 for path in io.lines("EZSim.toc") do
     if path:match("%.lua$") then assert(loadfile(path))("EZSim",ns) end
@@ -117,12 +121,13 @@ C_ClassTalents.GetActiveConfigID=function() return 7 end
 SlashCmdList.EZSIM()
 assert(EZSimWindow.height==112)
 if skinTest then
-    assert(shells==1 and closes==1 and buttons==11 and ns.Theme.font=="TestFont")
+    assert(shells==1 and closes==1 and buttons==14 and ns.Theme.font=="TestFont")
     local before=#widgets
     accent=.9
     refresh()
     assert(#widgets==before and ns.Theme.accent[1]==.9)
 end
+function GameTooltip:AddLine(line) self.line=line end
 function GameTooltip:SetOwner(owner) self.owner=owner end
 function GameTooltip:IsOwned(owner) return self.owner==owner end
 local function checkIcon(tip,icon)
@@ -144,7 +149,30 @@ local function checkIcon(tip,icon)
     error(tip)
 end
 checkIcon("Consumables","flask")
-checkIcon("Undead / Demon","skull")
+checkIcon("Encounter","skull")
+assert(ns.Snapshot().mob==8 and EZSimDB.undead==nil)
+click("Encounter")
+assert(EZSimWindow.height>300)
+local created=#widgets
+click("Demon")
+click("Orc")
+click("Snow")
+click("Mountain")
+click("Day")
+local snapshot=ns.Snapshot()
+assert(snapshot.mob==2 and snapshot.family==10 and snapshot.areas[2] and snapshot.areas[3])
+click("Night")
+click("Ogre")
+assert(ns.db.family==11 and ns.db.areas[12] and not ns.db.areas[11] and snapshot.areas[11])
+click("Done")
+assert(EZSimWindow.height==112)
+click("Encounter")
+assert(#widgets==created)
+click("Demon")
+assert(ns.db.mob==0)
+click("Reset")
+click("Encounter")
+assert(not next(ns.db.areas) and ns.db.family==0)
 checkIcon("Buff gains","buffs")
 checkIcon("Consumable gains","potion")
 click("Party")
@@ -237,6 +265,58 @@ click("Buff gains")
 assert(not scheduler.scripts.OnUpdate)
 click("Damage")
 assert(EZSimWindow.height==damageHeight)
+-- A chat drop is neither equipped nor in the two mocked bag slots.
+ItemRefTooltip.link="item:278960"
+ItemRefTooltip.scripts.OnTooltipSetItem(ItemRefTooltip)
+assert(not scheduler.scripts.OnUpdate)
+SlashCmdList.EZSIM()
+assert(not EZSimWindow:IsShown())
+click("Sim drop")
+assert(EZSimWindow:IsShown())
+drain()
+assert(ns.Cached("item:278960").slot=="Head")
+click("Encounter")
+click("Done")
+assert(ns.Cached("item:278960"))
+click("Encounter")
+click("Beast")
+assert(not ns.Cached("item:278960"))
+click("Reset")
+click("Done")
+function GameTooltip:GetItem() return "Weapon","item:280206" end
+GameTooltip:Show()
+EZSimDrop()
+drain()
+assert(ns.Cached("item:280206").index==16)
+-- Saving freezes the baseline while the player switches to a different spec.
+local live=ns.Build(ns.Snapshot())
+click("Save Ret")
+assert(ns.db.useSaved and ns.db.savedRet.links[16]=="item:647:1900")
+equipped[16],equipped[17]="item:11684","item:99999999"
+C_ClassTalents.GetActiveConfigID=function() return nil end
+events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
+local saved=ns.Snapshot()
+assert(saved.gear[16].enchant==1900 and not saved.gear[17] and not saved.omitted)
+assert(saved.talents["Unsealed Wrath"]==1 and ns.Fight(live,57)==ns.Fight(ns.Build(saved),57))
+EZSimDrop()
+tick()
+events.scripts.OnEvent(events,"PLAYER_TALENT_UPDATE")
+events.scripts.OnEvent(events,"PLAYER_EQUIPMENT_CHANGED",16)
+drain()
+assert(ns.Cached("item:280206"))
+click("Live")
+assert(not ns.Cached("item:280206") and not pcall(ns.Snapshot))
+local previous=ns.db.savedRet
+click("Save Ret")
+assert(ns.db.savedRet==previous and not ns.db.useSaved)
+click("Saved Ret")
+assert(ns.Snapshot().gear[16].id==647)
+click("Live")
+equipped[16],equipped[17]="item:647:1900",nil
+C_ClassTalents.GetActiveConfigID=function() return 7 end
+click("Click again to replace Saved Ret")
+assert(ns.db.useSaved and ns.db.savedRet~=previous)
+click("Live")
 local rows={}
 for i=1,16 do rows[i]={link="item:13098",slot="Ring",delta=i,percent=i,ci=1} end
 ns.Finish({mode="bags",dps=500,rows=rows})
@@ -247,7 +327,7 @@ end
 ns.ResetView()
 assert(EZSimWindow.height==112)
 function GameTooltip:GetItem() return "Ring","item:13098" end
-function GameTooltip:AddLine(line) self.line=line end
+GameTooltip.line=nil
 GameTooltip:Show()
 EZSimQuick()
 drain()

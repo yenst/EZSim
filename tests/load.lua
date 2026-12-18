@@ -12,7 +12,7 @@ function ns.Profile(shock,preset,race)
         gear[i]=ns.Parse("item:"..g[1]..":"..g[2])
     end
     preset=preset or "raid"
-    return {gear=gear,preset=preset,consumables=preset=="raid",race=race or "Human",undead=false,talents={
+    return {gear=gear,preset=preset,consumables=preset=="raid",race=race or "Human",mob=0,family=0,areas={},talents={
         ["Divine Strength"]=5,["Improved Seals"]=5,["Divine Intellect"]=shock and 0 or 5,
         Benediction=5,Reverence=2,["Holy Conduit"]=2,["Sanctified Judgement"]=3,
         ["Divine Precision"]=shock and 2 or 0,Precision=shock and 0 or 1,["Improved Judgement"]=2,Conviction=3,

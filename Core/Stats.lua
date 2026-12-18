@@ -5,9 +5,9 @@ local function add(stats, values)
     end
 end
 
-local function effects(s, list, weapon, id)
+local function effects(s, list, weapon, id, rules)
     if not list then return end
-    for _,v in ipairs(list) do
+    for index,v in ipairs(list) do
         local a = v[6]
         local p = {
             chance=v[1], ppm=v[2], icd=v[3], duration=v[4], cd=v[5],
@@ -17,18 +17,41 @@ local function effects(s, list, weapon, id)
             haste=(a[19] or 0)/1000, damage=v[7], extra=v[8] or 0, weapon=weapon
         }
         if ns.MagicProc[id] then p.damage=p.damage*s.magicTaken end
-        if id==280206 and s.undead then p.damage=p.damage*3 end
+        local rule=rules and rules[index]
+        if rule then
+            if rule.areas then
+                for area in pairs(rule.areas) do
+                    if s.areas and s.areas[area] then
+                        local m=rule.amount
+                        p.ap,p.sp,p.crit,p.haste,p.damage=p.ap*m,p.sp*m,p.crit*m,p.haste*m,p.damage*m
+                        p.duration=p.duration*rule.duration
+                        break
+                    end
+                end
+            elseif (rule.mobs and rule.mobs[s.mob]) or (rule.families and rule.families[s.family]) then
+                p.damage=p.damage*(rule.damage or 1)
+                p.crit=p.crit*(rule.crit or 1)
+                p.chance=p.chance*(rule.chance or 1)
+            end
+        end
         if (p.chance+p.ppm+p.cd)>0 and (p.ap+p.sp+p.crit+p.haste+p.damage+p.extra)>0 then
             s.procs[#s.procs+1] = p
         end
     end
 end
 
+function ns.TargetMob(c)
+    if c.mob and c.mob~=0 then return c.mob end
+    return ns.FamilyMob[c.family] or 0
+end
+
 function ns.Build(c, slot, replacement, omit)
+    local mob=ns.TargetMob(c)
     local raid, party = c.preset=="raid", c.preset=="party"
     local t, race = c.talents, c.race
     local kings = raid and omit~="kings" and 1.1 or 1
-    local s = {procs={}, bonuses={}, race=race, talents=t, undead=c.undead,
+    local s = {procs={}, bonuses={}, race=race, talents=t, mob=mob, family=c.family, areas=c.areas,
+        exorcism=mob==8 or mob==2,
         windfury=raid and omit~="wind", magicTaken=raid and omit~="magic" and 1.10 or 1, strMult=kings*(1+.02*(t["Divine Strength"] or 0)),
         intSP=kings*.12*(t["Champion of the Light"] or 0)*(1+.02*(t["Divine Intellect"] or 0))}
     local a, counts = {}, {}
@@ -47,10 +70,19 @@ function ns.Build(c, slot, replacement, omit)
                 local group = item[2]
                 if group>0 then counts[group]=(counts[group] or 0)+1 end
                 add(a,item[3])
+                local condition=ns.Conditions[g.id]
+                if condition then
+                    if condition.mob then add(a,condition.mob[mob]) end
+                    if condition.area and c.areas then
+                        for area,values in pairs(condition.area) do
+                            if c.areas[area] then add(a,values) end
+                        end
+                    end
+                end
                 add(a,ns.Enchants[g.enchant])
                 if g.enchant==1900 then effects(s,ns.Crusader,true) end
-                effects(s,ns.Custom[g.id] or ns.Procs[g.id],i==16,g.id)
-                if not ns.Custom[g.id] then effects(s,ns.OnUse[g.id],false) end
+                effects(s,ns.Custom[g.id] or ns.Procs[g.id],i==16,g.id,condition and condition.proc)
+                if not ns.Custom[g.id] then effects(s,ns.OnUse[g.id],false,g.id,condition and condition.use) end
                 if i==18 then libram=g.id end
                 if i==10 then gloves=g.id end
             end
@@ -86,7 +118,7 @@ function ns.Build(c, slot, replacement, omit)
     -- Battle Shout (11551) and Greater Blessing of Might (25782).
     s.ap = 160+2*s.strength+a[14]+(raid and omit~="shout" and 115 or 0)
         +(raid and omit~="might" and 112 or party and omit~="ap" and 185 or 0)
-        +(justice>=4 and c.undead and 36 or 0)
+        +(justice>=4 and mob==8 and 36 or 0)
     s.sp = a[5]+a[9]+int*.12*(t["Champion of the Light"] or 0)
     s.mana = 1232+15*int+a[30]
     s.regen = a[31]/5+(t.Reverence or 0)*3+(omit=="mana" and 0 or raid and 58 or party and 17 or 0)
@@ -110,9 +142,10 @@ function ns.Build(c, slot, replacement, omit)
     s.jotc = (ns.Spells[20303][1][1]+(libram==23203 and 33 or 0)+(ns.Gloves[gloves] and 20 or 0))
         *(1+.05*(t["Improved Seal of the Crusader"] or 0))
     s.judgeCD = 10-(t["Improved Judgement"] or 0)-(justice>=5 and .5 or 0)
+    s.wildSky = libram==278278 and mob==1
     s.judgeMult = libram==272435 and 1.04 or 1
     s.shockCrit = libram==279248 and .06 or 0
-    s.damageMult = libram==249397 and c.undead and 1.01 or 1
+    s.damageMult = libram==249397 and mob==8 and 1.01 or 1
     ns.Prepare(s)
     return s
 end

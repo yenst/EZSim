@@ -10,7 +10,7 @@ end
 ns.Custom = {
     -- Blackhand's Breadth marks the target for +5% crit (spell 1318944).
     [13965] = {{0,0,0,20,300,{[18]=70},0}},
-    [11815] = {{.03,0,2,0,0,{},0,1}}, -- Hand of Justice
+    [11815] = {{.01,0,2,0,0,{},0,1}}, -- Hand of Justice
     [11684] = {{.06,0,.1,0,0,{},0,2}}, -- Ironfoe
     [9449] = {{0,0,0,30,180,{[19]=500},0}},
     -- Shahram damage, Will and Fist approximated as independent weighted rolls.
@@ -73,4 +73,13 @@ ns.Sets[188][2] = {[2]={},[3]={[5]=18},[5]={},[6]={[31]=8}}
 ns.Sets[1673][2][3] = {[31]=8}
 
 -- Damage schools for hand-checked item procs. Other descriptors may be physical.
-ns.MagicProc = {[280206]=true,[22321]=true,[19289]=true}
+-- Tooltip overrides not represented in scalingOptions or the proc's spell.
+ns.Conditions[13965]={proc={{crit=2,families={[10]=1,[11]=1}}}}
+ns.Conditions[11684]={proc={{chance=2,families={[10]=1}}}}
+ns.OnUse[280071][1][6][1]=33
+ns.Conditions[280071]={use={{crit=2,mobs={[4]=1}}}}
+-- Forever sim/core/versus.go. An explicit type overrides the family default.
+ns.FamilyMob={6,2,0,4,4,5,1,4,6,6,6,1,6,6,6,6,1,0,6}
+ns.Conditions[11815]={proc={{chance=3,families={[16]=1}}}}
+ns.Conditions[278224]={proc={{areas={[3]=1},amount=2,duration=1}}}
+ns.MagicProc = {[10758]=true,[278224]=true,[280206]=true,[22321]=true,[19289]=true}

@@ -27,13 +27,46 @@ for _,preset in ipairs({"raid","party","self"}) do
     assert(on.windfury==(preset=="raid"))
 end
 c.preset="raid"
-c.undead=true
+c.mob=8
 local function hammer(build)
     for _,p in ipairs(build.procs) do
         if p.weapon and p.ppm==1.5 then return p.damage end
     end
 end
-assert(hammer(ns.Build(c))==3*hammer(s))
+local undead=ns.Build(c)
+assert(hammer(undead)==3*hammer(s) and undead.exorcism)
+c.mob=2
+local demon=ns.Build(c)
+assert(hammer(demon)==hammer(undead) and demon.exorcism and undead.ap==demon.ap+36)
+c.gear[1]=ns.Parse("item:278960")
+c.gear[13]=ns.Parse("item:22321")
+c.gear[18]=ns.Parse("item:278278")
+local neutral=ns.Build(c)
+c.mob=1
+local beast=ns.Build(c)
+assert(beast.ap==neutral.ap+60 and beast.wildSky and not beast.exorcism)
+c.family=10
+local orc=ns.Build(c)
+local crit,flame=false,false
+for i,p in ipairs(orc.procs) do
+    if p.cd==300 and p.crit==.1 then crit=true end
+    if p.ppm==1.95 and p.damage==3*beast.procs[i].damage then flame=true end
+end
+assert(crit and flame)
+c.gear[13]=ns.Parse("item:19120")
+c.gear[14]=ns.Parse("item:12930")
+local dry=ns.Build(c)
+c.areas={[1]=true,[5]=true}
+local wet=ns.Build(c)
+assert(wet.ap==dry.ap+28 and wet.sp==dry.sp+15)
+assert(ns.Build(c,13,ns.Parse("item:22321")).ap==dry.ap-14)
+c.mob,c.family=0,2
+assert(ns.Build(c).exorcism)
+c.mob=6
+assert(not ns.Build(c).exorcism)
+c.mob,c.family=0,12
+assert(ns.Build(c).ap==wet.ap)
+c.mob,c.family,c.areas=0,0,{}
 c.preset="self"
 assert(ns.Build(c).magicTaken==1)
 c.gear={}

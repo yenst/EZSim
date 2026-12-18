@@ -2,4 +2,7 @@
     <Binding name="EZSIM_QUICK" header="EZSIM" category="ADDONS">
         EZSimQuick()
     </Binding>
+    <Binding name="EZSIM_DROP" header="EZSIM" category="ADDONS">
+        EZSimDrop()
+    </Binding>
 </Bindings>

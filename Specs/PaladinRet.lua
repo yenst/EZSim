@@ -59,7 +59,7 @@ function ns.Fight(s,seed,totals)
     local speed,low,spread = s.speed,s.min,s.max-s.min
     local miss,avoid,resist = s.avoid,s.avoid+s.dodge,s.resist
     local norm,jotc,imp = s.two and 3.3 or 2.4,s.jotc,s.improved
-    local swing,judge,strike,ground,hammer,exo,shock = 0,0,0,0,144,s.undead and 0 or 999,s.shock and 0 or 999
+    local swing,judge,strike,ground,hammer,exo,shock = 0,0,0,0,144,s.exorcism and 0 or 999,s.shock and 0 or 999
     local tick,tickEnd,gcd = 999,-1,0
     local vengeance,untilV,stacks,untilStack,commandCD = 0,0,0,0,0
     local primary = s.command and not s.pummeler and 3 or 2
@@ -194,6 +194,7 @@ function ns.Fight(s,seed,totals)
                     judge=time+s.judgeCD
                     if mana>=91 then
                         mana=mana-s.judgeCost
+                        if s.wildSky then strike=max(time,strike-1) end
                         if s.eternal then
                             procSeed=(procSeed*48271)%M
                             if procSeed<.2*M then mana=mana+100 end

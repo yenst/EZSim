@@ -8,7 +8,7 @@ An experimental, on-demand gear simulator for level 60 Retribution Paladins on W
 
 ## In game
 
-Open **/ezsim** or the addon compartment. Choose **Raid**, **Party** or **Self** for buffs and target debuffs. Use the skull to toggle **Undead / Demon** and the flask to toggle **Consumables** independently for the fixed food, flask and other stat bonuses listed in `Data/CustomEffects.lua`. For raid buffs alone, choose Raid and uncheck Consumables. For consumables alone, choose Self and check Consumables.
+Open **/ezsim** or the addon compartment. Choose **Raid**, **Party** or **Self** for buffs and target debuffs. Use the flask to toggle **Consumables** independently for the fixed food, flask and other stat bonuses listed in `Data/CustomEffects.lua`. For raid buffs alone, choose Raid and uncheck Consumables. For consumables alone, choose Self and check Consumables.
 
 Settings are saved per character. On first load, Consumables starts on for Raid and off for Party or Self. Changing presets after that keeps your choice. Changing any simulation setting clears previous results and cached comparisons.
 
@@ -17,10 +17,28 @@ Settings are saved per character. On first load, Consumables starts on for Raid 
 - Each row shows the DPS change from including one effect while keeping everything else active. The number beside Damage compares the whole category on and off. Effects interact, so the rows and category totals can overlap. The ± values estimate 95% confidence intervals from paired fights.
 - **Bags** tests single swaps, including both ring and trinket positions. Hover rows for set changes. Gold deltas overlap zero at the displayed confidence level.
 - Drop or paste an item, Shift-click it with the panel open, or use **/ezsim** followed by its link.
-- Click **–** to keep a small status strip. Click **+** or use **/ezsim** to restore. Closing the window also leaves the job running. Combat pauses it. Gear and talent changes cancel stale work.
+- Click **–** to keep a small status strip. Click **+** or use **/ezsim** to restore. Closing the window also leaves the job running. Combat pauses it. Gear and talent changes cancel stale Live work.
 - Assign **Quick-sim hovered item** in Key Bindings for an explicit 100-fight comparison. Normal hover reads cached results only.
 
 The scan runs in the game thread. The scheduler targets 6.5% of the previous frame time, capped at 0.95 ms, and checks between fights and bag slots. One fight, garbage collection or UI work can overshoot. No simulation OnUpdate runs while idle or paused. Actual client FPS remains unverified.
+
+## Save a Ret loadout
+
+While wearing your Ret gear with Ret talents active, select **Live** and click the save icon in the header. EZSim stores one **Saved Ret** snapshot per character and selects it. Hover Saved Ret to check the weapon, item count and captured talent points. Switch to Protection and keep Saved Ret selected to compare loot, scan current bags or run damage and gain simulations against that snapshot. Buffs, consumables and encounter settings stay adjustable.
+
+**Live** returns to the current gear and talents. To replace the saved setup, select Live, equip the new Ret setup and click the save icon twice without moving off it. Saving only reads your character and never equips items or changes talents. Both the snapshot and the chosen source persist across reloads.
+
+## Encounter settings
+
+Click the skull to expand **Encounter**. Check a creature type and optionally a family. Click a checked option again to clear it. A family supplies its default type unless you explicitly choose one, so you can also simulate an Undead Troll. Old Undead / Demon settings migrate to Undead. Both targets enable Exorcism.
+
+Combine terrain flags with water and either day or night. Only environment options with modeled effects are shown. Seasonal shield effects, zone-specific flasks, desert and cavern effects are outside the current model. A selection only changes DPS if a supported effect applies. **Done** collapses the panel and **Reset** clears all encounter choices. Hover the skull to review active settings.
+
+## Check a drop
+
+- Open an item link in chat and click **Sim drop** below the item tooltip.
+- In Key Bindings under AddOns, bind **Compare hovered drop**. Hover loot or a roll item and press the key, even with EZSim closed. No key is assigned by default.
+- The comparison uses the linked item as shown, including its enchant, against the selected Live or Saved Ret gear. It tests both slots for rings and trinkets when eligible. **Too close to call** means the estimate cannot confidently distinguish an upgrade from no gain. Gear coverage and the model's accuracy limits still apply.
 
 ## Appearance
 
