@@ -1,0 +1,28 @@
+local ns=dofile("tests/load.lua")
+local c=ns.Profile()
+local s=ns.Build(c)
+assert(s.two and s.twist and s.command and s.skill==5 and s.judgeCD==8)
+assert(s.sorCoef==.12 and s.rangedPenalty==.06 and s.vengeance==.03)
+assert(ns.Build(c,16,ns.Parse("item:11684")).sorCoef==.10)
+assert(ns.Build(c,18,ns.Parse("item:272435")).judgeMult==1.04)
+assert(ns.Fight(s,42)==ns.Fight(s,42))
+local sum=0
+local r=ns.Run(c,"equipped",{},500,function() end)
+for _,v in pairs(r.breakdown) do sum=sum+v end
+assert(math.abs(sum-r.dps)<1e-8 and r.ci>0)
+assert(r.breakdown.Command and r.breakdown.Righteousness and r.breakdown.Windfury)
+local rings=ns.Candidates(c,"|cff00ff00|Hitem:13098:0:0|h[Ring]|h|r")
+assert(#rings==2 and #ns.Candidates(c,"item:11815")==2)
+local equal=ns.Run(c,"compare",ns.Candidates(c,"item:647:1900"),500,function() end).rows[1]
+assert(equal.delta==0 and equal.ci==0 and equal.iterations==100)
+local n=0
+for id=280925,280930 do
+    local item=ns.Items[id]
+    if item[2]==2106 and n<5 then
+        local slot=({1,2,3,15,5,9,10,6,7,8})[item[1]]
+        c.gear[slot]=ns.Parse("item:"..id)
+        n=n+1
+    end
+end
+assert(ns.Build(c).judgeCD==7.5)
+print("Engine, gear and paired comparisons passed")

@@ -1,0 +1,43 @@
+# EZSim
+
+An experimental, on-demand gear simulator for level 60 Retribution Paladins on WoW Forever (interface 16001). Runs locally in Lua 5.1.
+
+**Accuracy warning** — Only two of eight tested profiles currently meet the 2% WoWSims target. Full-raid estimates came in roughly 7–10% low and unbuffed Holy Shock roughly 15% high. Treat gear rankings as provisional. The 95% interval describes random sampling noise only. Model errors can be larger.
+
+## In game
+
+Open **/ezsim** or the addon compartment. Choose Raid, Party or Self and the target type.
+
+- **Sim Equipped** runs 500 fights of 180 seconds and shows damage by source.
+- **Scan Bags** tests single swaps, including both ring and trinket positions. Hover rows for set changes. Gold deltas overlap zero at the displayed confidence level.
+- Drop or paste an item, Shift-click it with the panel open, or use **/ezsim** followed by its link.
+- Click **–** to keep a small status strip. Click **+** or use **/ezsim** to restore. Closing the window also leaves the job running. Combat pauses it. Gear and talent changes cancel stale work.
+- Assign **Quick-sim hovered item** in Key Bindings for an explicit 100-fight comparison. Normal hover reads cached results only.
+
+The scan runs in the game thread. The scheduler targets 6.5% of the previous frame time, capped at 0.95 ms, and checks between fights and bag slots. One fight, garbage collection or UI work can overshoot. No simulation OnUpdate runs while idle or paused. Actual client FPS remains unverified.
+
+## Install
+
+Extract the packaged EZSim directory into the Forever Interface/AddOns directory. For local development, run `bash tools/install.sh "/path/to/Interface/AddOns"` to symlink this checkout. The installer will not replace an existing addon. Reload the interface after installation.
+
+## Scope
+
+The model assumes an English talent API, a stationary level 63 target and attacks from behind. Buff presets, mana regeneration, consumables, rotation, proc triggers and cooldowns are approximate. Holy Shock lacks the reference weapon-swap rotation. Special items, set bonuses, librams, racials and temporary imbues have partial coverage. Some database items contribute only base stats. Random suffixes, scaling variants and all equip restrictions are not resolved. Unsupported bag items are skipped. Unsupported equipped items stop the run.
+
+The [plan](PLAN.md) records design targets and earlier benchmark estimates. Run the tests below to measure this implementation.
+
+## Development
+
+From the repository root, use Lua 5.1 and Python 3.
+
+```sh
+python3 tools/harvest.py /path/to/wowsims/forever
+lua5.1 tests/run_all.lua
+lua5.1 tests/test_parity.lua
+lua5.1 tests/test_perf.lua --strict
+python3 tools/package.py
+```
+
+The general suite covers the engine, mocked client, scheduler and timing reports. The separate parity gate checks eight upstream presets. The strict throughput gate requires 100 fights in 15 ms. Both gates currently have known misses. Packaging validates runtime syntax, the binding XML and ZIP contents. It does not certify parity.
+
+Data and reference fixtures derive from [WoWSims Forever](https://github.com/wowsims/forever) under the [upstream MIT license](LICENSE-WoWSims). Data/Meta.lua pins the revision and hashes of custom effect sources. Review changes reported by the harvester against Data/CustomEffects.lua.

@@ -1,0 +1,57 @@
+local _, ns = ...
+local abs, sqrt = math.abs, math.sqrt
+local function changes(old,new)
+    local out={}
+    for name in pairs(old) do if not new[name] then out[#out+1]="-"..name end end
+    for name in pairs(new) do if not old[name] then out[#out+1]="+"..name end end
+    table.sort(out)
+    return table.concat(out,", ")
+end
+
+-- Cache each baseline fight once per job, including for paired extensions.
+function ns.Run(c,mode,list,cap,progress)
+    local base = ns.Build(c)
+    local result = {mode=mode,rows={},breakdown={}}
+    local totals, baseline = {}, {}
+    local function sample(s,limit)
+        local mean,m2,ci = 0,0,0
+        for i=1,limit do
+            local seed = (i*104729+7919)%2147483647
+            if not baseline[i] then
+                baseline[i]=ns.Fight(base,seed,totals)
+                ns.Checkpoint()
+            end
+            local value=baseline[i]
+            if s then
+                value=ns.Fight(s,seed)-value
+                ns.Checkpoint()
+            end
+            local diff=value-mean
+            mean=mean+diff/i
+            m2=m2+diff*(value-mean)
+            if i%100==0 then
+                ci=1.96*sqrt(m2/(i*(i-1)))
+                if s and (abs(mean)>ci or abs(mean)>=.015*result.dps or ci==0) then
+                    return mean,ci,i
+                end
+                if mode=="equipped" then progress(i,limit) end
+            end
+        end
+        return mean,ci,limit
+    end
+    local n=mode=="equipped" and cap or 100
+    result.dps,result.ci=sample(nil,n)
+    for i,name in ipairs(ns.Sources) do
+        if (totals[i] or 0)>0 then result.breakdown[name]=totals[i]/n end
+    end
+    for i,row in ipairs(list) do
+        local swap=ns.Build(c,row.index,row.gear)
+        row.delta,row.ci,row.iterations=sample(swap,mode=="quick" and 100 or cap)
+        row.percent=100*row.delta/result.dps
+        row.sets=changes(base.bonuses,swap.bonuses)
+        result.rows[i]=row
+        progress(i,#list)
+    end
+    table.sort(result.rows,function(a,b) return a.delta>b.delta end)
+    return result
+end

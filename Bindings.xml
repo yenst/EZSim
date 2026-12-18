@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="EZSIM_QUICK" header="EZSIM" category="ADDONS">
+        EZSimQuick()
+    </Binding>
+</Bindings>

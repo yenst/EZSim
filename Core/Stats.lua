@@ -1,0 +1,105 @@
+local _, ns = ...
+local function add(stats, values)
+    if values then
+        for k,v in pairs(values) do stats[k] = stats[k]+v end
+    end
+end
+
+local function effects(s, list, weapon)
+    if not list then return end
+    for _,v in ipairs(list) do
+        local a = v[6]
+        local p = {
+            chance=v[1], ppm=v[2], icd=v[3], duration=v[4], cd=v[5],
+            ap=(a[14] or 0)+2*(a[0] or 0)*s.strMult,
+            sp=(a[5] or 0)+(a[9] or 0)+(a[3] or 0)*s.intSP,
+            crit=(a[18] or 0)/1400+(a[1] or 0)*.000506,
+            haste=(a[19] or 0)/1000, damage=v[7], extra=v[8] or 0, weapon=weapon
+        }
+        if (p.chance+p.ppm+p.cd)>0 and (p.ap+p.sp+p.crit+p.haste+p.damage+p.extra)>0 then
+            s.procs[#s.procs+1] = p
+        end
+    end
+end
+
+function ns.Build(c, slot, replacement)
+    local raid, party = c.preset=="raid", c.preset=="party"
+    local t, race = c.talents, c.race
+    local kings = raid and 1.1 or 1
+    local s = {procs={}, bonuses={}, race=race, talents=t, undead=c.undead,
+        windfury=raid, strMult=kings*(1+.02*(t["Divine Strength"] or 0)),
+        intSP=kings*.12*(t["Champion of the Light"] or 0)*(1+.02*(t["Divine Intellect"] or 0))}
+    local a, counts = {}, {}
+    for i=0,78 do a[i]=0 end
+    local main = slot==16 and replacement or c.gear[16]
+    local w = main and ns.Items[main.id]
+    assert(w and w[6]>0, "Equip a supported main-hand weapon.")
+    s.pummeler = main.id==9449
+    s.two,s.speed,s.min,s.max = w[5]==4,w[6],w[7],w[8]
+    local libram, gloves
+    for i=1,18 do
+        local g = i==slot and replacement or c.gear[i]
+        if g and not (i==17 and s.two) then
+            local item = ns.Items[g.id]
+            if item then
+                local group = item[2]
+                if group>0 then counts[group]=(counts[group] or 0)+1 end
+                add(a,item[3])
+                add(a,ns.Enchants[g.enchant])
+                if g.enchant==1900 then effects(s,ns.Crusader,true) end
+                effects(s,ns.Custom[g.id] or ns.Procs[g.id],i==16)
+                if not ns.Custom[g.id] then effects(s,ns.OnUse[g.id],false) end
+                if i==18 then libram=g.id end
+                if i==10 then gloves=g.id end
+            end
+        end
+    end
+    for id,n in pairs(counts) do
+        local set = ns.Sets[id]
+        for threshold,bonus in pairs(set[2]) do
+            if n>=threshold then
+                s.bonuses[set[1].." "..threshold.."pc"]=true
+                add(a,bonus)
+            end
+        end
+    end
+    local justice = counts[2106] or 0
+    if (counts[1673] or 0)>=4 then effects(s,ns.Soulforge,false) end
+    local mark = raid and 16 or 0
+    local str = (105+a[0]+mark+(raid and 77 or 0))*s.strMult
+    local agi = (65+a[1]+mark+(raid and 77 or 0))*kings
+    local int = 70+a[3]+mark+(raid and 31 or 0)
+    s.ap = 160+2*str+a[14]+(raid and 417 or party and 185 or 0)
+        +(justice>=4 and c.undead and 36 or 0)
+    s.sp = a[5]+a[9]+int*s.intSP+(raid and 100 or 0)
+    -- Raid preset includes caster consumables, Wisdom and raid mana support.
+    if raid then s.sp=s.sp+150 end
+    s.mana = 1232+15*int*kings*(1+.02*(t["Divine Intellect"] or 0))+a[30]
+    s.regen = a[31]/5+(t.Reverence or 0)*3+(raid and 58 or party and 17 or 0)
+    if (counts[1673] or 0)>=3 then s.regen=s.regen+2 end
+    s.eternal = (counts[506] or 0)>=3
+    local instant = 1-.02*(t.Benediction or 0)
+    local holy = instant*(1-.2*(t["Holy Conduit"] or 0))
+    local refund = t["Sanctified Judgement"] or 0
+    s.sealCost = 205*instant*(libram==249442 and .95 or 1)
+    s.judgeCost = 90.72*instant-s.sealCost*.2*refund*refund/3
+    s.groundCost,s.hammerCost,s.exoCost,s.shockCost = 565*holy,425*holy,345*holy,325*instant
+    s.hp = 1201+10*(100+a[2]+mark+(raid and 54 or 0))*kings+a[29]
+    s.skill = race=="Human" and (w[4]==4 or w[4]==9) and 5 or 0
+    s.expertise = a[21]/1000+a[67]/100
+    s.skill = s.skill+a[78]
+    s.hit = a[52]/100+a[17]/1000+.01*(t.Precision or 0)
+    s.spellhit = .04*(t["Divine Precision"] or 0)+(a[49]+a[53])/100+a[17]/1000
+    s.crit = a[54]/100+.007+agi*.000506+a[18]/1400+.02*(t.Conviction or 0)+(raid and .05 or 0)
+    s.spellcrit = a[55]/100+.035+int*kings*.000167+a[18]/1400+(raid and .03 or 0)
+    s.haste = a[60]/100+a[19]/1000
+    s.armor = math.max(0,3731-(raid and 3360 or party and 2250 or 0)-a[20])
+    s.jotc = (ns.Spells[20303][1][1]+(libram==23203 and 33 or 0)+(ns.Gloves[gloves] and 20 or 0))
+        *(1+.05*(t["Improved Seal of the Crusader"] or 0))
+    s.judgeCD = 10-(t["Improved Judgement"] or 0)-(justice>=5 and .5 or 0)
+    s.judgeMult = libram==272435 and 1.04 or 1
+    s.shockCrit = libram==279248 and .06 or 0
+    s.damageMult = libram==249397 and c.undead and 1.01 or 1
+    ns.Prepare(s)
+    return s
+end

@@ -1,0 +1,101 @@
+-- Load the real manifest and drive it with simulated frame events.
+local frames,widgets={},{}
+local methods={}
+local noop=function() end
+local function widget(name)
+    local w=setmetatable({scripts={},shown=true},{__index=methods})
+    widgets[#widgets+1]=w
+    if name then _G[name]=w end
+    return w
+end
+for op in ("SetFont SetFrameLevel SetToplevel EnableMouseWheel SetSize SetWidth SetHeight SetPoint ClearAllPoints SetAllPoints SetColorTexture SetFontObject SetJustifyH SetWordWrap SetTextColor SetFrameStrata SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetTextInsets SetAutoFocus ClearFocus StartMoving StopMovingOrSizing RegisterEvent UnregisterEvent HookScript"):gmatch("%S+") do methods[op]=noop end
+function methods:SetScript(key,fn) self.scripts[key]=fn end
+function methods:SetText(t) self.content=t end
+function methods:GetText() return self.content or "" end
+function methods:GetWidth() return 0 end
+function methods:GetHeight() return 0 end
+function methods:GetFrameLevel() return 1 end
+function methods:Show() self.shown=true if self.scripts.OnShow then self.scripts.OnShow(self) end end
+function methods:Hide() self.shown=false if self.scripts.OnHide then self.scripts.OnHide(self) end end
+function methods:SetShown(v) self.shown=v end
+function methods:IsShown() return self.shown end
+function methods:HasScript() return true end
+function methods:CreateTexture() return widget() end
+function methods:CreateFontString() return widget() end
+function CreateFrame(_,name)
+    local f=widget(name)
+    frames[#frames+1]=f
+    return f
+end
+local function click(text)
+    for _,w in ipairs(widgets) do
+        if w.label and w.label.content==text and w.scripts.OnClick then w.scripts.OnClick(w) return end
+    end
+    error("No button "..text)
+end
+GameTooltip,UIParent,SlashCmdList,UISpecialFrames=widget(),widget(),{},{}
+function UnitClass() return "Paladin","PALADIN" end
+function UnitLevel() return 60 end
+function UnitRace() return "Human","Human" end
+function GetNumTalentTabs() return 1 end
+function GetNumTalents() return 1 end
+function GetTalentInfo() return "Seal of Command",nil,nil,nil,1 end
+function GetInventoryItemLink(_,i) if i==16 then return "item:647:1900" end end
+C_Container={GetContainerNumSlots=function() return 2 end,
+    GetContainerItemLink=function(_,i) return i==1 and "item:13098" or "item:11815" end}
+local time,combat=0,false
+function GetTime() return time/1000 end
+function InCombatLockdown() return combat end
+function debugprofilestop() time=time+.4 return time end
+local ns={}
+for path in io.lines("EZSim.toc") do
+    if path:match("%.lua$") then assert(loadfile(path))("EZSim",ns) end
+end
+local events=frames[1]
+events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
+assert(#frames==1 and not events.scripts.OnUpdate)
+SlashCmdList.EZSIM()
+click("Scan Bags")
+local scheduler=frames[#frames]
+local function tick()
+    local before=time
+    scheduler.scripts.OnUpdate()
+    assert(time-before<3.4)
+end
+local function drain()
+    local n=0
+    while scheduler.scripts.OnUpdate do
+        tick()
+        n=n+1
+        assert(n<1000)
+    end
+end
+tick()
+click("–")
+assert(EZSimWindow:IsShown())
+combat=true
+scheduler.scripts.OnEvent(scheduler,"PLAYER_REGEN_DISABLED")
+assert(not scheduler.scripts.OnUpdate)
+combat=false
+scheduler.scripts.OnEvent(scheduler,"PLAYER_REGEN_ENABLED")
+drain()
+local cached=assert(ns.Cached("item:13098"))
+assert(cached.delta>0)
+SlashCmdList.EZSIM()
+assert(EZSimWindow:IsShown())
+SlashCmdList.EZSIM("item:13098")
+assert(not scheduler.scripts.OnUpdate)
+events.scripts.OnEvent(events,"PLAYER_EQUIPMENT_CHANGED",16)
+assert(not ns.Cached("item:13098"))
+click("Sim Equipped")
+tick()
+click("Cancel")
+assert(not scheduler.scripts.OnUpdate)
+click("Sim Equipped")
+drain()
+function GameTooltip:GetItem() return "Ring","item:13098" end
+function GameTooltip:AddLine(line) self.line=line end
+EZSimQuick()
+drain()
+assert(GameTooltip.line and ns.Cached("item:13098").iterations==100)
+print("Manifest, UI, minimized scans, combat, cache, cancellation and hover binding passed")
