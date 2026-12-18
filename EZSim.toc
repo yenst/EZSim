@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: |cfff0b846EZSim|r
-## Notes: On-demand level 60 DPS gear estimates (alpha)
-## Version: 0.9.6
+## Notes: Live leveling DPS estimates and level 60 gear simulations (alpha)
+## Version: 0.9.7
 ## X-Curse-Project-ID: 1884164
 ## Author: yenst
 ## SavedVariables: EZSimAccount
@@ -24,6 +24,7 @@ Data/TalentTrees.lua
 Data/Classes.lua
 Data/RaceStats.lua
 Data/Ranks.lua
+Data/LevelingRanks.lua
 Data/Conditions.lua
 Data/Procs.lua
 Data/OnUse.lua
@@ -34,6 +35,7 @@ Specs/PaladinRet.lua
 Specs/Damage.lua
 Core/Stats.lua
 Core/Runner.lua
+Core/Leveling.lua
 Scanner.lua
 Scheduler.lua
 UI/Theme.lua

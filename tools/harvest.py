@@ -236,6 +236,40 @@ for sid in (603,11713,18881,1316697,11661,11780,408511,10057,10058,1277328,12397
     ranks[sid]=[re.search('Name: "([^"]+)',h)[1],costs.get(sid,0) or -percentages.get(sid,0),max(0,field(h,'CastTimeMs'))/1000,
                 field(h,'DurationMs')/1000,*vals]
 emit('Ranks',ranks)
+# Player ranks for the live leveling estimate. Exclude NPC and seasonal copies.
+leveling={}
+families = {
+    'MAGE': ['Fireball','Frostbolt'],
+    'WARLOCK': ['Shadow Bolt','Corruption'],
+    'PRIEST': ['Smite','Mind Blast','Shadow Word: Pain'],
+    'DRUID': ['Wrath','Starfire','Claw','Maul'],
+    'SHAMAN': ['Lightning Bolt','Earth Shock'],
+    'PALADIN': ['Holy Strike','Seal of Righteousness','Judgement of Righteousness',
+                'Seal of Command','Judgement of Command'],
+    'WARRIOR': ['Heroic Strike'],
+    'ROGUE': ['Sinister Strike'],
+    'HUNTER': ['Arcane Shot','Serpent Sting','Raptor Strike'],
+}
+for sid,h in headers.items():
+    if sid>31016 or sid in (13482,14119): continue
+    match=re.search(r'Name: "([^"]+)", Rank: "Rank (\d+)"',h)
+    if not match: continue
+    name,rank=match.groups()
+    for cls,names in families.items():
+        if name not in names: continue
+        school=int(field(h,'School')).bit_length()
+        if name=='Claw' and sid not in (1082,3029,5201,9849,9850): continue
+        e=effects[sid][1 if name=='Frostbolt' else 0]
+        if name=='Judgement of Command' and 'E_SCHOOL_DAMAGE' not in e: continue
+        row=[int(rank),sid,int(field(h,'SpellLevel')),school,field(e,'BasePoints'),
+             round(field(e,'PPL'),4),field(e,'BaseLevel'),field(e,'MaxLevel'),
+             round(field(e,'SPCoef'),5),max(0,field(h,'CastTimeMs'))/1000,
+             field(e,'PeriodMs')/1000,field(h,'DurationMs')/1000,costs.get(sid,0)]
+        leveling.setdefault(cls,{}).setdefault(name,[]).append(row)
+for group in leveling.values():
+    for rows in group.values(): rows.sort(reverse=True)
+emit('LevelingRanks',leveling)
+
 results = (root/'sim/paladin/retribution/TestRetribution.results').read_text()
 emit('Golden',{k:float(v) for k,v in re.findall(r'key: "TestRetribution-Settings-([^"]+LongSingleTarget)"\s+value: \{\s+dps: ([\d.]+)',results)},'tests/golden_presets.lua')
 meta = {'sha':sha}

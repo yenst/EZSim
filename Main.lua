@@ -177,6 +177,7 @@ function ns.EditProfile(action,raw)
         return nil,"Replace "..old.name.." on "..old.character.."?",old.name
     end
     if action~="save" and (action~="replace" or not existing) then return nil,"Choose a profile" end
+    if UnitLevel("player")<60 then return nil,"Saving profiles requires level 60." end
     local ok,c=pcall(ns.Snapshot,true)
     if not ok then return nil,tostring(c):gsub("^.-:%d+: ","") end
     if not c.gear[16] or not next(c.talents) then return nil,"Equip a weapon and load talents" end
@@ -258,6 +259,10 @@ function ns.Start(mode,link,plan,replay,historical)
     running,done,total,last=true,0,1,GetTime()
     ns.Progress(done,total,false)
     ns.Schedule(function()
+        if not replay and ns.Leveling() then
+            assert(mode=="plan" or mode=="equipped","Item comparisons require a level 60 loadout.")
+            return ns.LevelingEstimate(ns.LiveLeveling())
+        end
         local c
         if replay then
             c={}
@@ -326,7 +331,7 @@ events:SetScript("OnEvent",function(self,event,addon)
     elseif event=="PLAYER_LOGIN" then
         self:UnregisterEvent(event)
         loadProfiles(ns.db)
-    elseif (running or hasResult) and (event=="PLAYER_LEVEL_UP" or not ns.db.activeProfile) then
+    elseif (running or hasResult or event=="PLAYER_LEVEL_UP") and not ns.db.activeProfile then
         invalidate()
     end
 end)

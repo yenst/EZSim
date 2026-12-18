@@ -1,3 +1,8 @@
+# EZSim 0.9.7
+
+- Added a compact Live DPS estimate for levels 1–59. Resim reads your character again.
+- Saved level 60 profiles retain the full gear and buff reports.
+
 # EZSim 0.9.6
 
 - Click the owl minimap icon to open or close EZSim.

@@ -603,3 +603,28 @@ assert(not ns.Cached("item:13098") and ns.Snapshot().model=="Feral Bear")
 assert(selected().model=="Feral Cat")
 assert(ns.SelectProfile(nil) and ns.Snapshot().model=="Retribution")
 print("Manifest, UI, cross-class profiles, combat, cache and hover binding passed")
+
+-- Below 60 Live has a compact form even when no damage report was selected.
+local playerLevel=UnitLevel
+function UnitLevel() return 18 end
+function UnitPowerMax() return 300 end
+function UnitDamage() return 20,30 end
+function UnitAttackSpeed() return 2 end
+function GetCritChance() return 5 end
+function IsSpellKnown(id) return id==679 end
+ns.db.reports={bags=true}
+ns.ResetView()
+assert(EZSimWindow.height==102 and not pcall(click,"Raid"))
+assert(not ns.EditProfile("save","Leveling"))
+click("Run sim")
+drain()
+assert(visibleText("Level 18  ·  Estimate") and visibleText("Holy Strike"))
+function IsSpellKnown(id) return id==20154 end
+click("Resim")
+drain()
+assert(visibleText("Righteousness") and ns.db.reports.bags and not ns.db.reports.damage)
+click("General")
+UnitLevel=playerLevel
+events.scripts.OnEvent(events,"PLAYER_LEVEL_UP",60)
+assert(EZSimWindow.height==240)
+UnitPowerMax,UnitDamage,UnitAttackSpeed,GetCritChance,IsSpellKnown=nil,nil,nil,nil,nil

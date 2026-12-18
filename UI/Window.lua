@@ -339,13 +339,25 @@ local function renderOptions()
     ui.resultsTab:SetSelected(not state.general)
     ui.generalTab:SetDisabled(state.running)
     ui.resultsTab:SetDisabled(not state.result or state.running)
+    local leveling=ns.Leveling()
+    if leveling then state.expanded=false end
     local editing=state.expanded
+    ui.levelInfo:SetShown(leveling)
+    if leveling then ui.levelInfo:SetText("Level "..UnitLevel("player").."  ·  Live stats  ·  20s estimate") end
+    ui.buffLabel:SetShown(not leveling)
+    ui.target:SetShown(not leveling)
+    ui.consumables:SetShown(not leveling)
+    ui.save:SetShown(UnitLevel("player")==60)
+    ui.run:SetShown(not editing)
+    ui.run:ClearAllPoints()
+    ui.run:SetPoint("TOPRIGHT",-PAD,leveling and -12 or -152)
     local y=state.general and (editing and -78 or -142) or -82
     ui.divider:ClearAllPoints()
     ui.divider:SetPoint("TOPLEFT",PAD,y)
     ui.divider:SetPoint("TOPRIGHT",-PAD,y)
-    ui.form:SetShown(not editing)
-    ui.compare:SetShown(not editing and not state.running)
+    ui.form:SetShown(not editing and not leveling)
+    ui.divider:SetShown(not (leveling and state.general))
+    ui.compare:SetShown(not leveling and not editing and not state.running)
     ui.compare:ClearAllPoints()
     ui.compare:SetPoint("TOPLEFT",state.general and PAD+72 or PAD+233,state.general and -76 or -48)
     ui.compare:SetPoint("TOPRIGHT",-PAD,state.general and -76 or -48)
@@ -355,6 +367,7 @@ local function renderOptions()
     local mob=mobNames[ns.TargetMob(ns.db)]
     local context=PRESET_LABELS[ns.db.preset]..(ns.db.consumables and " + consumes" or "")
     ui.nextRun:SetText((state.stale and "Next  ·  " or "")..source.."  ·  "..context..(mob and "  ·  "..mob or ""))
+    if leveling then ui.nextRun:SetText("Live · Level "..UnitLevel("player")) end
     ui.source.label:SetText(ns.SpecIcon(ns.ProfileSpec(ns.profiles[ns.db.activeProfile]))..source)
     ui.source.profile=ns.db.activeProfile
     ui.source:SetSelected(state.picking or ns.db.activeProfile~=nil)
@@ -368,6 +381,7 @@ local function renderOptions()
     ui.monitor:SetDisabled(state.running or not debugprofilestop)
     local preset, consumables = currentConfig()
     for key, btn in pairs(ui.presetBtns) do
+        btn:SetShown(not leveling)
         btn:SetSelected(key == preset)
         btn:SetDisabled(state.running)
     end
@@ -398,8 +412,10 @@ local function renderOptions()
             tab:SetSelected(state.view==key)
         end
     end
-    ui.run:SetDisabled(not first)
-    ui.resim:SetShown(result and result.snapshot~=nil or false)
+    ui.run:SetDisabled(not leveling and not first)
+    local liveResult=result and result.snapshot and result.snapshot.level
+    ui.resim.reason=liveResult and "Read current stats and trained spells again." or "Repeat this setup with fresh rolls, including the original items."
+    ui.resim:SetShown(result and result.snapshot~=nil and (not liveResult or leveling) or false)
     ui.heading:SetShown(not state.general and not (result and result.plan))
     ui.heading:SetText(state.running and "Simulation" or state.err and "Simulation stopped" or "Item comparison")
 end
@@ -464,7 +480,7 @@ local function rowDeltaText(row)
 end
 
 local spellIDs = {
-    White=6603, Righteousness=20293, Command=20920, Fury=20423,
+    ["Auto Shot"]=75, ["Off hand"]=6603, White=6603, Righteousness=20293, Command=20920, Fury=20423,
     Judgement=20271, ["Holy Strike"]=10333, Consecration=20924,
     ["Hammer of Wrath"]=24239, Exorcism=10314, ["Holy Shock"]=20930,
     ["Touch of the Grave"]=127802, Windfury=10610,
@@ -578,7 +594,8 @@ local function layoutBars(r, y)
     local entries = tab and tab.entries or {}
     if not tab then
         for name, dps in pairs(r.breakdown) do
-            entries[#entries + 1] = { name = name, dps = dps }
+            local spell=r.snapshot and r.snapshot.spells and r.snapshot.spells[name]
+            entries[#entries + 1] = { name = name, dps = dps, spell=spell and spell.id }
         end
         sort(entries, function(a, b) return a.dps > b.dps end)
     end
@@ -652,7 +669,8 @@ local function renderResults()
     end
     local label=(r.mode=="bags" or state.view=="bags") and "Bag scan" or r.mode=="compare" and "Comparison"
         or state.view=="buffs" and "Buff gains" or state.view=="consumes" and "Consumable gains" or "Damage"
-    if r.model and r.model~="Retribution" then label=label.."  ·  Experimental" end
+    if r.snapshot and r.snapshot.level then label="Level "..r.snapshot.level.."  ·  Estimate"
+    elseif r.model and r.model~="Retribution" then label=label.."  ·  Experimental" end
     ui.hMode:SetText(state.stale and ("Previous  ·  "..r.source.."  ·  "..r.preset) or label)
     ui.resultInfo.tip=label.."  ·  "..r.source
     ui.resultInfo.reason=r.setup
@@ -675,8 +693,11 @@ local function renderTitle()
     if not state.minimized then
         local class,choice,index=ns.CurrentModel()
         local model=not state.general and state.result and not state.running and state.result.model or choice
-        local cycle=state.general and ns.Models[class] and #ns.Models[class]>1
+        local live=ns.Leveling()
+        if live and state.general and class=="DRUID" then model=ns.LiveDruidModel() end
+        local cycle=state.general and (not live or class=="SHAMAN") and ns.Models[class] and #ns.Models[class]>1
         ui.model.label:SetText(ns.SpecIcon(model)..(model or "Select profile"))
+        ui.model.cycle=cycle
         ui.model.arrow:SetShown(cycle==true)
         ui.model.reason=(cycle and ("Click to switch to "..ns.Models[class][index%#ns.Models[class]+1]..".\n") or "")..(model=="Retribution" and "DPS only." or "Experimental DPS estimate. Accuracy unverified.")
     end
@@ -702,7 +723,7 @@ local function render()
     if ui and not state.minimized then
         local h=82
         if state.general then
-            h=210
+            h=ns.Leveling() and 72 or 210
             if state.expanded then h=88+ui.panel:GetHeight()+PAD end
         elseif state.running or state.err then
             h=state.err and 142 or 122
@@ -953,7 +974,7 @@ local function createWindow()
     model:SetScript("OnEnter",showButtonTip)
     model:SetScript("OnLeave",rowOnLeave)
     model:SetScript("OnClick",function(self)
-        if state.general and not state.running then ns.NextModel() end
+        if self.cycle and not state.running then ns.NextModel() end
         if GameTooltip:IsOwned(self) then showButtonTip(self) end
     end)
     ui.model=model
@@ -996,9 +1017,12 @@ local function createWindow()
         local caption=text(parent,11,Theme.muted)
         caption:SetPoint("TOPLEFT",PAD,-y-5)
         caption:SetText(label)
+        return caption
     end
     field(settings,"Loadout",12)
-    field(settings,"Buffs",44)
+    ui.buffLabel=field(settings,"Buffs",44)
+    ui.levelInfo=text(settings,11,Theme.muted)
+    ui.levelInfo:SetPoint("TOPLEFT",PAD+72,-44)
     field(form,"Compare",76)
     field(form,"Speed",108)
     ui.speeds={}
@@ -1040,7 +1064,7 @@ local function createWindow()
             render()
         end,icon)
     end
-    ui.run=button(form,"Run sim",114,46,function()
+    ui.run=button(settings,"Run sim",114,46,function()
         local plan={}
         for key,opt in pairs(ui.options) do plan[key]=opt.selected end
         startRun("plan",nil,plan)
@@ -1050,9 +1074,9 @@ local function createWindow()
     ui.heading:SetPoint("TOPLEFT",PAD,-17)
     ui.resim=button(body,"Resim",78,24,function()
         local r=state.result
+        if r and r.snapshot and r.snapshot.level then startRun("plan",nil,{damage=true}) return end
         if r and r.snapshot then startRun(r.plan and "plan" or r.mode,nil,r.plan,r) end
     end,"resim","Resim")
-    ui.resim.reason="Repeat this setup with fresh rolls, including the original items."
     ui.resim:SetPoint("TOPLEFT",PAD,-48)
     ui.nextRun=text(body,11,Theme.muted)
     ui.nextRun:SetPoint("TOPLEFT",PAD+86,-54)
@@ -1338,6 +1362,10 @@ function ns.Finish(result, err)
         result.setup=result.preset.."  ·  "..(ns.db.consumables and "Consumables on" or "Consumables off")
         local encounter=encounterSummary(false)
         if encounter then result.setup=result.setup.."\n"..encounter end
+        if result.snapshot and result.snapshot.level then
+            result.preset="Level "..result.snapshot.level
+            result.setup="20s against a same-level enemy. Current stats and selected trained attacks. Pets and procs excluded."
+        end
         state.result,state.scroll=result,0
     elseif not state.err and not state.result then
         state.general=true
@@ -1383,7 +1411,7 @@ local function offerDrop(tip)
     if not tip or tip~=ItemRefTooltip then return end
     local _,link=tip:GetItem()
     local gear=ns.Parse(link)
-    if not gear or not ns.Items[gear.id] then
+    if ns.Leveling() or not gear or not ns.Items[gear.id] then
         if dropButton then dropButton:Hide() end
         return
     end
@@ -1431,7 +1459,7 @@ end
 -- (bags, chat, AtlasLoot, loot) go straight into a compare run.
 if type(ChatEdit_InsertLink)=="function" then
     hooksecurefunc("ChatEdit_InsertLink",function(link)
-        if ui and ui.frame:IsShown() and not state.minimized and IsShiftKeyDown()
+        if ui and ui.frame:IsShown() and not state.minimized and not ns.Leveling() and IsShiftKeyDown()
             and not (ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()) then
             local item=extractItemLink(link)
             if item then startRun("compare",item) end

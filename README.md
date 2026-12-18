@@ -2,11 +2,19 @@
 
 # EZSim
 
-An experimental, on-demand gear simulator for level 60 characters on WoW Forever (interface 16001). Runs locally in Lua 5.1.
+An experimental, on-demand DPS estimator for leveling characters and gear simulator at level 60 on WoW Forever (interface 16001). Runs locally in Lua 5.1.
 
-**Accuracy** — The 5% target is tested on 34 individual WoWSims reference profiles. This covers one representative build per new model with and without raid buffs, plus eight Retribution cases. Gear swaps can exceed 5% even when the baseline passes. The 95% interval describes random sampling noise only. Model errors can be larger.
+**Level 60 accuracy** — The 5% target is tested on 34 individual WoWSims reference profiles. This covers one representative build per new model with and without raid buffs, plus eight Retribution cases. Gear swaps can exceed 5% even when the baseline passes. The 95% interval describes random sampling noise only. Model errors can be larger.
 
-## Damage models
+## Leveling
+
+At levels 1–59 select **Live** and press **Run sim**. The compact view estimates a 20-second pull against a same-level enemy. **Resim** reads your character again. Use the same buffs and form when comparing scores before and after equipping an item. Druids use their current form. Shamans can switch between Elemental and Enhancement in the header.
+
+The score uses current weapon damage and speed, crit, available school bonuses, selected talents and trained ranks of a limited set of attacks. It assumes full starting mana, approximate resource use, hit chances and physical mitigation. Temporary stat buffs can affect the entire estimate. Pets, item procs and many rotational abilities are excluded. This is a deterministic estimate with no confidence interval or verified accuracy target.
+
+Saving builds, comparing drops, scanning bags and testing buffs require level 60 loadouts. You can still select a saved level 60 profile on a lower-level character.
+
+## Level 60 damage models
 
 EZSim covers the 14 Alpha simulations in [WoWSims Forever](https://github.com/wowsims/forever/tree/452df3a/ui/sim/player/specs). All report single-target DPS only. The four healer gear planners have no damage rotation to port.
 

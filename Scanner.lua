@@ -25,15 +25,17 @@ local function activeConfig()
     end
 end
 
-local function readTalents(ranks,class)
+local function readTalents(ranks,class,optional)
     local api = C_Traits
     if api and api.GetConfigInfo and api.GetTreeNodes and api.GetNodeInfo and api.GetEntryInfo then
         local id = activeConfig()
         local config = id and api.GetConfigInfo(id)
         local loading = "Active talents unavailable. Open Talents and try again."
+        if optional and not (config and config.treeIDs) then return end
         assert(config and config.treeIDs and #config.treeIDs>0, loading)
         for _,tree in ipairs(config.treeIDs) do
             local nodes = api.GetTreeNodes(tree)
+            if optional and not nodes then return end
             assert(nodes and #nodes>0, loading)
             for i,nodeID in ipairs(nodes) do
                 local node = api.GetNodeInfo(id,nodeID)
@@ -49,6 +51,7 @@ local function readTalents(ranks,class)
         return
     end
 
+    if optional and not (GetNumTalentTabs and GetNumTalents and GetTalentInfo) then return end
     assert(GetNumTalentTabs and GetNumTalents and GetTalentInfo,
         "Cannot read talents. No supported talent API is available.")
     for tab=1,GetNumTalentTabs() do
@@ -141,4 +144,92 @@ function ns.Candidates(c,link)
         end
     end
     return list
+end
+
+function ns.Leveling()
+    if not ns.db or ns.db.activeProfile then return false end
+    local level=UnitLevel("player")
+    return level and level>0 and level<60
+end
+
+local function trained(id)
+    if C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(id) then return true end
+    return (IsSpellKnown and IsSpellKnown(id)) or (IsPlayerSpell and IsPlayerSpell(id))
+end
+
+-- Read client values only once per explicit run. Spell IDs identify actual
+-- trained ranks, including lower ranks if the player skipped the trainer.
+function ns.LiveDruidModel()
+    local form=GetShapeshiftFormID and GetShapeshiftFormID()
+    if form==1 then return "Feral Cat" end
+    if form==5 or form==8 then return "Feral Bear" end
+    return "Balance"
+end
+
+function ns.LiveLeveling()
+    local class,model=ns.CurrentModel()
+    local group=assert(ns.LevelingRanks[class],"Unsupported leveling class.")
+    local level=UnitLevel("player")
+    if class=="DRUID" then model=ns.LiveDruidModel() end
+    local cat,bear=model=="Feral Cat",model=="Feral Bear"
+    local c={level=level,class=class,model=model,spells={},cat=cat,bear=bear,
+        mana=UnitPowerMax("player",0),caster=class=="MAGE" or class=="PRIEST" or class=="WARLOCK"
+            or (class=="DRUID" and not cat and not bear) or model=="Elemental"}
+    c.talents={}
+    if level>=10 then readTalents(c.talents,class,true) end
+    local low,high,offLow,offHigh=UnitDamage("player")
+    local speed,offSpeed=UnitAttackSpeed("player")
+    c.weapon=((low or 0)+(high or 0))/2
+    c.speed=speed or 0
+    c.crit=GetCritChance()/100
+    if offSpeed and offSpeed>0 and offHigh and offHigh>0 then
+        c.offSpeed,c.off=offSpeed,((offLow or 0)+offHigh)/2
+    end
+    if class=="HUNTER" and UnitRangedDamage then
+        local interval,lo,hi=UnitRangedDamage("player")
+        if interval and interval>0 and lo and hi and hi>0 then
+            c.speed,c.ranged=interval,(lo+hi)/2
+            c.crit=(GetRangedCritChance and GetRangedCritChance()/100) or c.crit
+        end
+    end
+    -- Rank, ID, required level, school, points, per level, base/max level,
+    -- coefficient, cast seconds, tick period, duration and resource cost.
+    local function learn(name,row)
+        local _,id,_,school,points,growth,base,cap,coef,cast,period,duration,cost=unpack(row)
+        local value=points+growth*math.max(0,math.min(level,cap>0 and cap or level)-base)
+        local bonus,crit=0,c.crit
+        if school>1 then
+            if GetSpellBonusDamage then bonus=coef*GetSpellBonusDamage(school) end
+            if GetSpellCritChance then crit=GetSpellCritChance(school)/100 end
+        end
+        if name=="Arcane Shot" then crit=c.crit end
+        if cast>0 and C_Spell and C_Spell.GetSpellInfo then
+            local info=C_Spell.GetSpellInfo(id)
+            if info and info.castTime and info.castTime>=0 then cast=info.castTime/1000 end
+        end
+        c.spells[name]={id=id,base=value,bonus=bonus,damage=value+bonus,cast=cast,
+            period=period,duration=duration,cost=cost,crit=crit,rank=row[1]}
+    end
+    for name,rows in pairs(group) do
+        if not name:match("^Judgement") then
+            for _,row in ipairs(rows) do
+                if row[3]<=level and trained(row[2]) then learn(name,row) break end
+            end
+        end
+    end
+    local command=c.spells["Seal of Command"]
+    if command then command.bonus=.29*(GetSpellBonusDamage and GetSpellBonusDamage(2) or 0) end
+    local seal=command or c.spells["Seal of Righteousness"]
+    if seal and trained(20271) then
+        local ranks=group[command and "Judgement of Command" or "Judgement of Righteousness"]
+        for _,row in ipairs(ranks) do
+            if row[1]==seal.rank then
+                learn("Judgement",row)
+                local judge=c.spells.Judgement
+                if command then judge.damage=judge.base/2+judge.bonus end
+                break
+            end
+        end
+    end
+    return c
 end
