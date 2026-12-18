@@ -120,8 +120,10 @@ function ns.EquipmentBonus(s,c,a,id,slot)
         else
             -- One use at pull. The six-minute cooldown exceeds the fight.
             extra=v.blockChance*v.duration/180*(s.areas and s.areas[v.area] and 2 or 1)
+            s.blockWindow=v.duration
+            s.openingBlock=extra*180/v.duration
         end
-        a[23]=a[23]+500*extra
+        if v.ppm then a[23]=a[23]+500*extra end
         if c.model=="Prot Warrior" then s.blockRate=(s.blockRate or .2)+.3*extra end
     end
     if tank and v.block then s.blockProc=(s.blockProc or 0)+v.block end

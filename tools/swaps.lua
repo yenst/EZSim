@@ -70,7 +70,11 @@ for line in io.lines(arg[1]) do
     local predicted=nextDps/old.dps-1
     if math.abs(quick/swap-1)<=.05 then quickWithin=quickWithin+1
     else print("100-fight DPS mismatch",name,id,quick,swap) end
-    if math.abs(ref)>=.02 and (quick/old.quick-1)*ref>0 then quickDirections=quickDirections+1 end
+    if math.abs(ref)>=.02 then
+        if (quick/old.quick-1)*ref>0 then quickDirections=quickDirections+1
+        else print("100-fight direction mismatch",name,id,ref,quick/old.quick-1) end
+        if predicted*ref<=0 then print("Direction mismatch",name,id,ref,predicted) end
+    end
     for i=1,4 do
         if math.abs(ref)>=i/100 then
             counts[i]=counts[i]+1
@@ -89,7 +93,6 @@ for line in io.lines(arg[1]) do
         if predicted>0 then hits=hits+1 end
     end
     if math.abs(ref)>=.05 then
-        if predicted*ref<=0 then print("Direction mismatch",name,id,ref,predicted) end
         significant=significant+1
         if predicted*ref>0 then correct=correct+1 end
     end

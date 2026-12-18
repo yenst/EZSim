@@ -142,4 +142,15 @@ local normal=ns.Build(tank)
 tank.areas={[10]=true}
 local city=ns.Build(tank)
 assert(math.abs(normal.blockRate-.202)<1e-8 and math.abs(city.blockRate-.204)<1e-8)
+local pal=ns.Builds.Protection
+pal.gear=tank.gear
+pal.areas={}
+local boosted=ns.Build(pal)
+ns.Items[999998]=ns.Items[272440]
+local plain=ns.Build(pal,13,ns.Parse("item:999998"))
+assert(boosted.blockWindow==15 and boosted.blockSwing==2 and boosted.openingManaChance>0)
+assert(boosted.regen==plain.regen and boosted.blockRate>plain.blockRate)
+local first=ns.Fight(boosted,42)
+ns.Fight(boosted,45)
+assert(first==ns.Fight(boosted,42))
 print("Stabilized area multiplier passed")

@@ -970,6 +970,14 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         -- A block proc locks out the next two-second swing for 3s.
         -- Shieldsworn has its own independent mana trigger.
         local returns=blocks*chance/(1+enemySwing*blocks*chance)
+        if shield and s.openingBlock then
+            -- Stabilized is spent at pull. Its extra mana is available
+            -- during the opening casts, not during late mana starvation.
+            local boosted=blocks+s.openingBlock/enemySwing
+            s.blockSwing=enemySwing
+            s.openingManaChance=enemySwing*(boosted*chance/(1+enemySwing*boosted*chance)-returns)
+            s.blockRate=blocks+s.openingBlock*s.blockWindow/(180*enemySwing)
+        end
         s.regen=s.regen+.04*s.pool*(returns+(sworn and strikeRate*chance or 0))
         local judge=spell(20414,9,10+delay-rank("Improved Judgement"))
         -- Fury uses ranged hit and crit. Swift Judgement has its own
@@ -994,6 +1002,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             -- 456544 copies the rank's base damage without the block
             -- spell's spell-power coefficient (paladin/holy_shield.go).
             local copyDamage=ranks[1239570][6][1]*s.magicTaken
+            if s.openingBlock then holy.openingDamage=holy.amount*s.openingBlock/enemySwing end
             holy.amount=10*(holy.amount*(baseBlock+.30)/enemySwing+copyDamage*copies)
             holy.crit=holy.crit*copies/(blocks+copies)
         end
@@ -1529,6 +1538,7 @@ function ns.DamageFight(s,seed,totals)
     end
     local masteryReady,masteryEnd,flameEnd=0,0,0
     local duration,sliceEnd=s.duration,0
+    local blockAt,blockSeed=s.blockSwing,s.blockSwing and seed*48271%M
     local w=s.wrack
     local f=s.destro
     if f then
@@ -1747,6 +1757,14 @@ function ns.DamageFight(s,seed,totals)
                 power=min(retain,power+(returnStance-time)*regen)+(wake-returnStance)*regen
                 returnStance=181
             elseif regen>0 then power=power+(wake-time)*regen end
+            if blockAt then
+                while blockAt<=wake and blockAt<s.blockWindow do
+                    blockSeed=blockSeed*16807%M
+                    if blockSeed<s.openingManaChance*M then power=power+.04*pool end
+                    blockAt=blockAt+s.blockSwing
+                end
+                if blockAt>=s.blockWindow then blockAt=nil end
+            end
             if power>pool then power=pool end
             time=wake
             local d=actions[index]
@@ -1935,6 +1953,9 @@ function ns.DamageFight(s,seed,totals)
                         corruptAt,corruptLeft=time+d.cast+3,6
                     end
                     local amount=low and d.amount*d.lowRatio or d.amount
+                    if d.openingDamage and time<s.blockWindow then
+                        amount=amount+d.openingDamage*min(d.dot,s.blockWindow-time)
+                    end
                     if d.modifies then
                         if d.masteryCD then flameEnd=time+d.dot end
                         if d.charges then
