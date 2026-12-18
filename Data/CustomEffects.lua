@@ -102,6 +102,7 @@ for _,item in ipairs({
     {id=250348,name="Elixir of the Whale",stats={[13]=25}},
     {id=13935,name="Baked Salmon",stats={[5]=28}},
     {id=20750,name="Wizard Oil",stats={[5]=24}},
+    {id=13603,name="Major Spellstone",stats={[11]=21,[59]=2}},
     -- The reference target has no zone. Natural Aggression's 28 crit
     -- rating only applies in its listed zones.
     {id=274274,name="Flask of Natural Aggression",stats={[2]=30}},
@@ -125,7 +126,7 @@ local menus={
     Balance={250937,13444,12662,13512,13933,20750,8423,13454,250343,250337,250341},
     Mage={13444,13512,13935,20750,13454,250348,250341,6373},
     ["DPS Priest"]={250937,13444,12662,13512,13935,20750,8423,9264,13454,250341,250337},
-    Warlock={250937,13444,12662,13512,13935,20750,250341,13454,250337,9264,6373},
+    Warlock={250937,13444,12662,13512,13935,20750,13603,250341,13454,250337,9264,6373},
     Protection={12662,13512,13933,12451,13454,21546,250341,13452},
 }
 local lists={Retribution=ns.Consumes}
@@ -514,9 +515,18 @@ for _,id in ipairs({16406,16484,16510,16548,22868,23286,272478,272513,272717,272
 end
 ns.Relics[19577]={hamstring=2}
 
--- The Tempest's Weapons are below the ilvl 45 harvest cutoff. Use the
--- base scaling option in assets/database/db.json for these class rewards.
-ns.Packed[280604]=ns.Packed[280604] or "13,0,4,4,3.6,102,154,0,128,0,0,16,2,15"
-ns.Packed[280607]=ns.Packed[280607] or "13,0,3,1,2.2,28,52,0,128,0,3,6,5,46"
+-- The Tempest's Weapons
 ns.CasterEffects[280604]={stormstrikeDamage=.10} -- Rage of Earth, 1309422
 ns.CasterEffects[280607]={boltCrit=.01} -- Storm's Grasp, 1309442
+
+-- Below-cutoff weapon procs and Red Whelp Gloves require melee attacks.
+-- Serpentbane is an on-use, and Holy Might has a broader trigger mask.
+ns.MeleeOnlyProc={}
+for _,id in ipairs({870,899,1982,3336,3822,4449,5752,6831,7284,10761,10772,
+    13051,13054,274484,274952,274963,279895,282703,285102,286650,287005}) do
+    ns.MeleeOnlyProc[id]=true
+end
+for _,id in ipairs({867,870,899,1982,3822,4449,5752,6831,7284,10761,13051,
+    274609,274963,279895,285102,286650}) do
+    ns.MagicProc[id]=true
+end

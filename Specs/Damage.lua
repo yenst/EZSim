@@ -55,7 +55,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 up=((uses-1)*min(p.cd,p.duration)+min(p.duration,180-(uses-1)*p.cd))/180
             else
                 rate=p.ppm>0 and p.ppm/60 or p.chance/s.speed
-                if p.id==12802 and not melee then rate=0 end -- Ancestor's Vengeance needs melee hits.
+                if (p.id==12802 or ns.MeleeOnlyProc[p.id]) and not melee then rate=0 end
                 if ns.LightningShieldProc[p.id] then
                     -- Trigger 13959 rolls on incoming attacks, not weapon swings.
                     rate=(model=="Prot Warrior" or model=="Protection") and .8*p.chance/2 or 0
@@ -222,6 +222,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         swing=(swing+(s.rangedBonus or 0)+17.5*speed)*(1+pct("Ranged Weapon Specialization"))
     else swing=swing+(s.mainBonus or 0) end
     s.pool=(energy or rage) and 100 or b.Mana+15*int-280+a[30]
+    if class=="WARLOCK" then s.pool=s.pool*(1+pct("Fel Vitality",2)) end
     -- Expansive Mind increases the resource cap, not Intellect.
     if c.race=="Gnome" and (class=="MAGE" or class=="PRIEST" or class=="WARLOCK" or class=="WARRIOR") then
         s.pool=s.pool*1.05
@@ -625,20 +626,54 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         spellCrit=spellCrit+pct("Malevolence")
         -- Sayaad inherits the owner's best school, spell hit and crit.
         -- Pet Scaling (416189) reduces only autos. Malevolence covers Lash.
-        local petPower=sp+max(a[7],a[11])
-        local petMult=1+pct("Unholy Power")
-        local pet=passive("Succubus",.698*72.543495*2+(186+.17*petPower)/7,2/haste)
-        pet.amount=pet.amount*.83*petMult
-        pet.glance=.4
-        pet.miss=.065+max(0,.08-max(0,.17-resist)*8/17)
-        pet.crit=max(0,spellCrit-pct("Malevolence")-.048)
-        local lash=ranks[11780][5]
-        local pain=passive("Lash of Pain",lash[1]+lash[2]*.1*petPower,12,true)
-        pain.amount=pain.amount*petMult
+        local sacrifice=rank("Wrack")>0 and rank("Demonic Sacrifice")>0
+        if not sacrifice then
+            local petPower=sp+max(a[7],a[11])
+            local petMult=1+pct("Unholy Power")
+            local pet=passive("Succubus",.698*72.543495*2+(186+.17*petPower)/7,2/haste)
+            pet.amount=pet.amount*.83*petMult
+            pet.glance=.4
+            pet.miss=.065+max(0,.08-max(0,.17-resist)*8/17)
+            pet.crit=max(0,spellCrit-pct("Malevolence")-.048)
+            local lash=ranks[11780][5]
+            local pain=passive("Lash of Pain",lash[1]+lash[2]*.1*petPower,12,true)
+            pain.amount=pain.amount*petMult
+        end
+        haste=haste*(1+a[59]/100)
         if rank("Wrack")>0 then
-            spell(1316697,11,6)
-            spell(11713,11,24)
-            s.corruption=spell(25311,11,18,talentValue("Improved Corruption")/1000)
+            -- The upstream aff_wrack preset sacrifices the Imp (18789).
+            -- Two 15s Blood Fury windows increase both general and school power.
+            if c.race=="Orc" then sp=sp+.1*(sp+a[11])*30/180 end
+            local power=sp+a[11]
+            local mult=(1+pct("Shadow Mastery"))*(sacrifice and 1.15 or 1)
+            local bonus=.5*(1+pct("Pandemic"))
+            local corr=spell(11672,11,18,talentValue("Improved Corruption")/1000)
+            corr.amount=corr.amount*(1+pct("Improved Corruption",2))
+            local agony=spell(11713,11,24)
+            agony.amount=agony.amount*(1+pct("Improved Bane of Agony"))
+            local base=ranks[11713][5]
+            agony.ramp=base[1]/(base[1]+base[2]*power)
+            agony.amplify=rank("Amplify Curse")>0
+            local dots={corr,agony}
+            if rank("Siphon Life")>0 then
+                local life=spell(18881,11,30)
+                dots[3]=life
+            end
+            local coil=spell(17926,11,120)
+            coil.amount=coil.amount*mult
+            local channel=spell(1316697,11,0)
+            channel.coil=coil
+            channel.dots,channel.siphon=dots,pct("Soul Siphon")
+            s.wrack=channel
+            for i,id in ipairs({11672,11713,18881,1316697}) do
+                local d=i==4 and channel or dots[i]
+                if d then
+                    local period=ranks[id][5][3]
+                    if d~=channel then d.step=period/2 end
+                    d.amount=d.amount*mult*period/d.dot
+                    d.tickCrit,d.tickBonus,d.crit=spellCrit,bonus,0
+                end
+            end
         else
             local shadow=sp+a[11]
             local periodic=(1+pct("Shadow Mastery"))*(1+spellCrit*.5*(1+pct("Pandemic")))
@@ -667,7 +702,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             -- Skip final refreshes too short to beat a Shadow Bolt.
             corruption.untilTime,immolate.untilTime=170,167
         end
-        if rank("Incinerate")>0 then
+        if rank("Incinerate")>0 and not s.wrack then
             spell(25309,7,15,0,6)
             spell(1293813,7,0)
         else
@@ -683,6 +718,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             end
             d.cost=d.cost*(1+pct("Cataclysm"))
             d.amount=d.amount*(1+pct("Shadow Mastery"))
+            if s.wrack then
+                if sacrifice then d.amount=d.amount*1.15 end
+                s.wrack.bolt=d
+            end
             if rank("Nightfall")>0 then
                 s.nightfall=pct("Nightfall")
                 d.tranceLock=1.5/haste
@@ -1283,6 +1322,52 @@ local function fireTicks(d,time,duration,totals)
     return damage
 end
 
+-- Wrack adds the midpoints of the original tick grid, including the
+-- channel start and excluding its end. Never move a DoT's expiry.
+local function wrackTick(w,d,at,scale,totals,duration)
+    if at<w.vulnerable then scale=scale*(1+d.shadow) end
+    w.seed=w.seed*16807%M
+    if w.seed<d.tickCrit*M then scale=scale*(1+d.tickBonus) end
+    if d==w or d==w.dots[1] then
+        w.proc=w.proc*48271%M
+        if w.proc<w.chance then w.trance=max(w.trance,at+10) end
+    end
+    local damage=d.amount*scale
+    if totals then totals[d.index]=(totals[d.index] or 0)+damage/duration end
+    return damage
+end
+
+local function wrackAdvance(w,stop,totals,duration)
+    local sum=0
+    for i=1,#w.dots do
+        local d=w.dots[i]
+        while d.nextTick<=stop and d.nextTick<=d.expires do
+            local at=d.nextTick
+            -- A new channel at this boundary gets the midpoint. Decide
+            -- after the next cast is chosen, even on a back-to-back recast.
+            if d.half and at==stop and stop<duration then break end
+            if not d.half or (at>=w.begin and at<w.finish) then
+                local scale=d.amp
+                if d.ramp then
+                    local age=at-d.applied
+                    scale=scale*(1+d.ramp*(age<=8 and -.5 or age<=16 and 0 or .5))
+                end
+                sum=sum+wrackTick(w,d,at,scale,totals,duration)
+            end
+            d.nextTick,d.half=at+d.step,not d.half
+        end
+    end
+    while w.nextTick<=stop and w.nextTick<=w.finish do
+        local count=0
+        for i=1,#w.dots do
+            if w.dots[i].expires>w.nextTick then count=count+1 end
+        end
+        sum=sum+wrackTick(w,w,w.nextTick,1+count*w.siphon,totals,duration)
+        w.nextTick=w.nextTick+1
+    end
+    return sum
+end
+
 function ns.DamageFight(s,seed,totals)
     local nextTick,left,tick,bleed,charges,recklessEnd=0,0,0,0,0,0
     local returnStance,retain=181,0
@@ -1310,6 +1395,15 @@ function ns.DamageFight(s,seed,totals)
     end
     local masteryReady,masteryEnd,flameEnd=0,0,0
     local duration,sliceEnd=s.duration,0
+    local w=s.wrack
+    if w then
+        w.seed,w.proc,w.chance=seed*48271%M,seed*69621%M,(s.nightfall or 0)*M
+        w.trance,w.vulnerable,w.begin,w.finish,w.nextTick=0,0,0,0,181
+        for i=1,#w.dots do
+            local d=w.dots[i]
+            d.nextTick,d.expires=181,0
+        end
+    end
     local actions=s.actions
     for i=1,#actions do
         local d=actions[i]
@@ -1418,6 +1512,10 @@ function ns.DamageFight(s,seed,totals)
         end
         -- Swings during a global cooldown cannot change which cast is due yet.
         if gcd<=wake then
+            if w then
+                sum=sum+wrackAdvance(w,max(time,gcd),totals,duration)
+                tranceEnd=w.trance
+            end
             -- The cooldown can become available during an existing Flame
             -- Shock. Do not wait for another refresh when that happens.
             if flameEnd>time and flameEnd>gcd and (masteryReady<=time or masteryReady<=gcd) then
@@ -1428,6 +1526,11 @@ function ns.DamageFight(s,seed,totals)
             for i=1,ncasts do
                 local d=priority[i]
                 local ready=d.ready
+                if w and d==w.coil then
+                    ready=max(time,gcd,ready,duration-w.bolt.cast)
+                    if ready+20/24>duration or tranceEnd>ready then ready=181 end
+                end
+                if d==w and tranceEnd>max(time,gcd) then ready=181 end
                 if d==s.pyro and d.ready>0 then
                     ready=heat==3 and heatEnd>max(time,gcd) and time or 181
                 end
@@ -1592,6 +1695,7 @@ function ns.DamageFight(s,seed,totals)
                     gcd=time+d.lock
                     if d.tranceLock and time<tranceEnd then
                         instant,tranceEnd,gcd=true,0,time+d.tranceLock
+                        if w then w.trance=0 end
                     end
                     if time==0 and (d.totemCast or d==s.pyro) then gcd=0 end
                     if time<masteryEnd and d.masteryLock then gcd=time+d.masteryLock end
@@ -1607,7 +1711,23 @@ function ns.DamageFight(s,seed,totals)
                 seed=seed*16807%M
                 local roll=seed/M
                 if d.dodgeAt and roll>=d.dodgeAt and roll<d.miss then overpowerEnd=time+5 end
-                if roll>=d.miss and (instant or time<=d.lastCast) then
+                if w and (d==w or d.step) then
+                    if roll<d.miss then
+                        d.ready=time
+                    elseif d==w then
+                        local length=6
+                        for i=1,2 do
+                            length=min(length,max(2,math.ceil(w.dots[i].expires-time)))
+                        end
+                        w.begin,w.finish,w.nextTick=time,time+length,time+1
+                        gcd=w.finish
+                    else
+                        local at=time+d.cast
+                        d.applied,d.expires,d.ready=at,at+d.dot,at+d.dot
+                        d.nextTick,d.half,d.amp=at+d.step,true,1
+                        if d.amplify and not amplified then d.amp,amplified=1.5,true end
+                    end
+                elseif roll>=d.miss and (instant or time<=d.lastCast) then
                     if s.nightfall and d==s.corruption then
                         corruptAt,corruptLeft=time+d.cast+3,6
                     end
@@ -1712,6 +1832,7 @@ function ns.DamageFight(s,seed,totals)
                         local impact=instant and time or time+d.cast
                         if impact<vulnerabilityEnd then amount=amount*(1+d.shadow) end
                         if critical and d.vulnerability then vulnerabilityEnd=impact+12 end
+                        if w then w.vulnerable=vulnerabilityEnd end
                     end
                     if critical and d.refund and (not s.water or waterCharges>0) then
                         power=min(pool,power+d.refund)
@@ -1819,6 +1940,7 @@ function ns.DamageFight(s,seed,totals)
             end
         end
     end
+    if w then sum=sum+wrackAdvance(w,duration,totals,duration) end
     if s.ball then
         sum=sum+fireTicks(s.ball,duration,duration,totals)+fireTicks(s.pyro,duration,duration,totals)
     end

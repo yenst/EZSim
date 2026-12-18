@@ -134,6 +134,13 @@ for cls,line in armor.items():
     projectiles={enum('RangedWeaponType')[k] for k in re.findall(r'RangedWeaponType\.RangedWeaponType(\w+)',ranged[cls])}
     types={enum('ArmorType')[k] for k in re.findall(r'ArmorType\.ArmorType(\w+)',line)}
     classes[cls.upper()]=(enum('Class')[cls],types|{0},allowed,projectiles)
+# Preserve reviewed proc weapons, armor and Shaman quest rewards that
+# level 60 characters can still have equipped below the usual ilvl cutoff.
+low_ilvl_items = {
+    867, 870, 899, 1982, 3336, 3822, 4449, 5752, 6831, 7284, 9449,
+    10758, 10761, 10772, 13051, 13054, 274484, 274609, 274952, 274963,
+    279895, 280604, 280607, 282703, 285102, 286650, 287005,
+}
 for i in db['items']:
     slot = i.get('type',0)
     if not slot or slot>14 or i.get('reqLvl',0)>60:
@@ -147,7 +154,7 @@ for i in db['items']:
     if not mask:
         continue
     opt = i.get('scalingOptions',{}).get('0',{})
-    if slot!=14 and opt.get('ilvl',0)<45 and i['id'] not in (9449,10758) and i.get('setId') not in (161,162,163,221,2131,2133,2134):
+    if slot!=14 and opt.get('ilvl',0)<45 and i['id'] not in low_ilvl_items and i.get('setId') not in (161,162,163,221,2131,2133,2134):
         continue
     key, group = i['id'], i.get('setId',0)
     if group:
@@ -251,7 +258,7 @@ for name,(cid,*_) in classes.items():
 emit('Classes',catalog)
 emit('RaceStats',rows(base,'Race'))
 ranks={}
-for sid in (603,11713,18881,1316697,11661,11780,408511,10057,10058,1277328,1239700,18809,10436,10392,20662,9904,9896,1235827,1238070,1322605,9912,25298,9830,31018,9881,9908,15208,10605,10414,17364,10947,18807,10894,1309636,
+for sid in (603,11672,17926,11713,18881,1316697,11661,11780,408511,10057,10058,1277328,1239700,18809,10436,10392,20662,9904,9896,1235827,1238070,1322605,9912,25298,9830,31018,9881,9908,15208,10605,10414,17364,10947,18807,10894,1309636,
             25304,25306,25346,25345,25307,25311,25309,1293813,20904,14287,2643,25295,11294,31016,
             25300,1241584,23894,21553,1680,23925,11601,11567,25288,25286,1239570,20414,20418,20423,10333,20924,20286,10314):
     h=headers[sid]
@@ -336,11 +343,14 @@ for model,folder,gear,talents in [
     ('Elemental','shaman/elemental','',''),
     ('Enhancement','shaman/enhancement','',''),
     ('Warlock','warlock/dps','sm_ruin','2550002013520105--0550205003'),
+    ('Wrack','warlock/dps','aff_wrack',None),
     ('DPS Warrior','warrior/dps','p1_fury','30303213102-050530035122100231'),
     ('Prot Warrior','warrior/protection','p1_bis','05-05050005-150531120300001351'),
 ]:
     directory=root/'ui/specs'/folder
     default=directory/'defaults.siml'
+    if model=='Wrack':
+        talents=json.loads((directory/'builds/aff_wrack.build.json').read_text())['player']['talentsString']
     if not talents:
         talents=re.search(r'talents "(.*?)"',default.read_text())[1]
     path=directory/'gear_sets'/(gear+'.gear.json')
@@ -367,4 +377,7 @@ for model,folder,gear,talents in [
     dps=float(re.search(pattern,reference)[1])
     raid=float(re.search(pattern.replace('NoBuffs','FullBuffs'),reference)[1])
     builds[model]=dict(raid=raid,race=key.split('-')[0],reference=dps,gear=equipment,talents=points,model=model,**{'class':cls.upper()})
+wrack=builds.pop('Wrack')
+wrack['model']='Warlock'
+emit('WrackBuild',wrack,'tests/wrack_build.lua')
 emit('Builds',builds,'tests/builds.lua')

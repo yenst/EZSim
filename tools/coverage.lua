@@ -28,4 +28,25 @@ if arg[1]=="--list" then io.write(report) return end
 local file=assert(io.open("tests/unmapped.tsv"))
 assert(report==file:read("*a"),"Effect coverage changed. Review lua5.1 tools/coverage.lua --list against tests/unmapped.tsv")
 file:close()
-print(#missing.." upstream registrations without table handlers, unchanged from reviewed inventory")
+
+-- Review only the registered effect, never the base item stats. Keep these
+-- rows in --list so classification cannot hide a change to the inventory.
+local pending={}
+for _,line in ipairs(missing) do pending[line]=true end
+local review=io.lines("tests/non_damage.tsv")
+assert(review()==ns.Meta.sha,"Recheck non-damage effects against the pinned Go revision")
+local count=0
+for line in review do
+    local key,path,reason=line:match("^(.-)\t(sim/[%w_/]+%.go:[1-9]%d*)\t([^\t]+)$")
+    assert(path and reason:match("%S") and pending[key],"Invalid, stale or duplicate non-damage review: "..line)
+    pending[key]=nil
+    count=count+1
+end
+if arg[1]=="--pending" then
+    for _,line in ipairs(missing) do
+        if pending[line] then print(line) end
+    end
+else
+    print(#missing.." upstream registrations without table handlers, unchanged from reviewed inventory")
+    print(count.." defensive or utility effects in the stationary DPS model, "..(#missing-count).." registrations remaining for review")
+end

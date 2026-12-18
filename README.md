@@ -4,7 +4,7 @@
 
 An experimental, on-demand level 60 DPS and gear simulator on WoW Forever (interface 16001). Runs locally in Lua 5.1.
 
-**Level 60 accuracy** — The 5% total DPS target is tested on 34 WoWSims reference profiles, 258 tier builds and 2,464 single-item swaps. This covers one representative build per new model with and without raid buffs, plus eight Retribution cases. Gear swaps can exceed 5% even when the baseline passes. The 95% interval describes random sampling noise only. Model errors can be larger.
+**Level 60 accuracy** — We check the 5% total DPS target against 36 WoWSims reference profiles, 258 tier builds and 2,464 single-item swaps. The profiles include eight Retribution cases and separate self and raid runs for both SM/Ruin and Wrack Warlocks. The swap sample uses SM/Ruin for Warlocks. The 95% interval describes random sampling noise only. Model errors can be larger.
 
 Live sims and profile saves require level 60. On an alt, choose a saved level 60 profile to compare gear. Older low-level profiles remain in saved data and are hidden from the picker.
 
@@ -27,6 +27,8 @@ EZSim covers the 14 Alpha simulations in [WoWSims Forever](https://github.com/wo
 - Shaman — Elemental, Enhancement
 - Warrior — DPS Warrior, Prot Warrior
 - Hunter, Mage, DPS Priest, Rogue and Warlock each have one model.
+
+Warlocks with Wrack channel between DoT refreshes. The model assumes an Imp sacrifice when the Wrack build has Demonic Sacrifice. It uses a stationary target and averages Orc Blood Fury. Drain channels and arbitrary custom rotations remain outside the model.
 
 On **General**, click the spec name beside EZSim to cycle through the selected character’s damage models. The first listed model is the default. Choose manually when switching roles. Live and each saved loadout remember separate choices per character. Saving captures the Live model with the gear and talents. Older Paladin profiles default to Retribution.
 
@@ -110,6 +112,7 @@ python3 tools/harvest.py /path/to/wowsims/forever
 lua5.1 tools/coverage.lua
 lua5.1 tests/run_all.lua
 lua5.1 tests/test_parity.lua
+lua5.1 tests/test_wrack.lua
 lua5.1 tests/model_comparison.lua
 lua5.1 tools/sets.lua
 lua5.1 tools/swaps.lua tests/swaps.tsv --strict
@@ -145,6 +148,8 @@ The set comparison uses 258 progressive gear changes across 36 sets. Run `lua5.1
 ### Checking effect coverage
 
 After switching upstream revisions, run `python3 tools/coverage.py "$root"` with the same Go prerequisites as the swap sweep. This records the Go revision and registered effects in tests/registry.tsv. Run `lua5.1 tools/coverage.lua --list` and review the differences against tests/unmapped.tsv before updating the inventory. CI checks the revision, generated source hashes and inventory. The inventory includes defensive and utility effects, filtered items and some effects handled directly in rotations. A matching table entry alone cannot establish DPS parity.
+
+Use `lua5.1 tools/coverage.lua --pending` to exclude reviewed defensive and utility effects from the work list. Each exclusion in `tests/non_damage.tsv` records a source location and reason for the pinned revision.
 
 Data and reference fixtures derive from [WoWSims Forever](https://github.com/wowsims/forever) under the [upstream MIT license](LICENSE-WoWSims). Data/Meta.lua pins the revision and hashes of custom effect sources. Review changes reported by the harvester against Data/CustomEffects.lua.
 

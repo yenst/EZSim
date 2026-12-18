@@ -1,4 +1,8 @@
 {
+  "Wrack": [
+    "TestAfflictionWrack",
+    "Orc-aff_wrack-Wrack-aff_wrack"
+  ],
   "Balance": [
     "TestBalance",
     "NightElf-default-Standard-default"

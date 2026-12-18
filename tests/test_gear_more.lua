@@ -24,3 +24,34 @@ for _,model in ipairs({"Enhancement","Elemental"}) do
     if model=="Elemental" then assert(a["Chain Lightning"].crit==b["Chain Lightning"].crit) end
 end
 print("Shaman quest weapon modifiers passed")
+
+-- Check the registered proc rate and complete per-application damage.
+local expected={
+    [870]={.95,322},[899]={1.1,15},[1982]={1.95,231},[3336]={.95,30},
+    [3822]={2,35},[4449]={2.1,30},[5752]={2.1,30},[6831]={2,77},
+    [10761]={2.95,42},[10772]={2,70},[13051]={1,150},[13054]={1,130},
+    [274484]={2.1,168},[274952]={1.85,98},[274963]={1.45,168},
+    [279895]={2.95,42},[282703]={4,21},[285102]={3.65,24},
+    [286650]={1.95,90},[287005]={.6,670},
+}
+local function proc(id,slot,mob,family,preset)
+    local c=ns.Builds.Enhancement
+    c.preset,c.mob,c.family=preset or "self",mob,family
+    c.gear={[16]=ns.Parse("item:280604")}
+    local s=ns.Build(c,slot,ns.Parse("item:"..id))
+    for _,p in ipairs(s.procs) do if p.id==id then return p end end
+    error("Missing proc "..id)
+end
+for id,values in pairs(expected) do
+    local p=proc(id,16)
+    assert(ns.MeleeOnlyProc[id] and p.weapon and p.ppm==values[1] and p.damage==values[2],id)
+end
+assert(proc(274963,16,nil,3).damage==336)
+assert(proc(867,10,8).damage==336 and proc(867,10,3).damage==112)
+assert(proc(7284,10).chance==.1)
+assert(proc(274609,1,1).damage==650 and proc(274609,1,3).damage==325)
+assert(proc(1982,16,nil,nil,"raid").damage==231*1.1)
+assert(proc(287005,16,nil,nil,"raid").damage==670)
+assert(actions("Enhancement",285102)["Gear procs"])
+assert(not actions("Elemental",285102)["Gear procs"])
+print("Lower item level procs, target bonuses and melee gating passed")

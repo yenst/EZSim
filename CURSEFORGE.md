@@ -59,7 +59,7 @@ EZSim includes **14 damage models** across all nine classes.
 
 EZSim is in **alpha**. It estimates single-target DPS over three-minute fights. Tank builds report damage only. Healing, threat and survivability aren’t simulated.
 
-EZSim checks 34 reference profiles, 258 tier builds and 2,464 gear swaps against WoWSims Forever. The 5% target applies to total DPS. Small upgrade estimates can still point the wrong way. Resave older Warrior profiles to capture learned Heroic Strike and Revenge ranks.
+EZSim checks 36 reference profiles, 258 tier builds and 2,464 gear swaps against WoWSims Forever. The profile checks include both SM/Ruin and Wrack Warlocks. The 5% target applies to total DPS. Small upgrade estimates can still point the wrong way. Resave older Warrior profiles to capture learned Heroic Strike and Revenge ranks.
 
 **Too close to call** means random variation could explain the difference. The ± range measures that variation. Simplified rotations, pets, talents and item effects can also shift the result, even when the range is narrow. Double-check close or expensive upgrades before spending gold or loot priority.
 

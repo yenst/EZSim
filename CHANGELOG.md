@@ -1,5 +1,8 @@
 # EZSim 0.9.8
 
+- Simulate Wrack channels, extra DoT ticks, Soul Siphon and Nightfall. Add Major Spellstone to Warlock consumables.
+- Include 23 more equipment effects on lower item level gear.
+
 - Resolve Fireball and Pyroblast ticks, Heating Up, Scorch stacks, Fire Power and Combustion charges.
 - Trigger Nightfall from Corruption ticks and apply Shadow Trance to the next Shadow Bolt.
 - Include the Stormstrike and Lightning Bolt bonuses on two Shaman quest weapons.

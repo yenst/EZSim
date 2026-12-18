@@ -1,0 +1,72 @@
+452df3ae3665048f36ce4d771b0851021c56d902
+enchant	44	sim/common/forever/enchants_auto_gen.go:131	Chest absorb
+enchant	63	sim/common/forever/enchants_auto_gen.go:142	Chest absorb
+enchant	8220	sim/common/forever/enchants_auto_gen.go:255	Chest absorb
+enchant	8721	sim/common/forever/enchants_auto_gen.go:266	Recovery heal
+enchant	8737	sim/common/forever/enchants.go:483	Run speed
+enchant	911	sim/common/forever/enchants.go:480	Run speed
+item	10750	sim/common/forever/stat_bonus_procs_auto_gen.go:3626	Self heal
+item	11086	sim/common/forever/stat_bonus_procs_auto_gen.go:3690	Physical absorption
+item	11302	sim/common/forever/items_trinkets.go:578	Damage absorption
+item	11810	sim/common/forever/stat_bonus_procs_auto_gen.go:3731	Incoming damage reduction
+item	13959	sim/common/forever/stat_bonus_procs_auto_gen.go:80	Threat
+item	14557	sim/common/forever/items_trinkets.go:564	Party armor
+item	18308	sim/common/forever/stat_bonus_procs_auto_gen.go:104	Threat
+item	18351	sim/common/forever/stat_bonus_procs_auto_gen.go:120	Incoming spell damage
+item	19341	sim/common/forever/items_trinkets.go:84	Max health and heal
+item	1979	sim/common/forever/stat_bonus_procs_auto_gen.go:3308	Armor proc
+item	21685	sim/common/forever/items_trinkets.go:154	Resistances
+item	22191	sim/common/forever/stat_bonus_procs_auto_gen.go:144	Incoming spell damage
+item	226887	sim/common/forever/stat_bonus_procs_auto_gen.go:168	Pet health
+item	23004	sim/common/forever/stat_bonus_procs_auto_gen.go:4404	Mana on Healing Touch
+item	23005	sim/common/forever/stat_bonus_procs_auto_gen.go:4412	Mana on Lesser Healing Wave
+item	278298	sim/common/forever/stat_bonus_procs_auto_gen.go:208	Incoming ranged damage
+item	278299	sim/common/forever/stat_bonus_procs_auto_gen.go:216	Threat
+item	278476	sim/common/forever/stat_bonus_procs_auto_gen.go:4567	Health on kill
+item	278540	sim/common/forever/stat_bonus_procs_auto_gen.go:239	Threat
+item	278929	sim/common/forever/stat_bonus_procs_auto_gen.go:247	Threat
+item	279493	sim/common/forever/stat_bonus_procs_auto_gen.go:255	Threat
+item	6660	sim/common/forever/stat_bonus_procs_auto_gen.go:3420	Self heal
+item	7939	sim/common/forever/stat_bonus_procs_auto_gen.go:3460	Self heal
+set	2082	4	sim/common/forever/item_sets_auto_gen.go:1065	Hammer of Justice cooldown
+set	2083	3	sim/common/forever/item_sets_auto_gen.go:1079	Hammer of Justice cooldown
+set	2084	4	sim/common/forever/item_sets_auto_gen.go:1093	Hammer of Justice cooldown
+set	2085	3	sim/common/forever/item_sets_auto_gen.go:1107	Hammer of Justice cooldown
+set	2086	4	sim/common/forever/item_sets_auto_gen.go:1121	Hammer of Justice cooldown
+set	2087	3	sim/common/forever/item_sets_auto_gen.go:1135	Hammer of Justice cooldown
+set	2099	3	sim/common/forever/item_sets_auto_gen.go:1289	Kidney Shot cooldown
+set	2112	3	sim/common/forever/item_sets_auto_gen.go:1308	Rebirth range and cost
+set	2112	5	sim/common/forever/item_sets_auto_gen.go:1314	Swiftmend cooldown
+set	343	4	sim/common/forever/item_sets_auto_gen.go:197	Blink cooldown
+set	348	4	sim/common/forever/item_sets_auto_gen.go:211	Gouge cooldown
+set	361	4	sim/common/forever/item_sets_auto_gen.go:225	Concussive Shot cooldown
+set	362	4	sim/common/forever/item_sets_auto_gen.go:239	Concussive Shot cooldown
+set	387	3	sim/common/forever/item_sets_auto_gen.go:333	Blink cooldown
+set	388	3	sim/common/forever/item_sets_auto_gen.go:347	Blink cooldown
+set	393	3	sim/common/forever/item_sets_auto_gen.go:361	Gouge cooldown
+set	394	3	sim/common/forever/item_sets_auto_gen.go:375	Gouge cooldown
+set	395	3	sim/common/forever/item_sets_auto_gen.go:389	Concussive Shot cooldown
+set	396	3	sim/common/forever/item_sets_auto_gen.go:403	Concussive Shot cooldown
+set	401	4	sim/common/forever/item_sets_auto_gen.go:455	Hammer of Justice cooldown
+set	402	3	sim/common/forever/item_sets_auto_gen.go:469	Hammer of Justice cooldown
+set	474	3	sim/common/forever/item_sets_auto_gen.go:594	Intimidating Shout cooldown
+set	475	3	sim/common/forever/item_sets_auto_gen.go:608	Holy Light cast time
+set	475	5	sim/common/forever/item_sets_auto_gen.go:611	Blessing duration
+set	476	3	sim/common/forever/item_sets_auto_gen.go:622	Frost Shock slow duration
+set	476	5	sim/common/forever/item_sets_auto_gen.go:625	Lightning Bolt range
+set	477	3	sim/common/forever/item_sets_auto_gen.go:636	Concussive Shot cooldown
+set	478	3	sim/common/forever/item_sets_auto_gen.go:650	Blind cooldown
+set	491	2	sim/common/forever/item_sets_auto_gen.go:738	Resistances
+set	493	3	sim/common/forever/item_sets_auto_gen.go:762	Armor
+set	493	5	sim/common/forever/item_sets_auto_gen.go:765	Rebirth cooldown
+set	497	3	sim/common/forever/item_sets_auto_gen.go:781	Evasion cooldown
+set	504	3	sim/common/forever/item_sets_auto_gen.go:800	Mana Shield absorption
+set	520	2	sim/common/forever/item_sets_auto_gen.go:819	Armor
+set	521	4	sim/common/forever/item_sets_auto_gen.go:855	Healing spell costs
+set	522	4	sim/common/forever/item_sets_auto_gen.go:881	Gouge cooldown
+set	542	4	sim/common/forever/item_sets_auto_gen.go:955	Blink cooldown
+set	543	4	sim/common/forever/item_sets_auto_gen.go:969	Concussive Shot cooldown
+set	544	4	sim/common/forever/item_sets_auto_gen.go:983	Hammer of Justice cooldown
+set	546	4	sim/common/forever/item_sets_auto_gen.go:1011	Blink cooldown
+set	548	4	sim/common/forever/item_sets_auto_gen.go:1025	Gouge cooldown
+set	550	4	sim/common/forever/item_sets_auto_gen.go:1039	Concussive Shot cooldown
