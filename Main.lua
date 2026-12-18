@@ -72,10 +72,11 @@ local function invalidate()
     ns.ResetView()
 end
 
-function ns.Configure(preset,undead)
-    if preset~=ns.db.preset or undead~=ns.db.undead then
+function ns.Configure(preset,undead,consumables)
+    if preset~=ns.db.preset or undead~=ns.db.undead or consumables~=ns.db.consumables then
         invalidate()
         ns.db.preset,ns.db.undead=preset,undead
+        ns.db.consumables=consumables
     end
 end
 
@@ -128,6 +129,8 @@ events:SetScript("OnEvent",function(self,event,addon)
         local db=EZSimDB or {}
         db.preset=db.preset or "raid"
         db.undead=not not db.undead
+        -- Preserve the old preset's consumables on the first load after upgrade.
+        if db.consumables==nil then db.consumables=db.preset=="raid" end
         db.cap=math.max(100,math.min(500,math.floor((tonumber(db.cap) or 500)/100)*100))
         EZSimDB,ns.db=db,db
     elseif running or hasResult then invalidate() end

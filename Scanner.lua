@@ -60,7 +60,7 @@ function ns.Snapshot()
     assert(select(2,UnitClass("player"))=="PALADIN" and UnitLevel("player")==60,
         "EZSim supports level 60 Paladins.")
     local c = {gear={},talents={},race=select(2,UnitRace("player")),
-        preset=ns.db.preset,undead=ns.db.undead}
+        preset=ns.db.preset,undead=ns.db.undead,consumables=ns.db.consumables}
     for i=1,18 do
         if i~=4 then
             local item = ns.Parse(GetInventoryItemLink("player",i))

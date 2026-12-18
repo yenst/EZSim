@@ -124,8 +124,11 @@ if skinTest then
     assert(#widgets==before and ns.Theme.accent[1]==.9)
 end
 click("Party")
-assert(ns.db.preset=="party")
+assert(ns.db.preset=="party" and ns.Snapshot().consumables)
+click("Consumables")
 click("Raid")
+assert(ns.Snapshot().consumables==false)
+click("Consumables")
 click("Scan Bags")
 assert(EZSimWindow.height==152)
 local scheduler=frames[#frames]
@@ -180,4 +183,9 @@ function GameTooltip:AddLine(line) self.line=line end
 EZSimQuick()
 drain()
 assert(GameTooltip.line and ns.Cached("item:13098").iterations==100)
+click("Consumables")
+assert(not ns.Cached("item:13098") and EZSimDB.consumables==false)
+events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
+assert(ns.Snapshot().consumables==false and not scheduler.scripts.OnUpdate)
+click("Consumables")
 print("Manifest, UI, minimized scans, combat, cache, cancellation and hover binding passed")

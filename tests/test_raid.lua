@@ -16,6 +16,17 @@ ns.Fight(s,42,base)
 assert(base[1]==boosted[1] and base[14]==boosted[14],"physical damage changed")
 for i=2,10 do assert(math.abs(boosted[i]-base[i]*1.10)<1e-8) end
 assert(math.abs(boosted[13]-base[13]*1.10)<1e-8)
+for _,preset in ipairs({"raid","party","self"}) do
+    c.preset=preset
+    c.consumables=false
+    local off=ns.Build(c)
+    c.consumables=true
+    local on=ns.Build(c)
+    assert(on.sp-off.sp==253 and on.regen-off.regen==4 and on.strength>off.strength)
+    assert(on.windfury==off.windfury and on.armor==off.armor and on.magicTaken==off.magicTaken)
+    assert(on.windfury==(preset=="raid"))
+end
+c.preset="raid"
 c.undead=true
 local function hammer(build)
     for _,p in ipairs(build.procs) do

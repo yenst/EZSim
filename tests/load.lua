@@ -11,7 +11,8 @@ function ns.Profile(shock,preset,race)
     for i,g in pairs(ns.Fixtures[shock and "holy_shock" or "unsealed_wrath"]) do
         gear[i]=ns.Parse("item:"..g[1]..":"..g[2])
     end
-    return {gear=gear,preset=preset or "raid",race=race or "Human",undead=false,talents={
+    preset=preset or "raid"
+    return {gear=gear,preset=preset,consumables=preset=="raid",race=race or "Human",undead=false,talents={
         ["Divine Strength"]=5,["Improved Seals"]=5,["Divine Intellect"]=shock and 0 or 5,
         Benediction=5,Reverence=2,["Holy Conduit"]=2,["Sanctified Judgement"]=3,
         ["Divine Precision"]=shock and 2 or 0,Precision=shock and 0 or 1,["Improved Judgement"]=2,Conviction=3,

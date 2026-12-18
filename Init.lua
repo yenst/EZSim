@@ -1,3 +1,3 @@
 local name, ns = ...
 ns.ADDON = name
-ns.db = {preset="raid",undead=false,cap=500}
+ns.db = {preset="raid",undead=false,consumables=true,cap=500}

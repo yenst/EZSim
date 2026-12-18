@@ -12,8 +12,8 @@ local ADDON, ns = ...
 --   ns.Start(mode, link)   mode: "equipped" | "bags" | "compare" | "quick"
 --   ns.Cancel()
 --   ns.Cached(link)        best cached row for a link, or nil
---   ns.Configure(preset, undead)
---   ns.db.preset ("raid" | "party" | "self"), ns.db.undead
+--   ns.Configure(preset, undead, consumables)
+--   ns.db.preset ("raid" | "party" | "self"), ns.db.undead, ns.db.consumables
 --
 -- result = { mode, dps, ci, breakdown = { [name] = dps },
 --            rows = { { link, slot, delta, percent, ci, sets } } }
@@ -99,7 +99,7 @@ local state = {
 
 local function currentConfig()
     local db = ns.db or {}
-    return db.preset or "raid", db.undead == true
+    return db.preset or "raid", db.undead == true, db.consumables == true
 end
 
 local function extractItemLink(text)
@@ -234,6 +234,7 @@ local function check(parent, label, onClick)
     fs:SetPoint("RIGHT",btn,"RIGHT",0,0)
     box:SetPoint("RIGHT",fs,"LEFT",-6,0)
     fs:SetText(label)
+    btn.label = fs
     function btn:SetChecked(on)
         mark:SetVertexColor(unpack(Theme.accent))
         mark:SetShown(on == true)
@@ -267,11 +268,12 @@ end
 -- Rendering --------------------------------------------------------------------
 
 local function renderOptions()
-    local preset, undead = currentConfig()
+    local preset, undead, consumables = currentConfig()
     for key, btn in pairs(ui.presetBtns) do
         btn:SetSelected(key == preset)
     end
     ui.undead:SetChecked(undead)
+    ui.consumables:SetChecked(consumables)
 end
 
 local function renderStatus()
@@ -597,10 +599,10 @@ local function cancelRun()
     render()
 end
 
-local function setConfig(preset, undead)
+local function setConfig(preset, undead, consumables)
     if state.running then return end
     if ns.Configure then
-        ns.Configure(preset, undead)
+        ns.Configure(preset, undead, consumables)
     end
     if ui then
         renderOptions()
@@ -793,9 +795,9 @@ local function createWindow()
 
     local anchor = buffs
     for _, key in ipairs(PRESETS) do
-        local btn = button(body, PRESET_LABELS[key], 58, 22, function()
-            local _, undead = currentConfig()
-            setConfig(key, undead)
+        local btn = button(body, PRESET_LABELS[key], 47, 22, function()
+            local _, undead, consumables = currentConfig()
+            setConfig(key, undead, consumables)
         end)
         btn:SetPoint("LEFT", anchor, "RIGHT", anchor == buffs and 12 or 2, 0)
         ui.presetBtns[key] = btn
@@ -803,10 +805,16 @@ local function createWindow()
     end
 
     ui.undead = check(body, "Undead / Demon", function()
-        local preset, undead = currentConfig()
-        setConfig(preset, not undead)
+        local preset, undead, consumables = currentConfig()
+        setConfig(preset, not undead, consumables)
     end)
     ui.undead:SetPoint("TOPRIGHT",body,"TOPRIGHT",-PAD,-50)
+    ui.consumables = check(body, "Consumables", function()
+        local preset, undead, consumables = currentConfig()
+        setConfig(preset, undead, not consumables)
+    end)
+    ui.consumables:SetWidth(110)
+    ui.consumables:SetPoint("TOPRIGHT",ui.undead,"TOPLEFT",-8,0)
 
     local divider = body:CreateTexture(nil, "ARTWORK")
     ui.divider=divider

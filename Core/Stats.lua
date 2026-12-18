@@ -67,7 +67,7 @@ function ns.Build(c, slot, replacement)
     end
     local justice = counts[2106] or 0
     if (counts[1673] or 0)>=4 or (counts[188] or 0)>=5 then effects(s,ns.Soulforge,false) end
-    if raid then add(a,ns.RaidConsumes) end
+    if c.consumables then add(a,ns.RaidConsumes) end
     if race=="Scourge" or race=="Undead" then
         a[0],a[1],a[2],a[3]=a[0]-1,a[1]-2,a[2]+1,a[3]-2
     end

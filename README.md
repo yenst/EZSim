@@ -8,7 +8,9 @@ An experimental, on-demand gear simulator for level 60 Retribution Paladins on W
 
 ## In game
 
-Open **/ezsim** or the addon compartment. Choose Raid, Party or Self and the target type.
+Open **/ezsim** or the addon compartment. Choose **Raid**, **Party** or **Self** for buffs and target debuffs. Toggle **Consumables** independently for the fixed food, flask and other stat bonuses listed in `Data/CustomEffects.lua`. For raid buffs alone, choose Raid and uncheck Consumables. For consumables alone, choose Self and check Consumables.
+
+Settings are saved per character. On first load, Consumables starts on for Raid and off for Party or Self. Changing presets after that keeps your choice. Changing any simulation setting clears previous results and cached comparisons.
 
 - **Sim Equipped** runs 500 fights of 180 seconds and shows damage by source.
 - **Scan Bags** tests single swaps, including both ring and trinket positions. Hover rows for set changes. Gold deltas overlap zero at the displayed confidence level.
