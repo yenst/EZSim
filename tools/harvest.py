@@ -187,6 +187,9 @@ for key,row in items.items():
         row.extend((k,v))
     packed[key] = ','.join(map(str,row))
 emit('Packed',packed,'Data/Items.lua')
+emit('Suffixes',{x['id']:attributes(x,x['stats']) for x in db['randomSuffixes']})
+emit('SuffixPoints',{i['id']:i['scalingOptions']['0']['randPropPoints'] for i in db['items']
+     if i['id'] in items and i.get('randomSuffixOptions') and i.get('scalingOptions',{}).get('0',{}).get('randPropPoints')})
 emit('Enchants',{e['effectId']:attributes(e,e.get('stats',[])) for e in db['enchants'] if attributes(e,e.get('stats',[]))})
 emit('Conditions',conditional)
 emit('Procs',procs)
@@ -260,21 +263,7 @@ slots=dict(zip('head neck shoulder back chest wrist hands waist legs feet finger
                (1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17,18)))
 # Match the race, gear and talent set of one long fight per model.
 # Rotations, consumables, target behavior and movement can still differ.
-references={
-    'Balance':('TestBalance','NightElf-default-Standard-default'),
-    'Feral Cat':('TestFeralCat','NightElf-cat-DefaultTalents-Standard-adaptive'),
-    'Feral Bear':('TestFeralBear','NightElf-bear-DefaultTalents-Standard-adaptive'),
-    'Hunter':('TestHunter','Orc-prebis_weave-DefaultTalents-Default-default'),
-    'Mage':('TestFire','Gnome-preraid-Default-deepFire'),
-    'Protection':('TestProtection','Human-default-Protection-default'),
-    'DPS Priest':('TestShadowPriest','Dwarf-default-Shadow-default'),
-    'Rogue':('TestRogue','Human-muti-Combat SS-Rogue-default'),
-    'Elemental':('TestElemental','Dwarf-default-Standard-default'),
-    'Enhancement':('TestEnhancement','Orc-default-Windfury-default'),
-    'Warlock':('TestAffliction','Human-sm_ruin-Affliction-sm_ruin'),
-    'DPS Warrior':('TestDpsWarrior','Human-p1_fury-DefaultTalents-Fury-fury'),
-    'Prot Warrior':('TestProtectionWarrior','Human-p1_bis-DefaultTalents-Protection-default'),
-}
+references=json.loads(Path('tests/references.json').read_text())
 builds={}
 for model,folder,gear,talents in [
     ('Balance','druid/balance','',''),
@@ -297,7 +286,7 @@ for model,folder,gear,talents in [
         talents=re.search(r'talents "(.*?)"',default.read_text())[1]
     path=directory/'gear_sets'/(gear+'.gear.json')
     if path.exists():
-        equipment={slot:[x['id'],x.get('enchant',0)] for slot,x in zip(slots.values(),json.loads(path.read_text())['items']) if x}
+        equipment={slot:[x['id'],x.get('enchant',0),x.get('randomSuffix',0)] for slot,x in zip(slots.values(),json.loads(path.read_text())['items']) if x}
     else:
         text=(directory/'gear_sets'/(gear+'.gear.siml')).read_text() if gear else default.read_text().split('gear:\n')[1].split('\n\n')[0]
         equipment={}
@@ -305,7 +294,10 @@ for model,folder,gear,talents in [
             parts=line.split()
             if parts and parts[0] in slots:
                 enchant=names['enchants'][parts[-1]]['effectId'] if '+' in parts else 0
-                equipment[slots[parts[0]]]=[names['items'][parts[1]],enchant]
+                row=[names['items'][parts[1]],enchant]
+                if len(parts)>2 and parts[2]!='+':
+                    row.append(names['suffixes'][parts[2]])
+                equipment[slots[parts[0]]]=row
     cls=folder.split('/')[0]
     trees=json.loads((root/f'ui/sim/talents/trees/{cls}.json').read_text())
     points={t['fancyName']:int(n) for tree,levels in zip(trees,talents.split('-'))
@@ -314,5 +306,6 @@ for model,folder,gear,talents in [
     reference=next((root/'sim'/cls).rglob(suite+'.results')).read_text()
     pattern=r'key: "'+re.escape(suite+'-Settings-'+key)+r'-NoBuffs-[.0-9]+yards-LongSingleTarget"\s+value: \{\s+dps: ([\d.]+)'
     dps=float(re.search(pattern,reference)[1])
-    builds[model]=dict(race=key.split('-')[0],reference=dps,gear=equipment,talents=points,model=model,**{'class':cls.upper()})
+    raid=float(re.search(pattern.replace('NoBuffs','FullBuffs'),reference)[1])
+    builds[model]=dict(raid=raid,race=key.split('-')[0],reference=dps,gear=equipment,talents=points,model=model,**{'class':cls.upper()})
 emit('Builds',builds,'tests/builds.lua')

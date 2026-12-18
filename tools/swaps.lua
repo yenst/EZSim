@@ -1,0 +1,75 @@
+-- Emit deterministic, evenly spaced single-slot comparisons for Go, or check its TSV.
+local ns=dofile("tests/load.lua")
+assert(loadfile("tests/builds.lua"))("EZSim",ns)
+local slots={1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17,18}
+local positions={}
+for i,v in ipairs(slots) do positions[v]=i end
+for _,c in pairs(ns.Builds) do
+    c.preset,c.consumables,c.areas="self",false,{}
+    for slot,g in pairs(c.gear) do c.gear[slot]=ns.Parse("item:"..g[1]..":"..g[2]..":::::"..(g[3] or 0)) end
+end
+ns.Builds.Retribution=ns.Profile(false,"self","Human")
+if not arg[1] then
+    for model,c in pairs(ns.Builds) do
+        local options={}
+        for id in pairs(ns.Packed) do
+            local ok,rows=pcall(ns.Candidates,c,"item:"..id)
+            if ok then
+                local slot=rows[1].index
+                if c.gear[slot] and c.gear[slot].id~=id and id~=12846 then
+                    options[#options+1]={id,slot}
+                end
+            end
+        end
+        table.sort(options,function(a,b) return a[1]<b[1] end)
+        for i=1,160 do
+            local pair=options[math.ceil(i*#options/160)]
+            print(model,positions[pair[2]],pair[1],ns.Items[pair[1]][5])
+        end
+    end
+    return
+end
+local all,significant,correct,within=0,0,0,0
+local loaded={}
+local function average(s)
+    local sum=0
+    for i=1,100 do sum=sum+ns.Fight(s,i*104729+7919) end
+    return sum/100
+end
+local worst,example=0,""
+local upgrades,hits=0,0
+for line in io.lines(arg[1]) do
+    local name,pos,id,base,swap=line:match("^(.-)\t(%d+)\t(%d+)\t(%S+)\t(%S+)$")
+    local c=assert(ns.Builds[name])
+    local slot=slots[tonumber(pos)]
+    local old=loaded[name]
+    if not old then
+        old={dps=average(ns.Build(c)),count=0,matched=0}
+        loaded[name]=old
+    end
+    local nextDps=average(ns.Build(c,slot,ns.Parse("item:"..id)))
+    local ref=(swap-base)/base
+    local predicted=nextDps/old.dps-1
+    all=all+1
+    local error=math.abs(nextDps/swap-1)
+    if error>worst then worst,example=error,name.." item "..id end
+    old.count=old.count+1
+    if error<=.05 then within=within+1 old.matched=old.matched+1 end
+    if ref>=.05 then
+        upgrades=upgrades+1
+        if predicted>0 then hits=hits+1 end
+    end
+    if math.abs(ref)>=.05 then
+        if predicted*ref<=0 then print("Direction mismatch",name,id,ref,predicted) end
+        significant=significant+1
+        if predicted*ref>0 then correct=correct+1 end
+    end
+
+end
+for name in pairs(ns.Builds) do
+    local old=assert(loaded[name],name)
+    assert(old.count==160)
+    print(name,old.matched,old.count)
+end
+print(("Worst absolute error %.1f%% (%s). Upgrades found %d/%d"):format(worst*100,example,hits,upgrades))
+print(("Within 5%% absolute DPS %d/%d. Direction correct for >=5%% changes %d/%d"):format(within,all,correct,significant))

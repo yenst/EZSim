@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: |cfff0b846EZSim|r
 ## Notes: On-demand level 60 DPS gear estimates (alpha)
-## Version: 0.9.0
+## Version: 0.9.1
 ## Author: yenst
 ## SavedVariables: EZSimAccount
 ## SavedVariablesPerCharacter: EZSimDB
@@ -13,6 +13,8 @@ Init.lua
 Data/Meta.lua
 Data/Items.lua
 Data/Decode.lua
+Data/Suffixes.lua
+Data/SuffixPoints.lua
 Data/Enchants.lua
 Data/Spells.lua
 Data/Talents.lua

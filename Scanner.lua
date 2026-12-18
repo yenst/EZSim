@@ -8,7 +8,10 @@ function ns.Parse(link)
     if type(link)~="string" then return end
     local id,enchant = link:match("item:(%d+):?(%d*)")
     if not id then return end
-    return {id=tonumber(id), enchant=tonumber(enchant) or 0, link=link, key=id..":"..(tonumber(enchant) or 0)}
+    local suffix=math.abs(tonumber(link:match("item:%d+:%d*:%d*:%d*:%d*:%d*:(%-?%d+)")) or 0)
+    local key=id..":"..(tonumber(enchant) or 0)
+    if suffix>0 then key=key..":"..suffix end
+    return {id=tonumber(id), enchant=tonumber(enchant) or 0, suffix=suffix,link=link,key=key}
 end
 
 local function activeConfig()

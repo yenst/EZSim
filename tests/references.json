@@ -1,0 +1,58 @@
+{
+  "Balance": [
+    "TestBalance",
+    "NightElf-default-Standard-default"
+  ],
+  "Feral Cat": [
+    "TestFeralCat",
+    "NightElf-cat-DefaultTalents-Standard-adaptive"
+  ],
+  "Feral Bear": [
+    "TestFeralBear",
+    "NightElf-bear-DefaultTalents-Standard-adaptive"
+  ],
+  "Hunter": [
+    "TestHunter",
+    "Orc-prebis_weave-DefaultTalents-Default-default"
+  ],
+  "Mage": [
+    "TestFire",
+    "Gnome-preraid-Default-deepFire"
+  ],
+  "Protection": [
+    "TestProtection",
+    "Human-default-Protection-default"
+  ],
+  "DPS Priest": [
+    "TestShadowPriest",
+    "Dwarf-default-Shadow-default"
+  ],
+  "Rogue": [
+    "TestRogue",
+    "Human-muti-Combat SS-Rogue-default"
+  ],
+  "Elemental": [
+    "TestElemental",
+    "Dwarf-default-Standard-default"
+  ],
+  "Enhancement": [
+    "TestEnhancement",
+    "Orc-default-Windfury-default"
+  ],
+  "Warlock": [
+    "TestAffliction",
+    "Human-sm_ruin-Affliction-sm_ruin"
+  ],
+  "DPS Warrior": [
+    "TestDpsWarrior",
+    "Human-p1_fury-DefaultTalents-Fury-fury"
+  ],
+  "Prot Warrior": [
+    "TestProtectionWarrior",
+    "Human-p1_bis-DefaultTalents-Protection-default"
+  ],
+  "Retribution": [
+    "TestRetribution",
+    "Human-default-Default-default"
+  ]
+}

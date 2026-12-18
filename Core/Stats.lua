@@ -55,7 +55,7 @@ function ns.Build(c, slot, replacement, omit)
         windfury=raid and omit~="wind", magicTaken=raid and omit~="magic" and 1.10 or 1, strMult=kings*(1+.02*(t["Divine Strength"] or 0)),
         intSP=kings*.12*(t["Champion of the Light"] or 0)*(1+.02*(t["Divine Intellect"] or 0))}
     local a, counts = {}, {}
-    for i=0,78 do a[i]=0 end
+    for i=0,79 do a[i]=0 end
     local main = slot==16 and replacement or c.gear[16]
     local w = main and ns.Items[main.id]
     assert(w and w[6]>0, "Equip a supported main-hand weapon.")
@@ -69,7 +69,16 @@ function ns.Build(c, slot, replacement, omit)
             if item then
                 local group = item[2]
                 if group>0 then counts[group]=(counts[group] or 0)+1 end
+                if ns.Guardians[g.id] then s.guardian=ns.Guardians[g.id] end
                 add(a,item[3])
+                local points=ns.SuffixPoints[g.id]
+                local suffix=ns.Suffixes[g.suffix]
+                if points and suffix then
+                    for stat,value in pairs(suffix) do
+                        local bonus=stat>=40 and value or math.floor(value*points/10000+.5)
+                        a[stat]=a[stat]+bonus
+                    end
+                end
                 local condition=ns.Conditions[g.id]
                 if condition then
                     if condition.mob then add(a,condition.mob[mob]) end
@@ -100,12 +109,15 @@ function ns.Build(c, slot, replacement, omit)
     local justice = counts[2106] or 0
     if (counts[1673] or 0)>=4 or (counts[188] or 0)>=5 then effects(s,ns.Soulforge,false) end
     if c.consumables then
-        add(a,ns.RaidConsumes)
+        local _,stats=ns.ConsumablesFor(c.model)
+        add(a,stats)
         if type(omit)=="table" then
             for stat,value in pairs(omit) do a[stat]=a[stat]-value end
         end
     end
     if c.model and c.model~="Retribution" then
+        if c.consumables then ns.ResourceItems(s,c.model,omit) end
+        ns.CasterBuffs(c,a,omit)
         return ns.PrepareDamage(s,c,a,slot,replacement,omit)
     end
     if race=="Scourge" or race=="Undead" then
@@ -124,12 +136,19 @@ function ns.Build(c, slot, replacement, omit)
         +(justice>=4 and mob==8 and 36 or 0)
     s.sp = a[5]+a[9]+int*.12*(t["Champion of the Light"] or 0)
     s.mana = 1232+15*int+a[30]
-    s.regen = a[31]/5+(t.Reverence or 0)*3+(omit=="mana" and 0 or raid and 58 or party and 17 or 0)
+    -- Reverence retains a fraction of Spirit regeneration while casting.
+    local spirit=floor((75+a[13]+mark+(raid and 40 or 0)+((race=="Undead" or race=="Scourge") and 5 or 0))*kings)
+    s.regen = a[31]/5+(t.Reverence or 0)*.15*(6.25+spirit/8)+(omit=="mana" and 0 or raid and 58 or party and 17 or 0)
     s.eternal = (counts[506] or 0)>=3
     local instant = 1-.02*(t.Benediction or 0)
     local holy = instant*(1-.2*(t["Holy Conduit"] or 0))
     local refund = t["Sanctified Judgement"] or 0
-    s.sealCost = 205*instant*(libram==249442 and .95 or 1)
+    s.sealCost = ((t["Seal of Command"] or 0)>0 and 210 or 200)*instant*(libram==249442 and .95 or 1)
+    s.favor = (t["Divine Favor"] or 0)>0
+    s.shadowOil = c.consumables and (not ns.ShadowOilStats or omit~=ns.ShadowOilStats)
+    s.shadowOffset = a[5]+a[11]-s.sp
+    s.chili = c.consumables and (not ns.ChiliStats or omit~=ns.ChiliStats)
+    s.fireOffset = a[5]+a[7]-s.sp
     s.judgeCost = 90.72*instant-s.sealCost*.2*refund*refund/3
     s.groundCost,s.hammerCost,s.exoCost,s.shockCost = 565*holy,425*holy,345*holy,325*instant
     s.hp = 1381+20+15*(sta-20)+a[29]
@@ -140,7 +159,7 @@ function ns.Build(c, slot, replacement, omit)
     s.spellhit = .04*(t["Divine Precision"] or 0)+(a[49]+a[53])/100+a[17]/1000
     s.crit = a[54]/100+.007+agi*.000506+a[18]/1400+.02*(t.Conviction or 0)+(raid and omit~="crit" and .03 or 0)
     s.spellcrit = a[55]/100+.035+int*.000167+a[18]/1400+(raid and omit~="crit" and .03 or 0)
-    s.haste = a[60]/100+a[19]/1000
+    s.haste = a[60]/100+a[19]/1000+(s.guardian and s.guardian.meleeHaste or 0)
     s.armor = math.max(0,3731-(omit=="armor" and 0 or raid and 3360 or party and 2250 or 0)-a[20])
     s.jotc = (ns.Spells[20303][1][1]+(libram==23203 and 33 or 0)+(ns.Gloves[gloves] and 20 or 0))
         *(1+.05*(t["Improved Seal of the Crusader"] or 0))

@@ -6,6 +6,11 @@ if not ns.Items[12846] then
     ns.Items[12846] = {12,0,{},0,0,0,0,0,1}
 end
 
+-- Guardian 8836 lives 90s. Chicken Fury adds 100 damage and doubles
+-- swing speed for 10s every 15-30s. Squawk gives the group 5% melee haste.
+ns.Guardians={[10725]={name="Battle Chicken",meleeHaste=.05*(180-7.5)/180,
+    damage=(90-40)/2+40*101}}
+
 -- chance, PPM, ICD, duration, cooldown, stat map, damage, extra swings
 ns.Custom = {
     -- Blackhand's Breadth marks the target for +5% crit (spell 1318944).
@@ -26,6 +31,8 @@ ns.Soulforge = {{0,1,0,10,0,{[5]=65},0}}
 ns.Sets[506][2] = {[3]={}}
 
 -- Individual effects and their aggregate share one source of truth.
+ns.ShadowOilStats={}
+ns.ChiliStats={}
 ns.Consumes = {
     {id=13512,name="Flask of Supreme Power",stats={[5]=150}},
     {id=13452,name="Elixir of the Mongoose",stats={[1]=25,[54]=2}},
@@ -37,12 +44,78 @@ ns.Consumes = {
     {id=250341,name="Greater Mageblood Elixir",stats={[31]=20}},
     {id=13454,name="Greater Arcane Elixir",stats={[5]=35}},
     {id=13933,name="Lobster Stew",stats={[5]=28}},
+    {id=3824,name="Shadow Oil",stats=ns.ShadowOilStats},
+    {id=12217,name="Dragonbreath Chili",stats=ns.ChiliStats},
     {id=21546,name="Elixir of Holy Power",stats={[9]=40}},
 }
-ns.RaidConsumes={}
-for _,item in ipairs(ns.Consumes) do
-    for stat,value in pairs(item.stats) do
-        ns.RaidConsumes[stat]=(ns.RaidConsumes[stat] or 0)+value
+-- Static bonuses from the Forever consumables table. Use the same records
+-- for the baseline and for leave-one-out comparisons.
+local pool={}
+for _,item in ipairs(ns.Consumes) do pool[item.id]=item end
+for _,item in ipairs({
+    -- Average one opening 30s potion across a 180s encounter.
+    {id=250937,name="Major Spellblasting Potion",stats={[5]=47/6}},
+    {id=13444,name="Major Mana Potion",stats={}},
+    {id=12662,name="Demonic Rune",stats={}},
+    {id=12643,name="Dense Weightstone",stats={[37]=8}},
+    {id=12404,name="Dense Sharpening Stone",stats={[79]=8}},
+    {id=8423,name="Cerebral Cortex Compound",stats={[3]=25}},
+    {id=9264,name="Elixir of Shadow Power",stats={[11]=40}},
+    {id=6373,name="Elixir of Fire Power",stats={[7]=10}},
+    {id=250343,name="Elixir of Nature Power",stats={[10]=40}},
+    {id=250337,name="Elixir of the Owl",stats={[3]=25}},
+    {id=250338,name="Elixir of Sages",stats={[13]=25}},
+    {id=250348,name="Elixir of the Whale",stats={[13]=25}},
+    {id=13935,name="Baked Salmon",stats={[5]=28}},
+    {id=20750,name="Wizard Oil",stats={[5]=24}},
+    {id=250072,name="Swiftstrike Steak",stats={[1]=20}},
+    {id=250067,name="Bat Hachee",stats={[3]=20}},
+    {id=20452,name="Smoked Desert Dumplings",stats={[0]=20}},
+    {id=5206,name="Bogling Root",stats={[37]=1}},
+    {id=10310,name="Scroll of Strength IV",stats={[0]=17}},
+}) do pool[item.id]=item end
+local melee={20452,12451,12460,8410,13452,5206}
+local feral={250072,12451,12460,8410,13452}
+local menus={
+    ["DPS Warrior"]={20452,12451,12460,8410,13452,5206,12643,12404},["Prot Warrior"]=melee,["Feral Cat"]=feral,["Feral Bear"]=feral,Rogue=feral,
+    Hunter={12662,250072,10310,13452,250341},
+    Enhancement={13444,12662,13512,250067,12451,12460,8410,13452,250341,250343,13454,9264,6373},
+    Elemental={250937,13444,12662,13512,13935,20750,8423,250343,6373,13454,250338,250341},
+    Balance={250937,13444,12662,13512,13933,20750,8423,13454,250343,250337,250341},
+    Mage={13444,13512,13935,20750,13454,250348,250341,6373},
+    ["DPS Priest"]={250937,13444,12662,13512,13935,20750,8423,9264,13454,250341,250337},
+    Warlock={250937,13444,12662,13512,13935,20750,250341,13454,250337,9264,6373},
+    Protection={12662,13512,13933,12451,13454,21546,250341,13452},
+}
+local lists={Retribution=ns.Consumes}
+local totals={}
+local resources={}
+for model,ids in pairs(menus) do
+    local items={}
+    for i,id in ipairs(ids) do items[i]=assert(pool[id]) end
+    lists[model]=items
+end
+for model,items in pairs(lists) do
+    local sum={}
+    local uses={}
+    resources[model]=uses
+    for _,item in ipairs(items) do
+        uses[item.id]=item.stats
+        for stat,value in pairs(item.stats) do sum[stat]=(sum[stat] or 0)+value end
+    end
+    totals[model]=sum
+end
+ns.RaidConsumes=totals.Retribution
+function ns.ConsumablesFor(model)
+    model=model or "Retribution"
+    return lists[model],totals[model]
+end
+
+function ns.ResourceItems(s,model,omit)
+    local uses=resources[model]
+    s.rune=uses[12662] and omit~=uses[12662]
+    if uses[13444] and omit~=uses[13444] then
+        s.potion=uses[250937] and omit~=uses[250937] and 120 or 0
     end
 end
 
@@ -83,3 +156,50 @@ ns.FamilyMob={6,2,0,4,4,5,1,4,6,6,6,1,6,6,6,6,1,0,6}
 ns.Conditions[11815]={proc={{chance=3,families={[16]=1}}}}
 ns.Conditions[278224]={proc={{areas={[3]=1},amount=2,duration=1}}}
 ns.MagicProc = {[10758]=true,[278224]=true,[280206]=true,[22321]=true,[19289]=true}
+
+-- Group the three Atiesh caster auras into one gain row.
+local spirit={id="spirit",name="Prayer of Spirit",spell=27681}
+local atiesh={id="atiesh",name="Atiesh auras",spell=28143}
+local physicalRaid={{id="trueshot",name="Trueshot Aura",spell=20906},
+    {id="arthas",name="Gift of Arthas",spell=11374}}
+local casterRaid={spirit}
+local casterParty={spirit,atiesh}
+for _,effect in ipairs(ns.BuffEffects.raid) do
+    if effect.id~="wind" and effect.id~="earth" and effect.id~="shout" and effect.id~="might" then
+        casterRaid[#casterRaid+1]=effect
+        casterParty[#casterParty+1]=effect
+    end
+    if effect.id~="int" and effect.id~="sta" then physicalRaid[#physicalRaid+1]=effect end
+end
+local profiles={Mage=casterParty,Warlock=casterParty,Balance=casterRaid,Elemental=casterParty,
+    ["DPS Priest"]=casterRaid,["DPS Warrior"]=physicalRaid,Rogue=physicalRaid}
+function ns.BuffsFor(c)
+    if c.preset=="raid" then return profiles[c.model] or ns.BuffEffects.raid end
+    return ns.BuffEffects[c.preset]
+end
+function ns.CasterBuffs(c,a,omit)
+    local buffs=profiles[c.model]
+    if c.preset~="raid" or (buffs~=casterRaid and buffs~=casterParty) then return end
+    if omit~="spirit" then a[13]=a[13]+40 end
+    if omit~="atiesh" and buffs==casterParty then
+        a[5],a[55],a[31]=a[5]+33,a[55]+2,a[31]+11
+    end
+end
+
+-- Mana restoration thresholds from sim/common/forever/items_sets.go.
+for id,n in pairs({[185]=5,[1667]=4,[181]=5,[1671]=4}) do
+    local set=ns.Sets[id]
+    if set then set[2][n]=set[2][n] or {} end
+end
+ns.CasterEffects={
+    [17780]={manaPerProc=104,ppm=1.8}, -- Engulfing Shadows, spell 27860
+    [278304]={prism=154,ppm=2.8}, -- Prism of Duality
+    [14152]={mana=500}, -- Robe of the Archmage
+    [13937]={intellect=20}, -- Headmaster's Charge
+    [272430]={swarmSeconds=2}, -- Increased Insect Swarm Duration
+    [23199]={lightning=33}, -- Totem of the Storm
+    [8217]={revelation=.08}, -- weapon enchant
+    [13968]={hit=.07, duration=20}, -- Eye of the Beast
+    [272438]={crit=.05,duration=15}, -- Weakness Analyzer
+    [22268]={sp=35,duration=20,cooldown=60}, -- Draconic Infused Emblem
+}

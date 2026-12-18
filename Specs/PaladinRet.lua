@@ -1,6 +1,8 @@
 local _, ns = ...
-local min, max = math.min, math.max
+local min, max, floor = math.min, math.max, math.floor
 local M = 2147483647
+local log=math.log
+local chiliScale,oilScale=1/log(.95),1/log(.85)
 local function rank(id)
     local effect=ns.Spells[id][1]
     return effect[1]+effect[2]*(60-effect[3]),effect[4]
@@ -14,7 +16,7 @@ local hammerBase,shockBase,exoBase=rank(24239),rank(25902),rank(10314)
 ns.Sources = {
     "White", "Righteousness", "Command", "Fury", "Judgement", "Holy Strike",
     "Consecration", "Hammer of Wrath", "Exorcism", "Holy Shock",
-    "Weapon procs", "Gear procs", "Touch of the Grave", "Windfury",
+    "Weapon procs", "Gear procs", "Touch of the Grave", "Windfury", "Shadow Oil", "Dragonbreath Chili",
 }
 
 -- Prepare once per loadout. Mutable arrays belong to this loadout, never the
@@ -38,9 +40,24 @@ function ns.Prepare(s)
     s.touch = s.race=="Scourge" or s.race=="Undead"
     s.sorBase = righteousness*s.speed*(s.two and 1.2 or .85-.17*max(0,2-s.speed))
     s.sorCoef = s.two and .12 or .10
-    s.procReady, s.procEnd, s.odds, s.damage = {}, {}, {}, {}
+    s.procReady, s.procEnd, s.damage = {}, {}, {}
+    s.triggered,s.waiting={},{}
+    s.weaponFlat,s.gearFlat=0,0
     for i,p in ipairs(s.procs) do
-        s.odds[i] = M*(p.ppm>0 and p.ppm*s.speed/60 or p.chance)
+        local chance=min(1,p.ppm>0 and p.ppm*s.speed/60 or p.chance)
+        if p.cd==0 and chance>0 then
+            if p.icd==0 and p.duration==0 and p.extra==0 then
+                -- A flat proc with no cooldown or secondary effect is independent.
+                if p.weapon then s.weaponFlat=s.weaponFlat+p.damage*chance
+                else s.gearFlat=s.gearFlat+p.damage*chance end
+            else
+                -- Sample the number of eligible hits until the next proc.
+                p.scale=chance==1 and 0 or 1/log(1-chance)
+                p.index=i
+                s.triggered[#s.triggered+1]=p
+                s.waiting[#s.triggered]=0
+            end
+        end
         s.procReady[i], s.procEnd[i] = 0,0
     end
     for i=1,#ns.Sources do s.damage[i]=0 end
@@ -51,39 +68,61 @@ end
 -- seconds. Independent gear rolls keep a new proc from shifting every swing.
 function ns.Fight(s,seed,totals)
     if s.sources then return ns.DamageFight(s,seed,totals) end
-    local d, procs, ready, expires, odds = s.damage,s.procs,s.procReady,s.procEnd,s.odds
+    local d, procs, ready, expires = s.damage,s.procs,s.procReady,s.procEnd
+    local triggered,waiting=s.triggered,s.waiting
+    local count=#triggered
+    local weaponFlat,gearFlat=s.weaponFlat,s.gearFlat
     local n = #procs
     for i=1,#d do d[i]=0 end
     for i=1,n do ready[i],expires[i]=0,0 end
     local procSeed = ((seed+12345)*48271)%M
+    local triggerSeed=((seed+123456)*16807)%M
+    for i=1,count do
+        triggerSeed=(triggerSeed*48271)%M
+        waiting[i]=log(triggerSeed/M)*triggered[i].scale
+    end
     local ap,sp,crit,sc,haste = s.ap,s.sp,s.crit-.048,s.spellcrit-.03,1+s.haste
     local speed,low,spread = s.speed,s.min,s.max-s.min
     local miss,avoid,resist = s.avoid,s.avoid+s.dodge,s.resist
     local norm,jotc,imp = s.two and 3.3 or 2.4,s.jotc,s.improved
     local swing,judge,strike,ground,hammer,exo,shock = 0,0,0,0,144,s.exorcism and 0 or 999,s.shock and 0 or 999
-    local tick,tickEnd,gcd = 999,-1,0
+    local tickEnd,gcd = -1,0
+    local pulseDamage,pulseSP,pulseMult,pulseCrit
     local vengeance,untilV,stacks,untilStack,commandCD = 0,0,0,0,0
     local primary = s.command and not s.pummeler and 3 or 2
     local other = primary==3 and 2 or 4
     local seal,stored = primary,primary
     local extra,wf,grave,refresh,useCD = 0,0,0,0,0
     local windReady=0
+    -- Judgement of the Crusader opens at 10 yards before the first damaging judgement.
     local time,cast = 0,0
+    judge=s.judgeCD
+    local favor,oil,sealEnd=s.favor and 0 or 999,s.shadowOil and 0 or 999,30
+    local oilSeed=((seed+137)*16807)%M
+    local chiliSeed=((seed+311)*48271)%M
+    local chili=s.chili and 0 or 999
+    local oilHits,chiliHits=log(oilSeed/M)*oilScale,log(chiliSeed/M)*chiliScale
     local mana,lastMana,regen = s.mana-s.sealCost,0,s.regen
-    local reserve = .1*s.mana
+    -- Keep enough mana to refresh a seal after the next ground cast.
+    local reserve = s.groundCost+s.sealCost
     local groundBonus,vengeanceRank,baseMult=s.ground,s.vengeance,s.general
+    local maxMana,sealCost,twist,windfury,touch=s.mana,s.sealCost,s.twist,s.windfury,s.touch
+    local commandThreshold=M*7*speed/60
+    local playerCrit,playerSpellCrit=s.crit-.048,s.spellcrit-.03
     while true do
         if extra==0 then
             time=swing<judge and swing or judge
             if cast<time then time=cast end
-            if tick<time then time=tick end
+            -- Resolve aura expirations before the next cast if pulses remain.
+            if tickEnd>=refresh and refresh<time then time=refresh end
+            if vengeance>0 and tickEnd>=untilV and untilV<time then time=untilV end
         end
         if time>=180 then break end
         -- Only rebuild the aura totals on a change. Shared trinket cooldowns
         -- stagger successive uses. Refreshes never stack the same aura twice.
         if time>=refresh then
             refresh=999
-            ap,sp,crit,sc,haste=s.ap,s.sp,s.crit-.048,s.spellcrit-.03,1+s.haste
+            ap,sp,crit,sc,haste=s.ap,s.sp,playerCrit,playerSpellCrit,1+s.haste
             for i=1,n do
                 local p=procs[i]
                 if p.cd>0 then
@@ -104,20 +143,17 @@ function ns.Fight(s,seed,totals)
         if time>=untilV then vengeance=0 end
         local mult=baseMult*(1+vengeance*vengeanceRank)
         local holy=mult*(time<=tickEnd and groundBonus or 1)
-        -- Periodic ticks cannot trigger equipment, racial effects or Vengeance.
-        -- Defer mana regeneration until the next event that can spend it.
-        if time==tick and extra==0 and time~=swing and time~=judge then
-            tick=time+1<=tickEnd and time+1 or 999
-            seed=(seed*48271)%M
-            if seed>=M*resist then
-                seed=(seed*48271)%M
-                local damage=(39+.042*sp)*holy+.042*jotc
-                d[7]=d[7]+damage*(seed<M*sc and 1.5 or 1)
-            end
-        else
+        -- Ticks never proc anything. Book their conditional expectation when
+        -- casting and adjust the remaining whole pulses on each aura change.
+        if tickEnd>time and (sp~=pulseSP or mult~=pulseMult or sc~=pulseCrit) then
+            local damage=((39+.042*sp)*mult*groundBonus+.042*jotc)*(1-resist)*(1+.5*sc)
+            d[7]=d[7]+(damage-pulseDamage)*(-floor(time-tickEnd))
+            pulseDamage,pulseSP,pulseMult,pulseCrit=damage,sp,mult,sc
+        end
+        if time==swing or time==judge or time==cast or extra>0 then
             if time>lastMana then
                 mana=mana+(time-lastMana)*regen
-                if mana>s.mana then mana=s.mana end
+                if mana>maxMana then mana=maxMana end
                 lastMana=time
             end
 
@@ -128,12 +164,14 @@ function ns.Fight(s,seed,totals)
                 if normal then
                     swing=time+speed/haste
                     if time>=untilStack then stacks=0 end
-                    if s.twist and time>=gcd then
+                    if time>=gcd then
                         local desired=primary
-                        if stored==primary and stacks==3 and judge>time+1.5 then desired=other end
-                        if desired~=seal and mana>=2*s.sealCost then
-                            mana=mana-s.sealCost
-                            seal=desired
+                        if twist and stored==primary and stacks==3 and judge>time+1.5 then desired=other end
+                        -- A non-twisting Shock build refreshes with ten seconds left.
+                        local due=sealEnd-time<=(s.shock and 10 or speed/haste)
+                        if (desired~=seal or due) and mana>=(due and 1 or 2)*sealCost then
+                            mana=mana-sealCost
+                            seal,sealEnd=desired,time+30
                             gcd=time+1.5/haste
                             if cast<gcd then cast=gcd end
                         end
@@ -155,18 +193,19 @@ function ns.Fight(s,seed,totals)
                     weaponHits,equipHits,racialHits=1,1,1
 
                     local copies,echo=0,stored
-                    if s.twist and normal then
+                    if twist and normal then
                         if stored~=seal then copies,stacks,stored=stacks,0,seal end
-                        stacks,untilStack=min(3,stacks+1),time+15
+                        if stacks<3 then stacks=stacks+1 end
+                        untilStack=time+15
                     end
                     -- The active seal resolves before accumulated echoes. Command
                     -- echoes still roll PPM but ignore the ordinary one-second ICD.
-                    for k=0,copies do
+                    for k=0,time<sealEnd and copies or -1 do
                         local kind=k==0 and seal or echo
                         local hit,damage=false,0
                         if kind==3 then
                             seed=(seed*48271)%M
-                            if (k>0 or time>=commandCD) and seed<M*7*speed/60 then
+                            if (k>0 or time>=commandCD) and seed<commandThreshold then
                                 if k==0 then commandCD=time+1 end
                                 seed=(seed*48271)%M
                                 if seed>=M*avoid then
@@ -193,7 +232,7 @@ function ns.Fight(s,seed,totals)
                 local kind,damage,fail,chance=0,0,miss,crit
                 if time==judge then
                     judge=time+s.judgeCD
-                    if mana>=91 then
+                    if mana>=91 and time<sealEnd then
                         mana=mana-s.judgeCost
                         if s.wildSky then strike=max(time,strike-1) end
                         if s.eternal then
@@ -222,6 +261,7 @@ function ns.Fight(s,seed,totals)
                         if mana>=s.shockCost then
                             mana=mana-s.shockCost
                             kind,fail,chance=10,resist,sc+s.shockCrit
+                            if time>=favor then chance,favor=1,time+120 end
                         end
                         damage=(shockBase+coefficient*sp)*holy+coefficient*jotc
                     elseif time>=exo then
@@ -235,7 +275,11 @@ function ns.Fight(s,seed,totals)
                         ground=time+8
                         if mana>=s.groundCost and mana>=reserve then
                             mana=mana-s.groundCost
-                            tick,tickEnd=time+1,time+8
+                            local pulses=time<172 and 8 or floor(179.999999-time)
+                            tickEnd=time+pulses
+                            pulseDamage=((39+.042*sp)*mult*groundBonus+.042*jotc)*(1-resist)*(1+.5*sc)
+                            pulseSP,pulseMult,pulseCrit=sp,mult,sc
+                            d[7]=d[7]+pulseDamage*pulses
                         end
                     end
                     cast=min(strike,ground,hammer,exo,shock)
@@ -256,8 +300,11 @@ function ns.Fight(s,seed,totals)
                 end
             end
 
-            if crits>0 then vengeance,untilV=min(5,vengeance+crits),time+30 end
-            if s.touch and time>=grave then
+            if crits>0 then
+                vengeance,untilV=vengeance+crits,time+30
+                if vengeance>5 then vengeance=5 end
+            end
+            if touch and time>=grave then
                 for i=1,racialHits do
                     procSeed=(procSeed*48271)%M
                     if procSeed<.2*M then
@@ -269,7 +316,7 @@ function ns.Fight(s,seed,totals)
             end
             -- Windfury rolls on landed melee specials including Command.
             -- Its 100 ms ICD excludes its own extra strike.
-            if s.windfury and equipHits>0 and time>=windReady then
+            if windfury and equipHits>0 and time>=windReady then
                 for i=1,equipHits do
                     seed=(seed*48271)%M
                     if seed<.2*M then
@@ -279,22 +326,48 @@ function ns.Fight(s,seed,totals)
                 end
             end
             if weaponHits>0 then
-                for i=1,n do
-                    local p=procs[i]
-                    if p.cd==0 and time>=ready[i] then
-                        for j=1,(p.weapon and weaponHits or equipHits) do
-                            procSeed=(procSeed*48271)%M
-                            if procSeed<odds[i] then
-                                local slot=p.weapon and 11 or 12
-                                d[slot]=d[slot]+p.damage
-                                if p.duration>0 then expires[i],refresh=time+p.duration,time end
-                                if p.extra>0 then extra=extra+p.extra end
-                                if p.icd>0 or p.extra>0 then
-                                    ready[i]=time+max(.001,p.icd)
-                                    break
-                                end
+                -- Independent rolls in hit space. Both imbue and food spells
+                -- have 10s cooldowns and cannot trigger further attacks.
+                if time>=oil then
+                    oilHits=oilHits-weaponHits
+                    if oilHits<0 then
+                        oil=time+10
+                        oilSeed=(oilSeed*48271)%M
+                        oilHits=log(oilSeed/M)*oilScale
+                        d[15]=d[15]+(56.5+.56*(sp+s.shadowOffset))*s.magicTaken*(1-resist)*(1+.5*sc)
+                    end
+                end
+                if time>=chili then
+                    chiliHits=chiliHits-equipHits
+                    if chiliHits<0 then
+                        chili=time+10
+                        chiliSeed=(chiliSeed*48271)%M
+                        chiliHits=log(chiliSeed/M)*chiliScale
+                        d[16]=d[16]+(65+sp+s.fireOffset)*s.magicTaken*(1-resist)*(1+.5*sc)
+                    end
+                end
+                d[11]=d[11]+weaponFlat*weaponHits
+                d[12]=d[12]+gearFlat*equipHits
+                for i=1,count do
+                    local p=triggered[i]
+                    local j=p.index
+                    if time>=ready[j] then
+                        local left=waiting[i]-(p.weapon and weaponHits or equipHits)
+                        while left<0 do
+                            local slot=p.weapon and 11 or 12
+                            d[slot]=d[slot]+p.damage
+                            if p.duration>0 then expires[j],refresh=time+p.duration,time end
+                            if p.extra>0 then extra=extra+p.extra end
+                            triggerSeed=(triggerSeed*48271)%M
+                            local nextHit=log(triggerSeed/M)*p.scale
+                            if p.icd>0 or p.extra>0 then
+                                ready[j]=time+max(.001,p.icd)
+                                left=nextHit
+                                break
                             end
+                            left=nextHit+floor(left)+1
                         end
+                        waiting[i]=left
                     end
                 end
             end
@@ -307,6 +380,7 @@ function ns.Fight(s,seed,totals)
         for i=2,10 do d[i]=d[i]*s.magicTaken end
         d[13]=d[13]*s.magicTaken
     end
+    if s.guardian then d[12]=d[12]+s.guardian.damage*s.physical*.75 end
     local sum=0
     for i=1,#d do
         sum=sum+d[i]

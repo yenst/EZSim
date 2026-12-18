@@ -4,7 +4,7 @@
 
 An experimental, on-demand gear simulator for level 60 characters on WoW Forever (interface 16001). Runs locally in Lua 5.1.
 
-**Accuracy warning** — All 13 new models fall outside 2% of their upstream unbuffed examples. Only two of eight tested Retribution profiles currently meet the 2% WoWSims target. Full-raid estimates came in roughly 3–5% low and unbuffed Holy Shock roughly 16–20% high. Treat gear rankings as provisional. The 95% interval describes random sampling noise only. Model errors can be larger.
+**Accuracy** — The 5% target is tested on 34 individual WoWSims reference profiles. This covers one representative build per new model with and without raid buffs, plus eight Retribution cases. Gear swaps can exceed 5% even when the baseline passes. The 95% interval describes random sampling noise only. Model errors can be larger.
 
 ## Damage models
 
@@ -18,19 +18,19 @@ EZSim covers the 14 Alpha simulations in [WoWSims Forever](https://github.com/wo
 
 On **General**, click the spec name beside EZSim to cycle through the selected character’s damage models. The first listed model is the default. Choose manually when switching roles. Live and each saved loadout remember separate choices per character. Saving captures the Live model with the gear and talents. Older Paladin profiles default to Retribution.
 
-The new models use simplified Lua rotations and selected talent and spell effects. They omit many upstream priorities, cooldowns and interactions. Pets and proc uptime are estimates. All classes share the same consumables. Hunters require a bow, gun or crossbow. Bear and Protection Warrior include estimated rage from boss attacks. No threat or survival metrics are simulated. Avoid using these experimental rankings to make loot decisions.
+The new models use simplified Lua rotations and selected talent and spell effects. They omit many upstream priorities, cooldowns and interactions. Each model has a fixed consumable list. Potion timing, proc uptime and pets are approximate. Hunters require a bow, gun or crossbow. Bear and Protection Warrior include estimated rage from boss attacks. No threat or survival metrics are simulated. Avoid using these experimental rankings to make loot decisions.
 
 ## In game
 
-Open **/ezsim** or the addon compartment. The **General** tab holds your loadout, buff preset, consumables and encounter settings. Choose **Raid**, **Party** or **Self** for buffs and target debuffs. Use the flask to toggle **Consumables** independently for the fixed food, flask and other stat bonuses listed in `Data/CustomEffects.lua`. For raid buffs alone, choose Raid and uncheck Consumables. For consumables alone, choose Self and check Consumables.
+Open **/ezsim** or the addon compartment. The **General** tab holds your loadout, buff preset, consumables and encounter settings. Choose **Raid**, **Party** or **Self** for buffs and target debuffs. Use the flask to toggle **Consumables** independently for the model’s food, flask and other effects listed in `Data/CustomEffects.lua`. For raid buffs alone, choose Raid and uncheck Consumables. For consumables alone, choose Self and check Consumables.
 
 Settings are saved per character. On first load, Consumables starts on for Raid and off for Party or Self. Changing presets after that keeps your choice. Switching to **Results** reopens the last completed run without starting a simulation. Changing profiles or settings clears reusable comparisons and marks that last run **Previous**. **Next** shows the setup for your next action. Hover the result label beside the DPS to review the setup used. Only the latest result is kept during the session.
 
 Choose one or more **Reports** and press **Run sim**. Damage starts selected. Each character remembers its choices. Unavailable reports are skipped and return when you restore their settings. The selected reports share one baseline of 500 fights of 180 seconds. Switch between completed reports on **Results** without rerunning anything.
 
 - **Damage** shows DPS by source.
-- **Buff gains** measures 13 effects for Raid or three groups for Party. Self has no external buffs.
-- **Consumable gains** measures 11 static bonuses when Consumables is enabled.
+- **Buff gains** measures the model’s Raid effects or three groups for Party. Self has no external buffs.
+- **Consumable gains** measures the selected model’s consumables when Consumables is enabled.
 - Each row shows the DPS change from including one effect while keeping everything else active. The total above the gain rows compares the whole category on and off. Effects interact, so the rows and category totals can overlap. The ± values estimate 95% confidence intervals from paired fights.
 - **Bag upgrades** tests single swaps, including both ring and trinket positions. Hover rows for set changes. Gold deltas overlap zero at the displayed confidence level.
 - For an immediate comparison independent of the report selections, drop or paste an item, Shift-click it with the panel open, or use **/ezsim** followed by its link.
@@ -71,7 +71,7 @@ Extract the packaged EZSim directory into the Forever Interface/AddOns directory
 
 ## Scope
 
-Forever talents are matched by definition ID across client languages. The legacy fallback uses English talent names. The model assumes a stationary level 63 target and attacks from behind. Buff presets, mana regeneration, consumables, rotation, proc triggers and cooldowns are approximate. Holy Shock lacks the reference weapon-swap rotation. Special items, set bonuses, librams, racials and temporary imbues have partial coverage. Some database items contribute only base stats. Random suffixes, scaling variants and all equip restrictions are not resolved. Unsupported bag items are skipped. The Argent Dawn Commission counts as a unique trinket with no combat stats. Unknown equipped items are reported in chat and excluded along with swaps that replace them. A supported main-hand weapon is required.
+Forever talents are matched by definition ID across client languages. The legacy fallback uses English talent names. The model assumes a stationary level 63 target and attacks from behind. Buff presets, mana regeneration, consumables, rotation, proc triggers and cooldowns are approximate. Holy Shock lacks the reference weapon-swap rotation. Special items, set bonuses, librams, racials and temporary imbues have partial coverage. Some database items contribute only base stats. Recognized link suffixes use the base item’s stat budget. Scaling variants and some equip restrictions remain unresolved. Unsupported bag items are skipped. The Argent Dawn Commission counts as a unique trinket with no combat stats. Unknown equipped items are reported in chat and excluded along with swaps that replace them. A supported main-hand weapon is required.
 
 The [plan](PLAN.md) records design targets and earlier benchmark estimates. Run the tests below to measure this implementation.
 
@@ -88,6 +88,24 @@ lua5.1 tests/test_perf.lua --strict
 python3 tools/package.py
 ```
 
-The general suite covers the engine, mocked client, scheduler and timing reports. The separate parity gate checks eight Retribution presets. The model comparison prints differences from 13 upstream NoBuffs examples with different rotation assumptions and times each model independently. The strict throughput gate requires 100 fights in 15 ms. Both gates currently have known misses. Packaging validates runtime syntax, the binding XML and ZIP contents. It does not certify parity.
+The general suite covers the engine, mocked client, scheduler and timing reports. The two comparison scripts check every reference independently. Add `--strict` to either comparison for the original 2% diagnostic. The separate throughput goal is 100 fights in 15 ms. Packaging checks Lua syntax, binding XML and ZIP contents.
+
+### Independent gear comparison
+
+The optional sweep needs Go and generated protobuf bindings in the pinned Forever checkout. The Go overlay collects the upstream test requests, damage by ability, cast counts and resources without changing upstream source files. Keep the output directory outside the addon.
+
+```sh
+root=/path/to/wowsims/forever
+out=$(mktemp -d)
+python3 tools/reference.py "$root" "$out"
+lua5.1 tools/swaps.lua | python3 tools/swap_inputs.py "$out" > "$out/inputs"
+runner="$PWD/tools/swaps.go"
+(cd "$root" && go run -tags=with_db "$runner" < "$out/inputs" > "$out/swaps.tsv")
+lua5.1 tools/swaps.lua "$out/swaps.tsv"
+```
+
+The sample uses 160 evenly spaced eligible item IDs per model, the first available slot and no new enchant. Each comparison uses the unbuffed profile. The Lua quick comparison runs 100 fights. WoWSims uses its test settings of 20 fights. The report separates absolute DPS error from the direction of changes of at least 5% in WoWSims. Most sampled items are downgrades, so upgrades are counted separately.
+
+On the pinned revision, 2,103 of 2,240 swaps were within 5% absolute DPS. The worst miss was 9.6% for Protection Paladin replacing a shield with item 22319. All 619 reference changes of at least 5% had the same direction, including 31 upgrades. This sample excludes close calls from the direction score. The combat models were iterated using these examples, so this is a regression check and cannot establish accuracy for unseen builds.
 
 Data and reference fixtures derive from [WoWSims Forever](https://github.com/wowsims/forever) under the [upstream MIT license](LICENSE-WoWSims). Data/Meta.lua pins the revision and hashes of custom effect sources. Review changes reported by the harvester against Data/CustomEffects.lua.

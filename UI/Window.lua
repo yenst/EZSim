@@ -48,9 +48,9 @@ local PRESETS = { "raid", "party", "self" }
 local PRESET_LABELS = { raid = "Raid", party = "Party", self = "Self" }
 
 local PRESET_TIPS = {
-    raid = "Windfury, blessings, stat buffs, +3% crit and 58 mana/sec.\nTarget loses 3,360 armor and takes 10% more magic damage.",
+    raid = "Blessings, stat buffs and class-specific raid effects.\nTarget loses 3,360 armor and takes 10% more magic damage.",
     party = "+185 attack power and 17 mana/sec.\nTarget loses 2,250 armor. No Windfury.",
-    self = "Uses your loadout without group buffs or target debuffs.",
+    self = "Uses your own abilities without group buffs or external debuffs.",
 }
 
 -- Theme -----------------------------------------------------------------------

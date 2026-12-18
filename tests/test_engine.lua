@@ -25,4 +25,12 @@ for id=280925,280930 do
     end
 end
 assert(ns.Build(c).judgeCD==7.5)
-print("Engine, gear and paired comparisons passed")
+
+-- A suffix belongs to the item link and must also distinguish cached swaps.
+local bracer=ns.Parse("|Hitem:13409:7665:0:0:0:0:-13062:0|h[Bracers]|h")
+local plain=ns.Parse("item:13409:7665")
+assert(bracer.suffix==13062 and plain.key~=bracer.key)
+local profile=ns.Profile(false,"self")
+local bonus=ns.Build(profile,9,bracer).shadowOffset-ns.Build(profile,9,plain).shadowOffset
+assert(bonus==22)
+print("Engine, gear, suffixes and paired comparisons passed")

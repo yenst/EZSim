@@ -11,7 +11,7 @@ for class,models in pairs(ns.Models) do
             for slot,g in pairs(c.gear) do
                 local item=ns.Items[g[1]]
                 assert(item,model.." "..g[1])
-                c.gear[slot]=ns.Parse("item:"..g[1]..":"..g[2])
+                c.gear[slot]=ns.Parse("item:"..g[1]..":"..g[2]..":::::"..(g[3] or 0))
             end
             local s=ns.Build(c)
             local dps=ns.Fight(s,42)
@@ -19,13 +19,23 @@ for class,models in pairs(ns.Models) do
             local swaps=ns.Candidates(c,c.gear[16].link)
             local plan={damage=true,bags=true,buffs=true,consumes=true}
             local r=ns.RunPlan(c,plan,swaps,100,noop)
-            assert(r.model==model and #r.buffs.entries==13 and #r.consumes.entries==11)
+            assert(r.model==model and #r.buffs.entries==#ns.BuffsFor(c) and #r.consumes.entries==#ns.ConsumablesFor(model))
+            for _,entry in ipairs(r.consumes.entries) do assert(entry.item~=3824 and entry.item~=21546 or model=="Protection") end
             assert(r.buffs.total>0 and r.consumes.total>0,model)
             if class=="MAGE" then
                 assert(not pcall(ns.Candidates,c,"item:19323"),"Mage cannot equip 2H mace")
                 assert(not pcall(ns.Candidates,c,"item:12620"),"Mage cannot equip plate")
             elseif class=="ROGUE" then
                 assert(#swaps==2 and not pcall(ns.Candidates,c,"item:19323"))
+            end
+            if model=="Protection" then
+                local pet=ns.Build(c,13,ns.Parse("item:10725"))
+                assert(pet.guardian and not s.guardian)
+            elseif model=="Elemental" then
+                assert(s.rune and s.potion==120)
+                for _,item in ipairs(ns.ConsumablesFor(model)) do
+                    if item.id==250937 then assert(ns.Build(c,nil,nil,item.stats).potion==0) end
+                end
             end
             local sum=0
             for _,value in pairs(r.breakdown) do sum=sum+value end

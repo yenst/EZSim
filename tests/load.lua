@@ -18,6 +18,9 @@ function ns.Profile(shock,preset,race)
         ["Divine Precision"]=shock and 2 or 0,Precision=shock and 0 or 1,["Improved Judgement"]=2,Conviction=3,
         ["Seal of Command"]=1,["Sacred Arbiter"]=1,["Two-Handed Weapon Specialization"]=3,
         Vengeance=3,["Champion of the Light"]=5,["Unsealed Wrath"]=shock and 0 or 1,
-        ["Holy Shock"]=shock and 1 or 0}}
+        ["Divine Favor"]=shock and 1 or 0,["Infusion of Light"]=shock and 1 or 0,
+        ["Purifying Power"]=shock and 2 or 0,Vindication=shock and 3 or 0,
+        ["Pursuit of Justice"]=shock and 1 or 2,Repentance=shock and 0 or 1,
+        ["Unyielding Faith"]=shock and 0 or 1,["Holy Shock"]=shock and 1 or 0}}
 end
 return ns

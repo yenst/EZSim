@@ -22,7 +22,7 @@ for _,preset in ipairs({"raid","party","self"}) do
     local off=ns.Build(c)
     c.consumables=true
     local on=ns.Build(c)
-    assert(on.sp-off.sp==253 and on.regen-off.regen==4 and on.strength>off.strength)
+    assert(on.sp-off.sp==253 and math.abs(on.regen-off.regen-4)<1e-10 and on.strength>off.strength)
     assert(on.windfury==off.windfury and on.armor==off.armor and on.magicTaken==off.magicTaken)
     assert(on.windfury==(preset=="raid"))
 end

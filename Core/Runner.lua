@@ -63,8 +63,8 @@ end
 -- Publish only completed tabs so cancellation leaves the previous view intact.
 local function activeEffects(c,mode)
     local effects
-    if mode=="buffs" then effects=ns.BuffEffects[c.preset]
-    elseif mode=="consumes" and c.consumables then effects=ns.Consumes end
+    if mode=="buffs" then effects=ns.BuffsFor(c)
+    elseif mode=="consumes" and c.consumables then effects=ns.ConsumablesFor(c.model) end
     assert(effects,"Select an active buff or consumable preset.")
     return effects
 end
