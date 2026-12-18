@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/ezsim-snow-leopard-v2.png" width="128" alt="EZSim snow leopard"></p>
+<p align="center"><img src="assets/ezsim-owl.png" width="128" alt="EZSim great horned owl"></p>
 
 # EZSim
 
@@ -75,7 +75,7 @@ Combine terrain flags with water and either day or night. Only environment optio
 
 ## Appearance
 
-EZSim uses the EllesmereUI skin when enabled, including its font, window, buttons and accent. Standalone mode uses charcoal panels and gold highlights. The snow leopard icon and control glyphs can be rebuilt with `python3 tools/icons.py` using librsvg and ImageMagick 7. Ability and item thumbnails come from the game client.
+EZSim uses the EllesmereUI skin when enabled, including its font, window, buttons and accent. Standalone mode uses charcoal panels and gold highlights. The great horned owl icon and control glyphs can be rebuilt with `python3 tools/icons.py` using librsvg and ImageMagick 7. Ability and item thumbnails come from the game client.
 
 ## Install
 

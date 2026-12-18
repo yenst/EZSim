@@ -34,6 +34,6 @@ for name, path in glyphs.items():
                     '-compress','none',str(out/(name+'.tga'))],input=png,check=True)
 
 # WoW reads the uncompressed 32-bit TGA bottom-up. Keep the mascot in full color.
-subprocess.run(['magick','assets/ezsim-snow-leopard-v2.png','-resize','128x128',
+subprocess.run(['magick','assets/ezsim-owl.png','-resize','128x128',
                 '-depth','8','-type','TrueColorAlpha','-flip','-orient','BottomLeft',
                 '-compress','none',str(out/'mark.tga')],check=True)
