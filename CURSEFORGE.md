@@ -12,11 +12,15 @@ EZSim runs entirely in game for **level 60 characters on WoW Forever**. No chara
 
 ### Run your first sim
 
-1. Type `/ezsim` and choose **Live** on the **General** tab. Click the spec name at the top to switch roles if needed.
+Click the **owl icon** on the minimap or type `/ezs` or `/ezsim` to open or close EZSim. If you use a minimap button collector, look for the owl in its menu.
+
+1. Choose **Live** on the **General** tab. Click the spec name at the top to switch roles if needed.
 2. Pick **Raid**, **Party** or **Self**. Hover each preset to see what it includes. Toggle **Consumables** separately and open **Encounter** to choose a target.
 3. Select one or more reports and press **Run sim**.
 
 Minimize the window and keep playing. The sim pauses during combat and resumes afterward. Choose **Eco** for lighter background work, **Balanced** for everyday use or **Fast** for a quicker result.
+
+**Quick drop check** — Type `/ezs` followed by a space, Shift-click an item to insert its link, then press Enter. EZSim compares it against your selected loadout. The longer `/ezsim` command works the same way.
 
 ### What’s giving you DPS?
 
