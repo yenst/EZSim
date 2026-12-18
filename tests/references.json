@@ -1,4 +1,8 @@
 {
+  "Destruction": [
+    "TestDestruction",
+    "Gnome-destro-Destruction-destro"
+  ],
   "Wrack": [
     "TestAfflictionWrack",
     "Orc-aff_wrack-Wrack-aff_wrack"

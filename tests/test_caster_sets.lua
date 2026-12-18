@@ -40,6 +40,17 @@ eq(a.Succubus.amount,b.Succubus.amount*1.05)
 eq(a["Lash of Pain"].amount,b["Lash of Pain"].amount*1.05)
 a,b=check("Warlock",529,4)
 eq(a.Corruption.amount,b.Corruption.amount*1.12)
+local warlock=ns.Builds.Warlock
+local talents=warlock.talents
+warlock.talents={Wrack=1}
+a,b=check("Warlock",481,5)
+eq(a["Death Coil"].cd,b["Death Coil"].cd*.85)
+warlock.talents={Incinerate=1}
+a,b=check("Warlock",529,4)
+eq(a.Corruption.tick,b.Corruption.tick*1.12)
+a,b=check("Warlock",499,3)
+eq(a.Immolate.tick,b.Immolate.tick*1.05)
+warlock.talents=talents
 a,b=check("DPS Priest",508,3)
 eq(a["Shadow Word: Pain"].amount,b["Shadow Word: Pain"].amount*1.05)
 a,b=check("Protection",506,3)

@@ -103,6 +103,7 @@ for _,item in ipairs({
     {id=13935,name="Baked Salmon",stats={[5]=28}},
     {id=20750,name="Wizard Oil",stats={[5]=24}},
     {id=13603,name="Major Spellstone",stats={[11]=21,[59]=2}},
+    {id=13701,name="Major Firestone",stats={[7]=21,[55]=2}},
     -- The reference target has no zone. Natural Aggression's 28 crit
     -- rating only applies in its listed zones.
     {id=274274,name="Flask of Natural Aggression",stats={[2]=30}},
@@ -130,6 +131,14 @@ local menus={
     Protection={12662,13512,13933,12451,13454,21546,250341,13452},
 }
 local lists={Retribution=ns.Consumes}
+menus.Destruction={}
+for i,id in ipairs(menus.Warlock) do menus.Destruction[i]=id==13603 and 13701 or id end
+function ns.ConsumeModel(c)
+    if c.model=="Warlock" and (c.talents.Incinerate or 0)>0 and (c.talents.Wrack or 0)==0 then
+        return "Destruction"
+    end
+    return c.model
+end
 local totals={}
 local resources={}
 for model,ids in pairs(menus) do
@@ -323,6 +332,7 @@ ns.OtherSetProcs={
 -- SpellProc rates from Forever db.json and enchants_auto_gen.go.
 -- Weapon effects are evaluated on hits from the enchanted hand only.
 ns.WeaponEnchants={
+    [1894]={ppm=1,duration=5,slow=.25}, -- Icy Chill
     [36]={chance=.15,damage=11}, -- Fiery Blaze, single target
     [803]={ppm=6,damage=40}, -- Fiery Weapon
     [1898]={ppm=4,damage=30}, -- Lifestealing
@@ -382,7 +392,7 @@ do
     for _,id in ipairs({389,390}) do ns.Sets[id][2]={[6]=power} end
     for _,id in ipairs({2072,2075}) do ns.Sets[id][2]={[2]=hybrid} end
     for _,id in ipairs({2073,2074}) do ns.Sets[id][2]={[6]=hybrid} end
-    ns.Sets[481][2]={[2]={[5]=12},[3]={}}
+    ns.Sets[481][2]={[2]={[5]=12},[3]={},[5]={}}
     ns.Sets[482][2]={[2]={[5]=12}}
     ns.Sets[499][2]={[3]={},[5]={}}
     ns.Sets[500][2]={[3]={}}
@@ -519,9 +529,20 @@ ns.Relics[19577]={hamstring=2}
 ns.CasterEffects[280604]={stormstrikeDamage=.10} -- Rage of Earth, 1309422
 ns.CasterEffects[280607]={boltCrit=.01} -- Storm's Grasp, 1309442
 
+-- Breath of Fire (12257) triggers five 12278 hits, doubled against Plants.
+ns.SpecialEffects[744]={cd=300,duration=5,damage=5*75,family=8,mult=2}
+ns.UseBonuses[7515]={mana=800} -- Celestial Orb, 9253
+ns.EquipmentEffects[4264]={rage=30} -- Barbaric Belt, 9174 is in tenths
+-- 1293783 and 1294939 are guaranteed triggers with no procChance in db.json.
+ns.SpecialEffects[10760]={onlyFamily=7,chance=1,damage=4} -- Swine Fists, Nature
+ns.SpecialEffects[274603]={chill=1} -- Dreadfrost Saber
+-- Incoming attack rates use the same tank swing clock as Lightning Shield.
+ns.LightningShieldProc[7747],ns.LightningShieldProc[274608]=true,true
+ns.MagicProc[7747]=true -- Vile Protector is Shadow. Maw of Min'loth is physical.
+
 -- Below-cutoff weapon procs and Red Whelp Gloves require melee attacks.
 -- Serpentbane is an on-use, and Holy Might has a broader trigger mask.
-ns.MeleeOnlyProc={}
+ns.MeleeOnlyProc={[274603]=true}
 for _,id in ipairs({870,899,1982,3336,3822,4449,5752,6831,7284,10761,10772,
     13051,13054,274484,274952,274963,279895,282703,285102,286650,287005}) do
     ns.MeleeOnlyProc[id]=true

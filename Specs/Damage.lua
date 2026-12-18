@@ -43,6 +43,17 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     local tree=ns.DominantTree(class,t)
     local kings=1+raid("kings",.1)
     local mark=raid("mark",16)
+    local enemySwing=2
+    if s.chill and (bear or model=="Protection" or model=="Prot Warrior") then
+        -- Icy Chill 20005 refreshes a single attack slow. Estimate uptime
+        -- from landed auto attacks on enchanted hands, using base PPM.
+        local hit=a[17]/1000+a[52]/100+pct("Precision")
+        local dodge=max(0,.065-a[21]/1000-a[67]/100-pct("Weapon Expertise"))
+        local landed=max(0,1-dodge-max(0,(dual and .27 or .08)-hit))
+        local rate=s.chillHands*s.chill.ppm/60*landed*(1+a[19]/1000+a[60]/100)
+        local uptime=1-math.exp(-rate*s.chill.duration)
+        enemySwing=2/(1-uptime*s.chill.slow/(1+s.chill.slow))
+    end
     -- Apply temporary stats before class conversions. A use at pull can
     -- contribute even if its cooldown exceeds the entire 180s encounter.
     local procDPS,lash,sky=0,0,0
@@ -58,7 +69,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 if (p.id==12802 or ns.MeleeOnlyProc[p.id]) and not melee then rate=0 end
                 if ns.LightningShieldProc[p.id] then
                     -- Trigger 13959 rolls on incoming attacks, not weapon swings.
-                    rate=(model=="Prot Warrior" or model=="Protection") and .8*p.chance/2 or 0
+                    rate=(model=="Prot Warrior" or model=="Protection") and .8*p.chance/enemySwing or 0
                 end
                 rate=rate/(1+rate*p.icd)
                 up=min(1,rate*p.duration)
@@ -267,7 +278,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     -- No incoming damage or survival score is reported.
     if bear or model=="Prot Warrior" then
         local conversion=.0091107836*63*63+3.225598133*63+4.2652911
-        s.regen=2.5*.6*2601*1.25/conversion/2
+        s.regen=2.5*.6*2601*1.25/conversion/enemySwing
     end
     if class=="WARRIOR" then
         -- Bloodrage, Anger Management, Berserker Rage.
@@ -316,7 +327,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             -- Parry haste saves up to 40% of a swing, with a 20%
             -- remaining-time floor. Uniform swing phases save 24% on average.
             local parry=.05+pct("Deflection")+.0004*(talentValue("Anticipation")+a[22]-15)
-            white.cd=white.cd/(1+.24*white.cd*parry/2)
+            white.cd=white.cd/(1+.24*white.cd*parry/enemySwing)
         end
         if not hunter then white.glance=.4 end
         if dual then
@@ -336,7 +347,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         local pet=passive(s.guardian.name,s.guardian.damage/90,2)
         pet.miss,pet.glance,pet.crit=.145,.4,.05
     end
-    if s.reflect then procDPS=procDPS+s.reflect*.8/2 end
+    if s.reflect then procDPS=procDPS+s.reflect*.8/enemySwing end
     if s.perfected then procDPS=procDPS+s.perfected*physical end
     if procDPS>0 then
         local d=passive("Gear procs",procDPS/physical*3,3)
@@ -495,8 +506,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             end
         end
         -- Expected incoming swings after avoidance on the raid boss.
-        if raid("thorns",1)>0 then passive("Thorns",18,2/.70,true).crit=0 end
-        if raid("retAura",1)>0 then passive("Retribution Aura",20,2/.70,true).crit=0 end
+        if raid("thorns",1)>0 then passive("Thorns",18,enemySwing/.70,true).crit=0 end
+        if raid("retAura",1)>0 then passive("Retribution Aura",20,enemySwing/.70,true).crit=0 end
     elseif hunter then
         -- The default weave walks from 13.19 to 4.99 yards and back.
         -- Budget the round trip, shot windup and reaction time in the auto clocks.
@@ -674,6 +685,52 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                     d.tickCrit,d.tickBonus,d.crit=spellCrit,bonus,0
                 end
             end
+        elseif rank("Incinerate")>0 then
+            local f={keep=pct("Shadow and Flame",2),shadow=pct("Shadow and Flame",3),fire=pct("Shadow and Flame",4)}
+            s.destro=f
+            local start=#s.actions+1
+            f.open=spell(17924,7,181,-ranks[17924][3])
+            f.doom=spell(603,11,60)
+            f.doom.dot=60
+            f.agony=spell(11713,11,24)
+            f.agony.amount=f.agony.amount*(1+pct("Improved Bane of Agony"))
+            f.agony.amplify=rank("Amplify Curse")>0
+            f.imm=spell(11668,7,15,talentValue("Bane")/1000,6)
+            local tick=ranks[11668][5]
+            f.imm.tick=(tick[1]+tick[2]*(sp+a[7]))*s.magicTaken*(1+pct("Agonizing Flames",3))
+            f.imm.amount=f.imm.amount*(1+pct("Aftermath",2))
+            f.corr=spell(11672,11,18,talentValue("Improved Corruption")/1000)
+            f.corr.amount=f.corr.amount*(1+pct("Improved Corruption",2))
+            if rank("Conflagrate")>0 then
+                f.conflag=spell(18932,7,10)
+                f.conflag.crit=f.conflag.crit+pct("Fire and Brimstone",2)
+            end
+            if rank("Shadowburn")>0 then f.burn=spell(18871,11,15,0,6) end
+            f.pain=spell(17923,7,0)
+            f.pain.crit=f.pain.crit+pct("Agonizing Flames")
+            f.filler=spell(1293813,7,0,talentValue("Bane")/1000)
+            f.bonus=ranks[1293813][6][1]/100
+            f.dots={f.doom,f.agony,f.imm,f.corr}
+            f.agony.base=46/(46+.133*(sp+a[11]))
+            local curse=c.preset=="raid" and 1 or 1.10
+            f.imm.tick=f.imm.tick*curse
+            for i=start,#s.actions do
+                local d=s.actions[i]
+                d.amount=d.amount*curse
+                d.dark=d==f.burn or d.dot~=nil
+                if not d.dot then
+                    d.cost=d.cost*(1+pct("Cataclysm"))
+                    d.bonus=.5*(1+pct("Ruin"))
+                    d.amount=d.amount*(1+pct("Agonizing Flames",2))
+                end
+            end
+            for i,id in ipairs({603,11713,11668,11672}) do
+                local d=f.dots[i]
+                d.spacing=ranks[id][5][3]
+                d.tick=d.tick or d.amount*d.spacing/ranks[id][4]
+                d.tickCrit=spellCrit
+                d.tickBonus=d==f.imm and d.bonus or .5*(1+pct("Pandemic"))
+            end
         else
             local shadow=sp+a[11]
             local periodic=(1+pct("Shadow Mastery"))*(1+spellCrit*.5*(1+pct("Pandemic")))
@@ -702,10 +759,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             -- Skip final refreshes too short to beat a Shadow Bolt.
             corruption.untilTime,immolate.untilTime=170,167
         end
-        if rank("Incinerate")>0 and not s.wrack then
-            spell(25309,7,15,0,6)
-            spell(1293813,7,0)
-        else
+        if not s.destro then
             local d=spell(11661,11,0,talentValue("Bane")/1000)
             -- 17794 affects this caster's Shadow school only. A second
             -- Shadow Bolt crit refreshes the 12s window without stacking.
@@ -877,9 +931,9 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         local spend=240/10+565*(1+pct("Holy Conduit"))/8
         local blocks=0
         for i=1,3 do
-            local income=.04*s.pool*blocks*chance/(1+2*blocks*chance)
+            local income=.04*s.pool*blocks*chance/(1+enemySwing*blocks*chance)
             local active=min(1,max(0,(budget+income)/spend))
-            blocks=shield and (baseBlock+.30*rank("Holy Shield")*uptime*active)/2 or 0
+            blocks=shield and (baseBlock+.30*rank("Holy Shield")*uptime*active)/enemySwing or 0
         end
         local reckon=blocks*pct("Reckoning")
         if reckon>0 then passive("Reckoning",swing,1/reckon) end
@@ -899,7 +953,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         end
         -- A block proc locks out the next two-second swing for 3s.
         -- Shieldsworn has its own independent mana trigger.
-        local returns=blocks*chance/(1+2*blocks*chance)
+        local returns=blocks*chance/(1+enemySwing*blocks*chance)
         s.regen=s.regen+.04*s.pool*(returns+(sworn and strikeRate*chance or 0))
         local judge=spell(20414,9,10+delay-rank("Improved Judgement"))
         -- Fury uses ranged hit and crit. Swift Judgement has its own
@@ -924,7 +978,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             -- 456544 copies the rank's base damage without the block
             -- spell's spell-power coefficient (paladin/holy_shield.go).
             local copyDamage=ranks[1239570][6][1]*s.magicTaken
-            holy.amount=10*(holy.amount*(baseBlock+.30)/2+copyDamage*copies)
+            holy.amount=10*(holy.amount*(baseBlock+.30)/enemySwing+copyDamage*copies)
             holy.crit=holy.crit*copies/(blocks+copies)
         end
         local strike=spell(10333,9,strikeCD)
@@ -940,8 +994,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         end
         -- Retaliate only against swings that were not avoided.
         local avoided=.15+pct("Deflection")+.0012*defense
-        passive("Retribution Aura",20,2/(1-avoided),true).crit=0
-        if raid("thorns",1)>0 then passive("Thorns",18,2/(1-avoided),true).crit=0 end
+        passive("Retribution Aura",20,enemySwing/(1-avoided),true).crit=0
+        if raid("thorns",1)>0 then passive("Thorns",18,enemySwing/(1-avoided),true).crit=0 end
         if s.exorcism then spell(10314,9,15) end
     elseif class=="WARRIOR" then
         local prot=model=="Prot Warrior"
@@ -958,7 +1012,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             -- Revenge has priority over Shield Slam. Without Shield Block,
             -- wait for a dodge or parry plus half the five-second cooldown.
             local avoid=.05+pct("Deflection")+agi*.0005+.0008*(a[22]+talentValue("Anticipation")-15)
-            local interval=shield and 5 or 2.5+2/avoid
+            local interval=shield and 5 or 2.5+enemySwing/avoid
             local revenge=ranks[c.bookRevenge and 25288 or 11601][5]
             attack("Revenge",(revenge[1]+(s.revengeBonus or 0)+revenge[4]*ap)*(1+pct("Improved Revenge")),interval,5)
             if shield and rank("Shield Slam")>0 then
@@ -971,7 +1025,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             if dual then rend() end
             attack("Sunder Armor",0,dual and 0 or 7,15).miss=0
             if not dual and (shield or rank("Shield Slam")==0) then rend() end
-            passive("Retaliation",swing,2/(1-.15-.05)).untilTime=15
+            passive("Retaliation",swing,enemySwing/(1-.15-.05)).untilTime=15
         else
             -- Fury APL. Fill the five Sunder stacks before spending on
             -- damage and leave the aura alone until it expires.
@@ -1107,7 +1161,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         spike.miss,spike.crit=0,0
     end
     if s.retaliate and (bear or model=="Protection" or model=="Prot Warrior") then
-        passive("Retricutioner",s.retaliate,2/.8,true).crit=0
+        passive("Retricutioner",s.retaliate,enemySwing/.8,true).crit=0
     end
     if s.castEnchant and s.castEnchant.cast then
         local e=s.castEnchant
@@ -1368,6 +1422,45 @@ local function wrackAdvance(w,stop,totals,duration)
     return sum
 end
 
+local function destructionReady(f,d,time,duration)
+    local ready=d.ready
+    local left=duration-time
+    if d==f.doom and left<=60 then return 181 end
+    if d==f.agony and (left<=24 or time<f.doom.expires or time>=f.doom.ready and left>60) then return 181 end
+    if d==f.corr and left<=18 then return 181 end
+    if d==f.conflag and time>=f.imm.expires then return 181 end
+    if d==f.pain and left>=f.filler.cast+1 then return 181 end
+    if d==f.filler and f.imm.expires<time+d.cast and left>d.cast then return 181 end
+    if d==f.imm and ready<time+f.filler.cast and left>f.imm.cast then
+        -- Refresh early only when the higher priority instants are on cooldown.
+        if time>=ready or (not f.conflag or f.conflag.ready>time) and (not f.burn or f.burn.ready>time) then return time end
+    end
+    return ready
+end
+
+local function destructionTicks(f,stop,totals,duration)
+    local sum=0
+    for i=1,4 do
+        local d=f.dots[i]
+        while d.nextTick<=stop and d.nextTick<=d.expires do
+            local at=d.nextTick
+            local amount=d.tick*d.amp
+            if d==f.agony then
+                local age=at-d.applied
+                amount=amount*(1+d.base*(age<=8 and -.5 or age<=16 and 0 or .5))
+            end
+            if d.dark and at<f.shadowEnd then amount=amount*(1+f.shadow)
+            elseif not d.dark and at<f.fireEnd then amount=amount*(1+f.fire) end
+            f.seed=f.seed*16807%M
+            if f.seed<d.tickCrit*M then amount=amount*(1+d.tickBonus) end
+            sum=sum+amount
+            if totals then totals[d.index]=(totals[d.index] or 0)+amount/duration end
+            d.nextTick=at+d.spacing
+        end
+    end
+    return sum
+end
+
 function ns.DamageFight(s,seed,totals)
     local nextTick,left,tick,bleed,charges,recklessEnd=0,0,0,0,0,0
     local returnStance,retain=181,0
@@ -1396,6 +1489,14 @@ function ns.DamageFight(s,seed,totals)
     local masteryReady,masteryEnd,flameEnd=0,0,0
     local duration,sliceEnd=s.duration,0
     local w=s.wrack
+    local f=s.destro
+    if f then
+        f.fireEnd,f.shadowEnd,f.seed=0,0,seed*48271%M
+        for i=1,4 do
+            local d=f.dots[i]
+            d.nextTick,d.expires=181,0
+        end
+    end
     if w then
         w.seed,w.proc,w.chance=seed*48271%M,seed*69621%M,(s.nightfall or 0)*M
         w.trance,w.vulnerable,w.begin,w.finish,w.nextTick=0,0,0,0,181
@@ -1525,7 +1626,7 @@ function ns.DamageFight(s,seed,totals)
             end
             for i=1,ncasts do
                 local d=priority[i]
-                local ready=d.ready
+                local ready=f and destructionReady(f,d,max(time,gcd),duration) or d.ready
                 if w and d==w.coil then
                     ready=max(time,gcd,ready,duration-w.bolt.cast)
                     if ready+20/24>duration or tranceEnd>ready then ready=181 end
@@ -1697,7 +1798,7 @@ function ns.DamageFight(s,seed,totals)
                         instant,tranceEnd,gcd=true,0,time+d.tranceLock
                         if w then w.trance=0 end
                     end
-                    if time==0 and (d.totemCast or d==s.pyro) then gcd=0 end
+                    if time==0 and (d.totemCast or d==s.pyro or f and d==f.open) then gcd=0 end
                     if time<masteryEnd and d.masteryLock then gcd=time+d.masteryLock end
                     if d.weave then
                         actions[1].ready=max(actions[1].ready,time+d.cast)
@@ -1711,7 +1812,32 @@ function ns.DamageFight(s,seed,totals)
                 seed=seed*16807%M
                 local roll=seed/M
                 if d.dodgeAt and roll>=d.dodgeAt and roll<d.miss then overpowerEnd=time+5 end
-                if w and (d==w or d.step) then
+                if f and not d.passive then
+                    local at=time+d.cast
+                    sum=sum+destructionTicks(f,min(at,duration),totals,duration)
+                    if roll>=d.miss and at<=duration then
+                        if d.spacing then
+                            d.applied,d.expires,d.nextTick,d.amp=at,at+d.cd,at+d.spacing,1
+                            d.ready=d.expires
+                            if d.amplify and not amplified then d.amp,amplified=1.5,true end
+                        end
+                        if not d.dot then
+                            landed=d.amount
+                            if d.dark and at<f.shadowEnd then landed=landed*(1+f.shadow)
+                            elseif not d.dark and at<f.fireEnd then landed=landed*(1+f.fire) end
+                            if roll>d.critRoll then landed=landed*d.critFactor end
+                            if d==f.conflag then
+                                f.shadowEnd=at+20
+                                f.seed=f.seed*48271%M
+                                if f.seed>=f.keep*M then f.imm.expires,f.imm.ready=at,at end
+                            elseif d==f.burn then f.fireEnd=at+20
+                            elseif d==f.filler then
+                                if at<f.imm.expires then landed=landed*(1+f.bonus) end
+                                if at+1>duration then landed=0 end
+                            end
+                        end
+                    elseif d.spacing and d~=f.doom then d.ready=time end
+                elseif w and (d==w or d.step) then
                     if roll<d.miss then
                         d.ready=time
                     elseif d==w then
@@ -1940,6 +2066,7 @@ function ns.DamageFight(s,seed,totals)
             end
         end
     end
+    if f then sum=sum+destructionTicks(f,duration,totals,duration) end
     if w then sum=sum+wrackAdvance(w,duration,totals,duration) end
     if s.ball then
         sum=sum+fireTicks(s.ball,duration,duration,totals)+fireTicks(s.pyro,duration,duration,totals)

@@ -67,7 +67,7 @@ end
 local function activeEffects(c,mode)
     local effects
     if mode=="buffs" then effects=ns.BuffsFor(c)
-    elseif mode=="consumes" and c.consumables then effects=ns.ConsumablesFor(c.model,c.consumables) end
+    elseif mode=="consumes" and c.consumables then effects=ns.ConsumablesFor(ns.ConsumeModel(c),c.consumables) end
     assert(effects,"Select an active buff or consumable preset.")
     return effects
 end

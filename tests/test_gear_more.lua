@@ -55,3 +55,32 @@ assert(proc(287005,16,nil,nil,"raid").damage==670)
 assert(actions("Enhancement",285102)["Gear procs"])
 assert(not actions("Elemental",285102)["Gear procs"])
 print("Lower item level procs, target bonuses and melee gating passed")
+
+local function equipment(name,id,slot,family)
+    local c=ns.Builds[name]
+    c.preset,c.consumables,c.areas,c.mob,c.family="self",false,{},nil,family
+    c.gear={[16]=ns.Parse("item:280607")}
+    return ns.Build(c,slot,ns.Parse("item:"..id))
+end
+local function find(s,id)
+    for _,p in ipairs(s.procs) do if p.id==id then return p end end
+end
+local flask=proc(744,13,nil,8)
+assert(flask.cd==300 and flask.duration==5 and flask.damage==2*proc(744,13,nil,1).damage)
+assert(not find(equipment("Enhancement",10760,10,6),10760))
+assert(proc(10760,10,nil,7).damage==4*.83)
+assert(proc(274603,16).damage==1)
+for _,id in ipairs({7747,274608}) do
+    local tank=equipment("Protection",id,17)
+    local p=assert(find(tank,id))
+    assert(p.damage==(id==7747 and 93 or 40) and p.icd==(id==7747 and 0 or 3))
+    assert(ns.LightningShieldProc[id])
+end
+local function regen(model,id,slot)
+    ns.Items[999998]=assert(ns.Items[id])
+    return equipment(model,id,slot).regen-equipment(model,999998,slot).regen
+end
+assert(math.abs(regen("Mage",7515,17)-800/180)<1e-8)
+assert(math.abs(regen("DPS Warrior",4264,6)-30/180)<1e-8)
+assert(regen("Rogue",4264,6)==0)
+print("Breath of Fire, Swine Fists, incoming shields and resource use passed")

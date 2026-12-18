@@ -1,4 +1,3 @@
-enchant	1894
 enchant	2613
 enchant	2621
 enchant	44
@@ -11,7 +10,6 @@ item	10418
 item	10543
 item	10721
 item	10750
-item	10760
 item	11086
 item	11302
 item	11810
@@ -85,8 +83,6 @@ item	274250
 item	274256
 item	274386
 item	274425
-item	274603
-item	274608
 item	278208
 item	278298
 item	278299
@@ -103,14 +99,10 @@ item	280065
 item	2802
 item	280605
 item	282778
-item	4264
 item	5079
 item	6660
-item	744
-item	7515
 item	7717
 item	7726
-item	7747
 item	7939
 item	833
 item	8346
@@ -217,7 +209,6 @@ set	479	3
 set	480	2
 set	480	3
 set	480	5
-set	481	5
 set	482	3
 set	482	5
 set	491	2

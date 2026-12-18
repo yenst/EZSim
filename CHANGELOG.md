@@ -1,5 +1,8 @@
 # EZSim 0.9.8
 
+- Use the Destruction rotation and Major Firestone for Warlocks with Incinerate. Track Immolate ticks, Conflagrate consumption and Shadow and Flame buffs.
+- Include seven more equipment effects, Icy Chill's impact on incoming swings and the five-piece Demoniac Death Coil cooldown.
+
 - Simulate Wrack channels, extra DoT ticks, Soul Siphon and Nightfall. Add Major Spellstone to Warlock consumables.
 - Include 23 more equipment effects on lower item level gear.
 

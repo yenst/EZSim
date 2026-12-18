@@ -108,6 +108,9 @@ function ns.Build(c, slot, replacement, omit)
                         -- Expected damage per landed hit, including this hand's PPM normalization.
                         local value=(enchant.chance or enchant.ppm*item[6]/60)*enchant.damage*s.magicTaken
                         if i==16 then s.mainEnchant=value else s.offEnchant=value end
+                    elseif enchant.slow and (i==16 or item[4]~=5 and item[4]~=7) then
+                        s.chill=enchant
+                        s.chillHands=(s.chillHands or 0)+1
                     elseif enchant.power or enchant.spirit or enchant.cast then
                         s.castEnchant=enchant
                     end
@@ -150,7 +153,7 @@ function ns.Build(c, slot, replacement, omit)
     local justice = counts[2106] or 0
     if (counts[1673] or 0)>=4 or (counts[188] or 0)>=5 then effects(s,ns.Soulforge,false) end
     if c.consumables then
-        local _,stats=ns.ConsumablesFor(c.model,c.consumables)
+        local _,stats=ns.ConsumablesFor(ns.ConsumeModel(c),c.consumables)
         add(a,stats)
         if type(omit)=="table" then
             for stat,value in pairs(omit) do a[stat]=a[stat]-value end
@@ -164,7 +167,7 @@ function ns.Build(c, slot, replacement, omit)
         a[31]=a[31]+5*casts*castEnchant.chance*castEnchant.mana
     end
     if s.generic then
-        if c.consumables then ns.ResourceItems(s,c.model,omit,c.consumables) end
+        if c.consumables then ns.ResourceItems(s,ns.ConsumeModel(c),omit,c.consumables) end
         ns.CasterBuffs(c,a,omit)
         return ns.PrepareDamage(s,c,a,slot,replacement,omit)
     end

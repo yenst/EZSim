@@ -30,9 +30,15 @@ function ns.CasterSetActions(s,c)
         local corruption=1+((n[481] or 0)>=3 and .02 or 0)+((n[529] or 0)>=4 and .12 or 0)
         for i,d in ipairs(s.actions) do
             local name=s.sources[i]
-            if name=="Corruption" then d.amount=d.amount*corruption
+            if name=="Corruption" then
+                d.amount=d.amount*corruption
+                if d.tick then d.tick=d.tick*corruption end
+            elseif name=="Death Coil" and (n[481] or 0)>=5 then d.cd=d.cd*.85
             elseif name=="Immolate" then
-                if (n[499] or 0)>=3 then d.amount=d.amount*1.05 end
+                if (n[499] or 0)>=3 then
+                    d.amount=d.amount*1.05
+                    if d.tick then d.tick=d.tick*1.05 end
+                end
                 if pvp then
                     local haste=math.max(1.5,2-.1*(c.talents.Bane or 0))/d.lock
                     d.cast=max(0,d.cast-.2/haste)

@@ -3,6 +3,8 @@ local ns=dofile("tests/load.lua")
 assert(loadfile("tests/builds.lua"))("EZSim",ns)
 assert(loadfile("tests/wrack_build.lua"))("EZSim",ns)
 ns.Builds.Wrack=ns.WrackBuild
+assert(loadfile("tests/destruction_build.lua"))("EZSim",ns)
+ns.Builds.Destruction=ns.DestructionBuild
 for _,c in pairs(ns.Builds) do
     c.preset,c.consumables,c.areas="self",false,{}
     for slot,g in pairs(c.gear) do

@@ -4,7 +4,7 @@
 
 An experimental, on-demand level 60 DPS and gear simulator on WoW Forever (interface 16001). Runs locally in Lua 5.1.
 
-**Level 60 accuracy** — We check the 5% total DPS target against 36 WoWSims reference profiles, 258 tier builds and 2,464 single-item swaps. The profiles include eight Retribution cases and separate self and raid runs for both SM/Ruin and Wrack Warlocks. The swap sample uses SM/Ruin for Warlocks. The 95% interval describes random sampling noise only. Model errors can be larger.
+**Level 60 accuracy** — We check the 5% total DPS target against 38 WoWSims reference profiles, 258 tier builds and 2,464 single-item swaps. The profiles include eight Retribution cases and separate self and raid runs for SM/Ruin, Wrack and Destruction Warlocks. The swap sample uses SM/Ruin for Warlocks. The 95% interval describes random sampling noise only. Model errors can be larger.
 
 Live sims and profile saves require level 60. On an alt, choose a saved level 60 profile to compare gear. Older low-level profiles remain in saved data and are hidden from the picker.
 
@@ -28,7 +28,7 @@ EZSim covers the 14 Alpha simulations in [WoWSims Forever](https://github.com/wo
 - Warrior — DPS Warrior, Prot Warrior
 - Hunter, Mage, DPS Priest, Rogue and Warlock each have one model.
 
-Warlocks with Wrack channel between DoT refreshes. The model assumes an Imp sacrifice when the Wrack build has Demonic Sacrifice. It uses a stationary target and averages Orc Blood Fury. Drain channels and arbitrary custom rotations remain outside the model.
+Warlocks with Incinerate use the Destruction rotation and Major Firestone. The model assumes a Soul Fire precast, a Succubus and enough shards for the fight. Warlocks with Wrack channel between DoT refreshes. The model assumes an Imp sacrifice when the Wrack build has Demonic Sacrifice. It uses a stationary target and averages Orc Blood Fury for Wrack. Drain channels and arbitrary custom rotations remain outside the model.
 
 On **General**, click the spec name beside EZSim to cycle through the selected character’s damage models. The first listed model is the default. Choose manually when switching roles. Live and each saved loadout remember separate choices per character. Saving captures the Live model with the gear and talents. Older Paladin profiles default to Retribution.
 
@@ -113,6 +113,7 @@ lua5.1 tools/coverage.lua
 lua5.1 tests/run_all.lua
 lua5.1 tests/test_parity.lua
 lua5.1 tests/test_wrack.lua
+lua5.1 tests/test_destruction.lua
 lua5.1 tests/model_comparison.lua
 lua5.1 tools/sets.lua
 lua5.1 tools/swaps.lua tests/swaps.tsv --strict
@@ -120,7 +121,7 @@ lua5.1 tests/test_perf.lua --strict
 python3 tools/package.py
 ```
 
-The general suite covers the engine, mocked client, scheduler and timing reports. The two comparison scripts check every reference independently. Add `--strict` to either comparison for the original 2% diagnostic. The separate throughput goal is 100 fights in 20 ms. Packaging checks Lua syntax, binding XML and ZIP contents.
+The general suite covers the engine, mocked client, scheduler and timing reports. Add `--strict` to `tests/test_parity.lua` or `tests/model_comparison.lua` for the original 2% diagnostic. The additional Wrack and Destruction checks use 5%. The separate throughput goal is 100 fights in 20 ms. Packaging checks Lua syntax, binding XML and ZIP contents.
 
 ### Independent gear comparison
 

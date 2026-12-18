@@ -47,3 +47,20 @@ for _,name in ipairs({"Protection","Prot Warrior"}) do
     assert(action(swap(ns.Builds[name],17,1704),"Shield Spike").amount>0)
 end
 print("Weapon enchant procs, enchanted hand, creature type, scopes and shield spikes passed")
+
+-- Icy Chill has no damage event. Fewer incoming attacks reduce rage and
+-- block-triggered damage, while a non-tanking Rogue has identical output.
+local pal=ns.Builds.Protection
+local normal,chilled=swap(pal,16,0),swap(pal,16,1894)
+assert(chilled.chillHands==1 and chilled.blockRate<normal.blockRate)
+assert(action(chilled,"Holy Shield").amount<action(normal,"Holy Shield").amount)
+local ratio=action(chilled,"Retribution Aura").cd/action(normal,"Retribution Aura").cd
+assert(ratio>1 and ratio<1.25)
+for _,name in ipairs({"Feral Bear","Prot Warrior"}) do
+    local c=ns.Builds[name]
+    assert(swap(c,16,1894).regen<swap(c,16,0).regen,name)
+end
+assert(result(swap(rogue,16,1894))==result(swap(rogue,16,0)))
+assert(result(swap(rogue,10,2613))==result(swap(rogue,10,0)))
+assert(result(swap(rogue,15,2621))==result(swap(rogue,15,0)))
+print("Icy Chill swing frequency and threat-only enchants passed")

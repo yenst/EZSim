@@ -3,7 +3,8 @@ local _,ns=...
 -- the regular use timer or weapon trigger. No pet events in the fight loop.
 function ns.SpecialItem(s,c,a,id,slot,effects,omit)
     local v=ns.SpecialEffects[id]
-    if not v or (not v.chill and (ns.Procs[id] or ns.OnUse[id])) then return end
+    if not v or (v.onlyFamily and v.onlyFamily~=s.family) then return end
+    if not v.chill and not v.onlyFamily and (ns.Procs[id] or ns.OnUse[id]) then return end
     local damage=v.damage
     local chance,ppm=v.chance or 0,v.ppm or 0
     local magic=.83*s.magicTaken
@@ -55,6 +56,7 @@ end
 
 function ns.UseActions(s)
     if s.resourceBonus then s.regen=s.regen+s.resourceBonus/180 end
+    if s.beltRage then s.regen=s.regen+s.beltRage/180 end
     if not (s.natureUse or s.petUse or s.destruction) then return end
     for i,d in ipairs(s.actions) do
         local name=s.sources[i]
@@ -91,6 +93,9 @@ function ns.EquipmentBonus(s,c,a,id,slot)
     local v=ns.EquipmentEffects[id]
     if not v then return end
     local tank=c.model=="Protection" or c.model=="Prot Warrior" or c.model=="Feral Bear"
+    if v.rage and (c.class=="WARRIOR" or c.model=="Feral Bear") then
+        s.beltRage=v.rage
+    end
     if v.stationarySP then a[5]=a[5]+v.stationarySP end
     if v.executeCrit then
         local bonus=v.executeCrit*v.portion
