@@ -29,7 +29,7 @@ The scan runs in the game thread. The scheduler targets 6.5% of the previous fra
 
 Click the save icon beside the loadout on **General**, type a profile name (up to 24 characters) and press Enter or **Save**. Saving captures your currently equipped gear, enchants and talent ranks, even while a different profile is selected. Reusing an existing name requires **Replace** confirmation.
 
-Open the profile picker on **General** to switch between **Live** and your named profiles. Select a profile and reopen the picker to rename or delete it. Hover a profile to check its weapon, item count and captured talent points. Saved profiles are shared across characters on the same WoW account. The picker lists your own profiles first and shows each character and realm. Profile names are unique per character. Each character keeps its own selection and settings. Renaming or deleting a profile affects the shared copy.
+Open the **Loadout** dropdown on **General** to switch between **Live** and your named profiles. Select a profile and reopen the picker to rename or delete it. Hover a profile to check its weapon, item count and captured talent points. Saved profiles are shared across characters on the same WoW account. The picker lists your own profiles first and shows each character and realm. Profile names are unique per character. Each character keeps its own selection and settings. Renaming or deleting a profile affects the shared copy.
 
 Log into each character once to import its existing profiles. An older single snapshot migrates to **Profile 1**. To add an alt without saved profiles, save its loadout while playing that alt. These are snapshots and stay unchanged until you replace them.
 

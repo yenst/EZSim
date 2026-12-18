@@ -2,26 +2,35 @@ local _,ns=...
 local Theme=ns.Theme
 local PAGE=6
 
--- Created on first use and expanded inline under the General controls.
-function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close,refresh)
-    local panel=CreateFrame("Frame",nil,frame)
-    panel:SetPoint("TOPLEFT",12,-88)
-    panel:SetSize(448,164)
+-- Floating menu, independent of the General form's layout.
+function ns.CreateProfilePicker(source,button,text,boxed,setFont,close)
+    local popup=boxed(source,Theme.input,Theme.borderControl)
+    popup:Hide()
+    popup:SetPoint("TOPLEFT",source,"BOTTOMLEFT",0,-2)
+    popup:SetFrameStrata("FULLSCREEN_DIALOG")
+    popup:SetClampedToScreen(true)
+    popup:EnableMouse(true)
+    local panel=CreateFrame("Frame",nil,popup)
+    panel:SetAllPoints()
     panel:EnableMouseWheel(true)
+    local width=source:GetWidth()
     local ids,rows,page={}, {},1
     local action,pending
-    local heading=text(panel,11,Theme.muted)
+    local heading=text(panel,10,Theme.muted,"CENTER")
     local function choose(id)
         if ns.SelectProfile(id) then close() end
     end
-    local live=button(panel,"Live",66,22,function() choose(nil) end,nil,"Current gear and talents")
-    live:SetPoint("TOPLEFT",0,0)
-    heading:SetPoint("LEFT",live,"RIGHT",10,0)
+    local live=button(panel,"Live",width-8,24,function() choose(nil) end,nil,"Current gear and talents")
+    live:SetPoint("TOPLEFT",4,-4)
+    heading:SetPoint("BOTTOM",0,8)
     local prev,nextPage
     local function showPage(index)
         local pages=math.max(1,math.ceil(#ids/PAGE))
         page=math.max(1,math.min(index,pages))
-        heading:SetText(pages>1 and ("Profiles   "..page.." / "..pages) or "Profiles")
+        local count=math.min(PAGE,#ids-(page-1)*PAGE)
+        popup:SetSize(width,32+count*36+(ns.db.activeProfile and 26 or 0)+(pages>1 and 24 or 0))
+        heading:SetText(page.." / "..pages)
+        heading:SetShown(pages>1)
         prev:SetShown(pages>1)
         nextPage:SetShown(pages>1)
         prev:SetDisabled(page==1)
@@ -41,28 +50,31 @@ function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close,refresh)
     end
     prev=button(panel,"<",26,20,function() showPage(page-1) end)
     nextPage=button(panel,">",26,20,function() showPage(page+1) end)
-    prev:SetPoint("TOPLEFT",188,0)
-    nextPage:SetPoint("TOPLEFT",217,0)
+    prev:SetPoint("BOTTOMLEFT",4,4)
+    nextPage:SetPoint("BOTTOMRIGHT",-4,4)
     panel:SetScript("OnMouseWheel",function(_,d) showPage(page-d) end)
     for i=1,PAGE do
-        local row=button(panel,"Profile",221,38,function(self) choose(self.profile) end)
-        row:SetPoint("TOPLEFT",((i-1)%2)*227,-29-math.floor((i-1)/2)*42)
+        local row=button(panel,"Profile",width-8,34,function(self) choose(self.profile) end)
+        row:SetPoint("TOPLEFT",4,-30-(i-1)*36)
         row.label:ClearAllPoints()
-        row.label:SetPoint("TOPLEFT",9,-5)
-        row.label:SetWidth(203)
+        row.label:SetPoint("TOPLEFT",9,-3)
+        row.label:SetWidth(width-26)
         row.label:SetJustifyH("LEFT")
         row.ownerLabel=text(row,10,Theme.muted)
-        row.ownerLabel:SetPoint("BOTTOMLEFT",9,5)
-        row.ownerLabel:SetWidth(203)
+        row.ownerLabel:SetPoint("BOTTOMLEFT",9,3)
+        row.ownerLabel:SetWidth(width-26)
         rows[i]=row
     end
 
-    local prompt=text(panel,11,Theme.muted)
-    prompt:SetPoint("BOTTOMLEFT",0,32)
-    prompt:SetWidth(448)
-    local border=boxed(panel,Theme.input,Theme.borderControl)
-    border:SetPoint("BOTTOMLEFT",0,0)
-    border:SetSize(299,26)
+    local editor=CreateFrame("Frame",nil,popup)
+    editor:SetAllPoints()
+    local prompt=text(editor,11,Theme.muted)
+    prompt:SetPoint("TOPLEFT",8,-8)
+    prompt:SetWordWrap(true)
+    prompt:SetWidth(360)
+    local border=boxed(editor,Theme.input,Theme.borderControl)
+    border:SetPoint("BOTTOMLEFT",8,8)
+    border:SetSize(211,26)
     local box=CreateFrame("EditBox",nil,border)
     box:SetPoint("TOPLEFT",7,0)
     box:SetPoint("BOTTOMRIGHT",-7,0)
@@ -74,17 +86,11 @@ function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close,refresh)
     box:SetScript("OnTextChanged",function(self) hint:SetShown(self:GetText()=="") end)
     setFont(box,11)
     box:SetTextColor(unpack(Theme.text))
-    local submit,cancel
-    local function editor(show)
-        panel:SetHeight((show and 80 or 26)+42*math.ceil(math.min(#ids,PAGE)/2))
-        prompt:SetShown(show)
-        submit:SetShown(show)
-        cancel:SetShown(show)
-        border:SetShown(show)
-    end
+    local submit
     local function edit(mode)
-        editor(true)
-        refresh()
+        panel:Hide()
+        popup:SetSize(376,76)
+        editor:Show()
         action,pending=mode,nil
         local profile=ns.profiles[ns.db.activeProfile]
         local deleting=mode=="delete"
@@ -112,18 +118,28 @@ function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close,refresh)
             border:Hide()
         end
     end
-    submit=button(panel,"Save",78,26,accept)
-    submit:SetPoint("BOTTOMLEFT",305,0)
-    cancel=button(panel,"Close",59,26,close)
-    cancel:SetPoint("BOTTOMRIGHT",0,0)
-    local rename=button(panel,"Rename",72,20,function() edit("rename") end)
-    local delete=button(panel,"Delete",64,20,function() edit("delete") end)
-    rename:SetPoint("TOPRIGHT",-70,0)
-    delete:SetPoint("TOPRIGHT")
+    submit=button(editor,"Save",78,26,accept)
+    submit:SetPoint("BOTTOMLEFT",225,8)
+    local cancel=button(editor,"Close",59,26,close)
+    cancel:SetPoint("BOTTOMRIGHT",-8,8)
+    local rename=button(panel,"Rename",(width-12)/2,22,function() edit("rename") end)
+    local delete=button(panel,"Delete",(width-12)/2,22,function() edit("delete") end)
+    delete:SetPoint("LEFT",rename,"RIGHT",4,0)
     box:SetScript("OnEnterPressed",function() if not pending then accept() end end)
     box:SetScript("OnEscapePressed",close)
-    panel:SetScript("OnHide",function() box:ClearFocus() end)
-    function panel:Open(focus)
+    popup:SetScript("OnEvent",function(self)
+        if not self:IsMouseOver() and not source:IsMouseOver() then close() end
+    end)
+    popup:SetScript("OnHide",function(self)
+        self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+        box:ClearFocus()
+    end)
+    function popup:Open(focus)
+        self:Show()
+        self:RegisterEvent("GLOBAL_MOUSE_DOWN")
+        if focus then edit("save") return end
+        editor:Hide()
+        panel:Show()
         ids={}
         local active=ns.db.activeProfile
         for id in pairs(ns.profiles) do ids[#ids+1]=id end
@@ -142,10 +158,9 @@ function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close,refresh)
         live:SetSelected(not active)
         rename:SetShown(active~=nil)
         delete:SetShown(active~=nil)
-        editor(false)
-        self:Show()
+        rename:ClearAllPoints()
+        rename:SetPoint("BOTTOMLEFT",4,#ids>PAGE and 28 or 4)
         showPage(math.ceil(index/PAGE))
-        if focus or #ids==0 then edit("save") else box:ClearFocus() end
     end
-    return panel
+    return popup
 end

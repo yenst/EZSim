@@ -315,7 +315,7 @@ local function renderOptions()
     ui.resultsTab:SetSelected(not state.general)
     ui.generalTab:SetDisabled(state.running)
     ui.resultsTab:SetDisabled(not state.result or state.running)
-    local editing=state.picking or state.expanded
+    local editing=state.expanded
     local y=state.general and (editing and -78 or -110) or -82
     ui.divider:ClearAllPoints()
     ui.divider:SetPoint("TOPLEFT",PAD,y)
@@ -657,8 +657,7 @@ local function render()
         local h=82
         if state.general then
             h=178
-            if state.picking then h=88+ui.picker:GetHeight()+PAD
-            elseif state.expanded then h=88+ui.panel:GetHeight()+PAD end
+            if state.expanded then h=88+ui.panel:GetHeight()+PAD end
         elseif state.running or state.err then
             h=state.err and 142 or 122
         elseif state.result then
@@ -979,9 +978,9 @@ local function createWindow()
     local function openPicker(focus)
         if state.picking and not focus then closePicker() return end
         if not ui.picker then
-            ui.picker=ns.CreateProfilePicker(settings,button,text,boxed,setFont,closePicker,render)
+            ui.picker=ns.CreateProfilePicker(ui.source,button,text,boxed,setFont,closePicker)
         end
-        state.expanded=false
+        ui.compareBox:ClearFocus()
         state.picking=true
         ui.picker:Open(focus)
         render()

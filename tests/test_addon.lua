@@ -9,6 +9,7 @@ local function widget(name)
     return w
 end
 for op in ("SetTexture SetTexCoord SetVertexColor SetFont SetFrameLevel SetToplevel EnableMouseWheel SetSize SetWidth SetHeight SetPoint ClearAllPoints SetAllPoints SetColorTexture SetFontObject SetJustifyH SetWordWrap SetTextColor SetFrameStrata SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetTextInsets SetAutoFocus SetFocus SetMaxLetters HighlightText ClearFocus StartMoving StopMovingOrSizing RegisterEvent UnregisterEvent HookScript"):gmatch("%S+") do methods[op]=noop end
+function methods:IsMouseOver() return self.hovered end
 function methods:SetTexture(path) self.path=path end
 function methods:SetScript(key,fn) self.scripts[key]=fn end
 function methods:SetText(t) self.content=t end
@@ -265,7 +266,19 @@ local damageHeight=EZSimWindow.height
 click("General")
 assert(EZSimWindow.height==208)
 click("Profiles")
-assert(EZSimWindow.height==198) -- one row, no save editor
+assert(EZSimWindow.height==208)
+local menu
+for _,w in ipairs(frames) do
+    if w.parent and w.parent.tip=="Profiles" and w.scripts.OnEvent then menu=w end
+end
+assert(menu and visible(menu) and menu.width==menu.parent.width)
+menu.hovered=true
+menu.scripts.OnEvent(menu,"GLOBAL_MOUSE_DOWN")
+assert(visible(menu))
+menu.hovered=false
+menu.scripts.OnEvent(menu,"GLOBAL_MOUSE_DOWN")
+assert(not visible(menu) and EZSimWindow.height==208)
+click("Profiles")
 click("Profiles")
 click("Results")
 assert(EZSimWindow.height==damageHeight and not scheduler.scripts.OnUpdate)
