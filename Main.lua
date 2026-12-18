@@ -77,71 +77,118 @@ local function validProfile(p)
         and type(p.talents)=="table"
 end
 
-local function loadProfiles(db)
-    if type(db.profiles)~="table" then db.profiles={} end
-    for name,p in pairs(db.profiles) do
-        if type(name)~="string" or not validProfile(p) then db.profiles[name]=nil end
-    end
-    if validProfile(db.savedRet) then
-        local i=1
-        while db.profiles["Profile "..i] do i=i+1 end
-        local name="Profile "..i
-        db.profiles[name]=db.savedRet
-        if db.useSaved then db.activeProfile=name end
-    end
-    db.savedRet,db.useSaved=nil,nil
-    if not db.profiles[db.activeProfile] then db.activeProfile=nil end
+-- Stable account IDs let other characters keep their selection after a rename.
+local function allocateID()
+    EZSimAccount.serial=EZSimAccount.serial+1
+    return EZSimAccount.serial
 end
 
-function ns.SelectProfile(name)
-    local db=ns.db
-    if running or (name and not db.profiles[name]) then return false end
-    if db.activeProfile~=name then
-        db.activeProfile=name
+local function findProfile(owner,name)
+    for id,p in pairs(ns.profiles) do
+        if p.owner==owner and p.name:lower()==name:lower() then return id end
+    end
+end
+
+local function loadProfiles(db)
+    local guid=UnitGUID("player")
+    local player,realm=UnitName("player")
+    local _,race=UnitRace("player")
+    if not realm or realm=="" then realm=GetRealmName() end
+    if not guid or not player or not race or not realm or realm=="" then return false end
+    ns.owner,ns.character=guid,player.."-"..realm
+    EZSimAccount=EZSimAccount or {}
+    EZSimAccount.profiles=EZSimAccount.profiles or {}
+    ns.profiles=EZSimAccount.profiles
+    local serial=tonumber(EZSimAccount.serial) or 0
+    for id,p in pairs(ns.profiles) do
+        serial=math.max(serial,id)
+        if p.owner==guid then p.character=ns.character end
+    end
+    EZSimAccount.serial=serial
+
+    -- Old snapshots had no race field. Only their owning character can import them.
+    local legacy=db.profiles or {}
+    if validProfile(db.savedRet) then
+        local i=1
+        while legacy["Profile "..i] do i=i+1 end
+        local name="Profile "..i
+        legacy[name]=db.savedRet
+        if db.useSaved then db.activeProfile=name end
+    end
+    for name,p in pairs(legacy) do
+        if type(name)=="string" and validProfile(p) then
+            local label,i=name,1
+            while findProfile(guid,label) do
+                i=i+1
+                label=name.." "..i
+            end
+            local id=allocateID()
+            p.name,p.owner,p.character,p.race=label,guid,ns.character,race
+            ns.profiles[id]=p
+            if db.activeProfile==name then db.activeProfile=id end
+        end
+    end
+    db.profiles,db.savedRet,db.useSaved=nil,nil,nil
+    if not ns.profiles[db.activeProfile] then db.activeProfile=nil end
+    return true
+end
+
+function ns.ProfileLabel(id)
+    local p=ns.profiles[id]
+    if not p then return "Live" end
+    if p.owner==ns.owner then return p.name end
+    return p.character:match("^[^-]+").." · "..p.name
+end
+
+function ns.SelectProfile(id)
+    if running or (id and not ns.profiles[id]) then return false end
+    if ns.db.activeProfile~=id then
+        ns.db.activeProfile=id
         invalidate()
     end
     return true
 end
 
--- Save always reads live equipment, even when comparing against a profile.
+-- Saves always belong to the live character, even when viewing an alt.
 function ns.EditProfile(action,raw)
     if running then return nil,"Simulation in progress" end
-    local db=ns.db
-    local current=db.activeProfile
-    local name=(raw or ""):match("^%s*(.-)%s*$")
+    if not ns.owner then return nil,"Waiting for character information" end
+    local current=ns.db.activeProfile
+    local selected=ns.profiles[current]
     if action=="delete" then
-        if not current then return nil,"Select a profile" end
-        db.profiles[current]=nil
+        if not selected then return nil,"Select a profile" end
+        ns.profiles[current]=nil
         return ns.SelectProfile(nil)
     end
+    local name=(raw or ""):match("^%s*(.-)%s*$")
     if name=="" or name:find("[|%c]") or name:lower()=="live" then
         return nil,"Choose a different name"
     end
-    local existing
-    for key in pairs(db.profiles) do
-        if key:lower()==name:lower() then existing=key break end
-    end
     if action=="rename" then
-        if not current then return nil,"Select a profile" end
+        if not selected then return nil,"Select a profile" end
+        local existing=findProfile(selected.owner,name)
         if existing and existing~=current then return nil,"Name already in use" end
-        local profile=db.profiles[current]
-        db.profiles[current]=nil
-        db.profiles[name]=profile
-        return ns.SelectProfile(name)
+        selected.name=name
+        return true
     end
-    if action=="save" and existing then return nil,"Replace "..existing.."?",existing end
-    if action~="save" and (action~="replace" or existing~=name) then return nil,"Choose a profile" end
+    local existing=findProfile(ns.owner,name)
+    if action=="save" and existing then
+        local old=ns.profiles[existing]
+        return nil,"Replace "..old.name.." on "..old.character.."?",old.name
+    end
+    if action~="save" and (action~="replace" or not existing) then return nil,"Choose a profile" end
     local ok,c=pcall(ns.Snapshot,true)
     if not ok then return nil,tostring(c):gsub("^.-:%d+: ","") end
     if not c.gear[16] or not next(c.talents) then return nil,"Equip a weapon and load talents" end
-    local saved={links={},talents=c.talents}
+    local saved={links={},talents=c.talents,name=name,owner=ns.owner,character=ns.character,race=c.race}
     for slot,item in pairs(c.gear) do saved.links[slot]=item.link end
     if c.omitted then
         for slot in pairs(c.omitted) do saved.links[slot]=GetInventoryItemLink("player",slot) end
         print("EZSim – Saved with unsupported items. Estimates will be partial.")
     end
-    db.profiles[name]=saved
-    db.activeProfile=name
+    local id=existing or allocateID()
+    ns.profiles[id]=saved
+    ns.db.activeProfile=id
     invalidate()
     return true
 end
@@ -229,7 +276,7 @@ events:SetScript("OnEvent",function(self,event,addon)
         self:UnregisterEvent(event)
         local db=EZSimDB or {}
         db.preset=db.preset or "raid"
-        loadProfiles(db)
+        if not loadProfiles(db) then self:RegisterEvent("PLAYER_LOGIN") end
         db.mob=db.mob or (db.undead and 8 or 0)
         db.undead=nil
         db.family=db.family or 0
@@ -238,6 +285,9 @@ events:SetScript("OnEvent",function(self,event,addon)
         if db.consumables==nil then db.consumables=db.preset=="raid" end
         db.cap=math.max(100,math.min(500,math.floor((tonumber(db.cap) or 500)/100)*100))
         EZSimDB,ns.db=db,db
+    elseif event=="PLAYER_LOGIN" then
+        self:UnregisterEvent(event)
+        loadProfiles(ns.db)
     elseif (running or hasResult) and (event=="PLAYER_LEVEL_UP" or not ns.db.activeProfile) then
         invalidate()
     end

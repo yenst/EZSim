@@ -38,6 +38,8 @@ local function click(text)
     error("No button "..text)
 end
 GameTooltip,UIParent,SlashCmdList,UISpecialFrames=widget(),widget(),{},{}
+function UnitGUID() return "player-1" end
+function UnitName() return "Tester","Realm" end
 function UnitClass() return "Paladin","PALADIN" end
 function UnitLevel() return 60 end
 function UnitRace() return "Human","Human" end
@@ -84,6 +86,7 @@ end
 ItemRefTooltip=widget()
 function ItemRefTooltip:HookScript(key,fn) self.scripts[key]=fn end
 function ItemRefTooltip:GetItem() return "Drop",self.link end
+EZSimAccount=nil
 EZSimDB={undead=true,useSaved=true,savedRet={links={[16]="item:647:1900"},talents={Precision=2}}}
 local ns={}
 for path in io.lines("EZSim.toc") do
@@ -92,7 +95,11 @@ end
 local events=frames[1]
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 assert(#frames==1 and not events.scripts.OnUpdate)
-assert(ns.db.activeProfile=="Profile 1" and ns.Snapshot().talents.Precision==2)
+local function selected() return ns.profiles[ns.db.activeProfile] end
+local function named(name)
+    for _,p in pairs(ns.profiles) do if p.name==name then return p end end
+end
+assert(selected().name=="Profile 1" and ns.Snapshot().talents.Precision==2)
 assert(not ns.db.savedRet and not ns.db.useSaved)
 ns.SelectProfile(nil)
 local commission=ns.Snapshot()
@@ -300,7 +307,7 @@ for _,w in ipairs(widgets) do
 end
 editor:SetText("  Raid Ret  ")
 editor.scripts.OnEnterPressed(editor)
-assert(ns.db.activeProfile=="Raid Ret" and ns.db.profiles["Raid Ret"].links[16]=="item:647:1900")
+assert(selected().name=="Raid Ret" and named("Raid Ret").links[16]=="item:647:1900")
 equipped[16],equipped[17]="item:11684","item:99999999"
 C_ClassTalents.GetActiveConfigID=function() return nil end
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
@@ -316,13 +323,13 @@ assert(ns.Cached("item:280206"))
 click("Profiles")
 click("Live")
 assert(not ns.Cached("item:280206") and not pcall(ns.Snapshot))
-local previous=ns.db.profiles["Raid Ret"]
+local previous=named("Raid Ret")
 click("Save profile")
 editor:SetText("raid ret")
 click("Save")
-assert(ns.db.profiles["Raid Ret"]==previous and not ns.db.activeProfile)
+assert(named("Raid Ret")==previous and not ns.db.activeProfile)
 click("Replace")
-assert(ns.db.profiles["Raid Ret"]==previous)
+assert(named("Raid Ret")==previous)
 click("Close")
 click("Profiles")
 click("Raid Ret")
@@ -332,30 +339,30 @@ C_ClassTalents.GetActiveConfigID=function() return 7 end
 click("Save profile")
 editor:SetText("Tank")
 click("Save")
-assert(ns.db.activeProfile=="Tank" and ns.Snapshot().gear[16].id==11684)
+assert(selected().name=="Tank" and ns.Snapshot().gear[16].id==11684)
 click("Profiles")
 click("Rename")
 editor:SetText("Raid Ret")
 click("Apply")
-assert(ns.db.activeProfile=="Tank")
+assert(selected().name=="Tank")
 editor:SetText("Dungeon")
 click("Apply")
-assert(ns.db.activeProfile=="Dungeon" and not ns.db.profiles.Tank)
+assert(selected().name=="Dungeon" and not named("Tank"))
 click("Profiles")
 click("Delete")
 click("Confirm")
-assert(not ns.db.profiles.Dungeon and not ns.db.activeProfile)
+assert(not named("Dungeon") and not ns.db.activeProfile)
 assert(not ns.EditProfile("save","Live") and not ns.EditProfile("save","|cffffffff"))
 click("Save profile")
 editor:SetText("Raid Ret")
 click("Save")
 click("Replace")
-assert(ns.Snapshot().gear[16].id==11684 and previous~=ns.db.profiles["Raid Ret"])
+assert(ns.Snapshot().gear[16].id==11684 and previous~=named("Raid Ret"))
 for i=1,7 do assert(ns.EditProfile("save","Build "..i)) end
 click("Profiles")
 click("<")
 click("Build 1")
-assert(ns.db.activeProfile=="Build 1")
+assert(selected().name=="Build 1")
 click("Profiles")
 click("Live")
 equipped[16]="item:647:1900"
@@ -379,4 +386,48 @@ assert(not ns.Cached("item:13098") and EZSimDB.consumables==false)
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 assert(ns.Snapshot().consumables==false and not scheduler.scripts.OnUpdate)
 click("Consumables")
-print("Manifest, UI, minimized scans, combat, cache, cancellation and hover binding passed")
+-- Each login loads its own settings alongside the same account archive.
+local mainDB=EZSimDB
+local mainGUID,mainName,mainRace=UnitGUID,UnitName,UnitRace
+local mainID=mainDB.activeProfile
+assert(not mainID and mainDB.profiles==nil)
+local altDB={preset="self",activeProfile="Raid Ret",profiles={
+    ["Raid Ret"]={links={[16]="item:647:1900"},talents={Precision=3}},
+}}
+EZSimDB=altDB
+function UnitGUID() return nil end
+function UnitName() return "Alt","Second Realm" end
+function UnitRace() return "Undead","Scourge" end
+events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
+assert(altDB.profiles)
+function UnitGUID() return "player-2" end
+events.scripts.OnEvent(events,"PLAYER_LOGIN")
+local altID=altDB.activeProfile
+assert(altID and not altDB.profiles and selected().owner=="player-2")
+assert(selected().character=="Alt-Second Realm" and ns.Build(ns.Snapshot()).touch)
+local serial=EZSimAccount.serial
+events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
+assert(EZSimAccount.serial==serial and altDB.activeProfile==altID)
+EZSimDB=mainDB
+UnitGUID,UnitName,UnitRace=mainGUID,mainName,mainRace
+events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
+assert(mainDB.preset=="raid" and not mainDB.activeProfile)
+assert(ns.SelectProfile(altID) and ns.ProfileLabel(altID)=="Alt · Raid Ret")
+local alt=ns.Snapshot()
+assert(alt.race=="Scourge" and alt.gear[16].enchant==1900 and alt.talents.Precision==3)
+assert(ns.Build(alt).touch and alt.preset=="raid" and not ns.Build(ns.Snapshot(true)).touch)
+local class,level=UnitClass,UnitLevel
+function UnitClass() return "Mage","MAGE" end
+function UnitLevel() return 20 end
+assert(ns.Snapshot().race=="Scourge" and not pcall(ns.Snapshot,true))
+UnitClass,UnitLevel=class,level
+assert(ns.EditProfile("rename","Alt raid"))
+assert(ns.EditProfile("save","Alt raid"))
+assert(selected().owner=="player-1" and ns.profiles[altID].owner=="player-2")
+assert(ns.SelectProfile(altID))
+assert(ns.EditProfile("delete"))
+assert(not ns.profiles[altID] and named("Alt raid").owner=="player-1")
+EZSimDB=altDB
+events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
+assert(not altDB.activeProfile and altDB.preset=="self")
+print("Manifest, UI, cross-character profiles, combat, cache and hover binding passed")

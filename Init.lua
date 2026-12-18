@@ -1,3 +1,4 @@
 local name, ns = ...
 ns.ADDON = name
-ns.db = {profiles={},preset="raid",mob=0,family=0,areas={},consumables=true,cap=500}
+ns.profiles = {}
+ns.db = {preset="raid",mob=0,family=0,areas={},consumables=true,cap=500}

@@ -9,18 +9,18 @@ function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close)
     panel:SetPoint("TOPLEFT",12,-40)
     panel:SetSize(448,164)
     panel:EnableMouseWheel(true)
-    local names,rows,page={}, {},1
+    local ids,rows,page={}, {},1
     local action,pending
     local heading=text(panel,11,Theme.muted)
-    local function choose(name)
-        if ns.SelectProfile(name) then close() end
+    local function choose(id)
+        if ns.SelectProfile(id) then close() end
     end
     local live=button(panel,"Live",66,22,function() choose(nil) end,nil,"Current gear and talents")
     live:SetPoint("TOPLEFT",0,0)
     heading:SetPoint("LEFT",live,"RIGHT",10,0)
     local prev,nextPage
     local function showPage(index)
-        local pages=math.max(1,math.ceil(#names/PAGE))
+        local pages=math.max(1,math.ceil(#ids/PAGE))
         page=math.max(1,math.min(index,pages))
         heading:SetText(pages>1 and ("Profiles   "..page.." / "..pages) or "Profiles")
         prev:SetShown(pages>1)
@@ -28,13 +28,15 @@ function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close)
         prev:SetDisabled(page==1)
         nextPage:SetDisabled(page==pages)
         for i,row in ipairs(rows) do
-            local name=names[(page-1)*PAGE+i]
-            row.profile=name
-            row:SetShown(name~=nil)
-            if name then
-                row.label:SetText(name)
-                row.tip=name
-                row:SetSelected(name==ns.db.activeProfile)
+            local id=ids[(page-1)*PAGE+i]
+            local profile=ns.profiles[id]
+            row.profile=id
+            row:SetShown(profile~=nil)
+            if profile then
+                row.label:SetText(profile.name)
+                row.ownerLabel:SetText(profile.character)
+                row.tip=profile.name
+                row:SetSelected(id==ns.db.activeProfile)
             end
         end
     end
@@ -44,8 +46,15 @@ function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close)
     nextPage:SetPoint("TOPLEFT",217,0)
     panel:SetScript("OnMouseWheel",function(_,d) showPage(page-d) end)
     for i=1,PAGE do
-        local row=button(panel,"Profile",221,24,function(self) choose(self.profile) end)
-        row:SetPoint("TOPLEFT",((i-1)%2)*227,-29-math.floor((i-1)/2)*28)
+        local row=button(panel,"Profile",221,38,function(self) choose(self.profile) end)
+        row:SetPoint("TOPLEFT",((i-1)%2)*227,-29-math.floor((i-1)/2)*42)
+        row.label:ClearAllPoints()
+        row.label:SetPoint("TOPLEFT",9,-5)
+        row.label:SetWidth(203)
+        row.label:SetJustifyH("LEFT")
+        row.ownerLabel=text(row,10,Theme.muted)
+        row.ownerLabel:SetPoint("BOTTOMLEFT",9,5)
+        row.ownerLabel:SetWidth(203)
         rows[i]=row
     end
 
@@ -69,16 +78,16 @@ function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close)
     local submit
     local function edit(mode)
         action,pending=mode,nil
-        local name=ns.db.activeProfile
+        local profile=ns.profiles[ns.db.activeProfile]
         local deleting=mode=="delete"
         border:SetShown(not deleting)
         if deleting then
             box:ClearFocus()
-            prompt:SetText("Delete "..name.."?")
+            prompt:SetText("Delete "..profile.name.." on "..profile.character.."?")
             submit.label:SetText("Confirm")
         else
-            box:SetText(mode=="rename" and name or "")
-            prompt:SetText(mode=="rename" and "Rename profile" or "Save current gear and talents as")
+            box:SetText(mode=="rename" and profile.name or "")
+            prompt:SetText(mode=="rename" and "Rename profile" or "Save "..(ns.character or "live").." gear and talents as")
             submit.label:SetText(mode=="rename" and "Apply" or "Save")
             box:SetFocus()
             box:HighlightText()
@@ -107,20 +116,29 @@ function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close)
     box:SetScript("OnEscapePressed",close)
     panel:SetScript("OnHide",function() box:ClearFocus() end)
     function panel:Open(focus)
-        names={}
+        ids={}
         local active=ns.db.activeProfile
-        for name in pairs(ns.db.profiles) do names[#names+1]=name end
-        table.sort(names,function(a,b) return a:lower()<b:lower() end)
+        for id in pairs(ns.profiles) do ids[#ids+1]=id end
+        table.sort(ids,function(a,b)
+            local x,y=ns.profiles[a],ns.profiles[b]
+            if x.owner~=y.owner then
+                if x.owner==ns.owner then return true end
+                if y.owner==ns.owner then return false end
+                if x.character~=y.character then return x.character<y.character end
+                return x.owner<y.owner
+            end
+            return x.name:lower()<y.name:lower()
+        end)
         local index=1
-        for i,name in ipairs(names) do if name==active then index=i end end
+        for i,id in ipairs(ids) do if id==active then index=i end end
         live:SetSelected(not active)
         rename:SetShown(active~=nil)
         delete:SetShown(active~=nil)
-        self:SetHeight(80+28*math.ceil(math.min(#names,PAGE)/2))
+        self:SetHeight(80+42*math.ceil(math.min(#ids,PAGE)/2))
         self:Show()
         showPage(math.ceil(index/PAGE))
         edit("save")
-        if not focus and #names>0 then box:ClearFocus() end
+        if not focus and #ids>0 then box:ClearFocus() end
     end
     return panel
 end

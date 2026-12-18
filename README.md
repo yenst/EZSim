@@ -26,9 +26,11 @@ The scan runs in the game thread. The scheduler targets 6.5% of the previous fra
 
 Click the save icon in the header, type a profile name (up to 24 characters) and press Enter or **Save**. Saving captures your currently equipped gear, enchants and talent ranks, even while a different profile is selected. Reusing an existing name requires **Replace** confirmation.
 
-Open the header picker to switch between **Live** and your named profiles. Select a profile and reopen the picker to rename or delete it. Hover a profile to check its weapon, item count and captured talent points. The profiles and active selection persist per character. An older single snapshot migrates to **Profile 1**.
+Open the header picker to switch between **Live** and your named profiles. Select a profile and reopen the picker to rename or delete it. Hover a profile to check its weapon, item count and captured talent points. Saved profiles are shared across characters on the same WoW account. The picker lists your own profiles first and shows each character and realm. Profile names are unique per character. Each character keeps its own selection and settings. Renaming or deleting a profile affects the shared copy.
 
-Use a profile for drop comparisons, bag scans, damage or gain simulations while playing another spec. Buffs, consumables and encounter settings stay adjustable. Profiles can store different Paladin builds. The simulator still uses the Retribution damage model for all of them.
+Log into each character once to import its existing profiles. An older single snapshot migrates to **Profile 1**. To add an alt without saved profiles, save its loadout while playing that alt. These are snapshots and stay unchanged until you replace them.
+
+Use a profile for drop comparisons, bag scans, damage or gain simulations while playing another spec or character. The simulation uses the saved character’s race, equipment and talents. Bag scans check the logged-in character’s bags. Buffs, consumables and encounter settings stay adjustable. Profiles can store different Paladin builds. The simulator still uses the Retribution damage model for all of them.
 
 ## Encounter settings
 

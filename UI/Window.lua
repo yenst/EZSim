@@ -70,7 +70,7 @@ local function formatDelta(delta, percent, ci)
     if ci and ci > 0 then
         text = text .. format(" %s±%.1f|r", MUTED_HEX, ci)
     end
-    if ns.db.activeProfile then text=text.."  "..MUTED_HEX..ns.db.activeProfile.."|r" end
+    if ns.db.activeProfile then text=text.."  "..MUTED_HEX..ns.ProfileLabel(ns.db.activeProfile).."|r" end
     return text
 end
 
@@ -172,8 +172,9 @@ local function showButtonTip(btn)
     local suffix = btn.toggle and (btn.selected and "  ·  On" or "  ·  Off") or ""
     GameTooltip:SetText(btn.tip..suffix)
     if btn.reason then GameTooltip:AddLine(btn.reason,1,1,1,true) end
-    local saved=ns.db.profiles[btn.profile]
+    local saved=ns.profiles[btn.profile]
     if saved then
+        GameTooltip:AddLine(saved.character,.8,.8,.8)
         GameTooltip:AddLine(saved.links[16],1,1,1,true)
         local items,points=0,0
         for _ in pairs(saved.links) do items=items+1 end
@@ -300,7 +301,7 @@ local function renderConditions()
 end
 
 local function renderOptions()
-    ui.source.label:SetText(ns.db.activeProfile or "Live")
+    ui.source.label:SetText(ns.ProfileLabel(ns.db.activeProfile))
     ui.source.profile=ns.db.activeProfile
     ui.source:SetSelected(state.picking or ns.db.activeProfile~=nil)
     ui.source:SetDisabled(state.running)
