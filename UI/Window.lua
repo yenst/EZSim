@@ -475,6 +475,7 @@ local function rowDeltaText(row)
 end
 
 local spellIDs = {
+    ["Force Reactive Disk"]=22600, ["Siphon Health"]=18652, ["Swift Judgement"]=1310994,
     ["Instant Poison"]=11337, ["Deadly Poison"]=11354, Garrote=11290,
     ["Hand of Justice"]=15600, Ironfoe=1301046, ["Hack and Slash"]=13960,
     ["Auto Shot"]=75, ["Off hand"]=6603, White=6603, Righteousness=20293, Command=20920, Fury=20423,

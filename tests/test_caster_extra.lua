@@ -44,3 +44,10 @@ base,pierced=spells(ele,0),spells(ele,15)
 equal(pierced["Searing Totem"].amount,base["Searing Totem"].amount)
 assert(pierced["Flame Shock"].amount>base["Flame Shock"].amount)
 print("Caster hit cap, binary hit, piercing and periodic damage passed")
+local gnome=ns.Build(mage)
+local intel=ns.RaceStats.GNOME.Intellect
+mage.race="Neutral"
+local neutral=ns.Build(mage)
+equal(gnome.pool,(neutral.pool+15*intel)*1.05)
+assert(gnome.priority[1].cost<neutral.priority[1].cost)
+print("Expansive Mind and Eureka passed")

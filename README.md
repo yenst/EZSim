@@ -124,7 +124,7 @@ lua5.1 tools/swaps.lua "$out/swaps.tsv"
 
 The sample uses 160 evenly spaced eligible item IDs per model, the first available slot and no new enchant. Each comparison uses the unbuffed profile. The Lua quick comparison runs 100 fights. WoWSims uses its test settings of 20 fights. The report separates absolute DPS error from the direction of changes of at least 5% in WoWSims. Most sampled items are downgrades, so upgrades are counted separately.
 
-On the pinned revision, 2,105 of 2,240 swaps were within 5% absolute DPS. Elemental accounted for 39 misses and Rogue for 36. The worst miss was 9.6% for Protection Paladin replacing a shield with item 22319. All 619 reference changes of at least 5% had the same direction, including 31 upgrades. This sample excludes close calls from the direction score. The combat models were iterated using these examples, so this is a regression check and cannot establish accuracy for unseen builds.
+On the pinned revision, 2,206 of 2,240 swaps were within 5% absolute DPS. Rogue and Elemental each passed all 160 swaps. The worst miss was 8.6% for Enhancement with item 17780. All 619 reference changes of at least 5% had the same direction, including 31 upgrades. This sample excludes close calls from the direction score. The combat models were iterated using these examples, so this is a regression check and cannot establish accuracy for unseen builds.
 
 Data and reference fixtures derive from [WoWSims Forever](https://github.com/wowsims/forever) under the [upstream MIT license](LICENSE-WoWSims). Data/Meta.lua pins the revision and hashes of custom effect sources. Review changes reported by the harvester against Data/CustomEffects.lua.
 

@@ -1,5 +1,7 @@
 # EZSim 0.9.7
 
+- Correct Chain Lightning timing, Eviscerate modifiers, Fireball burns and Gnome resource caps.
+- Improve shield swaps for Protection Paladins and Warriors and reduce time spent processing swings and poisons.
 - Model Rogue poisons, Thistle Tea, Garrote and Eviscerate ranks. Resave older Rogue profiles to pick up the book rank.
 - Update caster hit and spell piercing, Retribution mana refunds and Feral energy refunds.
 - Account for extra attacks, temporary stats and Grimstitch set bonuses.

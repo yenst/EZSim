@@ -119,12 +119,14 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         ap=ap+2*floor(str*pct("Divine Strength"))
     end
     local crit=a[18]/1400+raid("crit",.03)+pct("Nature's Majesty")
+    -- Human racial in sim/core/racials.go applies to physical and spell crit.
+    if (class=="ROGUE" or model=="Protection") and c.race=="Human" then crit=crit+.01 end
     local haste=1+a[19]/1000+a[60]/100
     local sp=a[5]+.15*rank("Mental Quickness")*ap
     if c.race=="Orc" and model=="Enhancement" then sp=sp*(1+.1*30/180) end
     local meleeCrit=crit+b.PhysicalCritPercent/100+agi*b.CritPerAgiMaxLevel+a[54]/100
         +.01*(rank("Malice")+rank("Thundering Strikes")+rank("Cruelty"))+pct("Sharpened Claws")+pct("Lethal Attacks")
-    if class=="ROGUE" then
+    if class=="ROGUE" or model=="Protection" then
         local aura=meleeCrit-b.PhysicalCritPercent/100-agi*b.CritPerAgiMaxLevel
         meleeCrit=max(0,meleeCrit-.03-min(.018,max(0,aura)))
     end
@@ -158,8 +160,9 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     local enchant=ns.CasterEffects[mh.enchant]
     if enchant and enchant.revelation then spellCrit=spellCrit+(1-spellCrit)*enchant.revelation end
     local resist=max(0,.17-hit-(a[49]+a[53])/100-pct("Shadow Focus"))
-    -- Expose (2250), Faerie Fire (505) and Recklessness (505).
-    local raidArmor=class=="ROGUE" and 3260 or 3360
+    -- Go uses only the strongest major and minor armor reduction.
+    -- Faerie Fire and Recklessness share MinorArmorReduction.
+    local raidArmor=(class=="ROGUE" or model=="Protection") and 2755 or 3360
     local physical=5500/(5500+max(0,3731-raid("armor",raidArmor)-party("armor",2250)-a[20]))
     if class=="ROGUE" and (main[4]==4 or dual and off[4]==4) then
         local armor=3731-raid("armor",raidArmor)-party("armor",2250)
@@ -191,6 +194,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     local energy=cat or class=="ROGUE"
     local rage=bear or class=="WARRIOR"
     s.pool=(energy or rage) and 100 or b.Mana+15*int-280+a[30]
+    -- Expansive Mind increases the resource cap, not Intellect.
+    if c.race=="Gnome" and (class=="MAGE" or class=="PRIEST" or class=="WARLOCK" or class=="WARRIOR") then
+        s.pool=s.pool*1.05
+    end
     s.start=rage and 20 or s.pool
     s.regen=energy and 10 or rage and 0 or a[31]/5+raid("mana",58)+party("mana",17)
     if not energy and not rage then
@@ -234,7 +241,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         s.regen=s.regen+20/60+rank("Anger Management")/3+talentValue("Improved Berserker Rage")/300
             +rank("Reckless Swings")*4*5/15
     elseif class=="ROGUE" then
-        s.pool=100+talentValue("Vigor")
+        s.pool=(100+talentValue("Vigor"))*(c.race=="Gnome" and 1.05 or 1)
         s.start=s.pool
         -- The Combat SS reference never activates Adrenaline Rush.
     end
@@ -428,7 +435,6 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 end
             end
             if chest then s.restore=s.restore+(chest.mana or 0) end
-            if c.race=="Gnome" then sp=sp*(1+.1*16/180) end
             local fireStart=#s.actions+1
             if rank("Pyroblast")>0 and rank("Heating Up")>0 then
                 local pyro=spell(18809,7,12,-ranks[18809][3])
@@ -440,7 +446,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             -- Approximate repeated Scorch fillers and average Fire Vulnerability stacks.
             local scorch=attack("Scorch",181.4+.429*(sp+a[7]),6,150,1.5,true)
             scorch.crit=scorch.crit+pct("Incineration")
-            local ball=attack("Fireball",(451+sp+a[7])*pierce+14,0,395,3.5+talentValue("Accelerant")/1000,true)
+            -- Rank 11 burns for 14 every two seconds over eight seconds.
+            local ball=attack("Fireball",(451+sp+a[7])*pierce+4*14,0,395,3.5+talentValue("Accelerant")/1000,true)
             ball.directScaled=true
             local vulnerability=1+.03*5*pct("Improved Scorch")
             for i=fireStart,#s.actions do
@@ -553,6 +560,11 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         local mastery=rank("Lightning Mastery")*15*2/180
         local cast=talentValue("Elemental Alacrity")/1000-.5*mastery
         local chain=spell(10605,10,6,cast)
+        -- Go starts the cooldown on cast completion. The single-target
+        -- APL checks Chain Lightning before refreshing Flame Shock.
+        chain.cd=chain.cd+chain.cast
+        table.insert(s.actions,1,table.remove(s.actions))
+        table.insert(s.sources,1,table.remove(s.sources))
         local bolt=spell(15208,10,0,cast)
         chain.bonus,bolt.bonus=.5+.1*rank("Elemental Fury"),.5+.1*rank("Elemental Fury")
         bolt.crit=bolt.crit+.05*rank("Call of Thunder")
@@ -591,30 +603,58 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     elseif model=="Protection" then
         local fury=ranks[20418][5]
         local sworn=shield and rank("Shieldsworn")>0
-        local strikeRate=(1-miss)/(sworn and 6 or 10)
+        local strikeCD=10-4*rank("Shieldsworn")
+        local strikeRate=(1-miss)/strikeCD
         local blocks=shield and (.05+.30*rank("Holy Shield"))/2 or 0
         local reckon=blocks*pct("Reckoning")
         if reckon>0 then passive("Reckoning",swing,1/reckon) end
         local sealRate=(1-miss)*(haste/speed+reckon)+strikeRate
-        local seal=passive("Seal of Fury",(fury[1]+fury[2]*(sp+a[9]))*(1+pct("Improved Seals")),1/sealRate,true)
-        seal.miss,seal.crit=0,meleeCrit
+        -- Pay for each 30s seal. Credit expected hits over the remaining
+        -- duration, so running out of mana also interrupts seal damage.
+        local seal=attack("Seal of Fury",(fury[1]+fury[2]*(sp+a[9]))*(1+pct("Improved Seals"))*30*sealRate,30,200,0,true)
+        seal.miss,seal.crit,seal.dot=0,meleeCrit,30
+        local secondary=slot==17 and replacement or c.gear[17]
+        local disk=shield and ns.BlockDamage[secondary.id]
+        if disk then passive("Force Reactive Disk",disk,1/blocks,true) end
+        local siphon=ns.SiphonHealth[mh.id]
+        if siphon then
+            local rate=siphon.ppm/60*speed*sealRate
+            passive("Siphon Health",siphon.damage,1/rate,true).crit=0
+        end
         s.regen=s.regen+.04*s.pool*(blocks+(sworn and strikeRate or 0))*pct("Shield Specialization",2)
         local judge=spell(20414,9,10-rank("Improved Judgement"))
-        judge.cost=91
+        -- Fury uses ranged hit and crit. Swift Judgement has its own
+        -- one-minute cooldown and consumes neither mana nor a GCD.
+        judge.cost,judge.lock=91,0
+        judge.amount=judge.amount*(1+pct("Improved Seals"))
+        judge.miss,judge.crit,judge.bonus=max(0,missBase),meleeCrit,1
+        if rank("Swift Judgement")>0 then
+            local swift=passive("Swift Judgement",judge.amount/s.magicTaken,60,true)
+            swift.miss,swift.crit,swift.bonus=judge.miss,judge.crit,1
+        end
         spell(20924,9,8).amount=(30+.042*(sp+a[9]))*8*s.magicTaken
         if shield and rank("Holy Shield")>0 then
             local holy=spell(1239570,9,10,0,6)
             holy.amount=holy.amount*10*(blocks+(sworn and strikeRate or 0))
         end
-        local strike=spell(10333,9,10-4*rank("Shieldsworn"))
-        strike.amount=strike.amount+.5*swing*s.magicTaken
-        strike.miss,strike.crit=miss,meleeCrit
+        local strike=spell(10333,9,strikeCD)
+        local normalized=swing+((s.two and 3.3 or 2.4)-speed)*ap/14
+        -- Holy Strike halves weapon, flat and personal spell power together.
+        -- The opening Crusader judgement contributes the full coefficient.
+        local relic=slot==18 and replacement or c.gear[18]
+        local jotc=ns.Spells[20303][1][1]+(relic and relic.id==23203 and 33 or 0)
+        strike.amount=.5*(strike.amount+normalized*s.magicTaken)+ranks[10333][5][2]*jotc
+        strike.miss,strike.crit,strike.bonus=miss,meleeCrit,1
         passive("Retribution Aura",20,2,true)
         if s.exorcism then spell(10314,9,15) end
     elseif class=="WARRIOR" then
         local prot=model=="Prot Warrior"
-        local rend=attack("Rend",(21+.02*ap)*7*(1+pct("Improved Rend"))/physical,21,10)
-        rend.dot=21
+        -- In the Protection APL a zero off-hand swing timer gates Rend
+        -- behind Shield Slam's cooldown. Without a shield it never starts.
+        if not prot or shield or dual or rank("Shield Slam")==0 then
+            local rend=attack("Rend",(21+.02*ap)*7*(1+pct("Improved Rend"))/physical,21,10)
+            rend.dot=21
+        end
         if rank("Reckless Swings")>0 then attack("Reckless Swings",0,15,0).lock=1 end
         -- When Sunder falls off, restart the five-stack sequence.
         if raid("armor",3360)==0 and party("armor",2250)==0 then
@@ -659,7 +699,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         for i,d in ipairs(s.actions) do
             local name=s.sources[i]
             if d.amount>0 and not d.dot and name~="Gear procs" then
-                d.amount=d.amount+raid("arthas",8)
+                -- Gift of Arthas is applied before armor in spell_result.go.
+                d.amount=d.amount+raid("arthas",8)*(class=="ROGUE" and physical or 1)
                 if name~="Off hand" and name~="Windfury" then d.wind=wf end
             end
         end
@@ -680,7 +721,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             d.amount=d.amount*(1+pct("Naturalist",2))
             if (cat or bear) and (not d.passive or d.trigger or d.bleedStacks) then d.bonus=d.bonus+pct("Natural Instinct") end
         elseif not d.passive and class=="MAGE" then
-            d.cost=d.cost*(1-.02*rank("Arcane Concentration"))
+            -- Eureka! (1259817) lasts 8s with two uses in 180s.
+            local eureka=c.race=="Gnome" and .1*16/180 or 0
+            d.amount=d.amount*(1+eureka)
+            d.cost=d.cost*(1-.02*rank("Arcane Concentration"))*(1-eureka)
             if s.bonuses["Sorcerer's Regalia 4pc"] or s.bonuses["Magister's Regalia 5pc"] then
                 d.cost=max(0,d.cost-200*.05)
             end
@@ -790,45 +834,30 @@ end
 
 -- Go copies the main-hand swing immediately after a landed melee hit.
 -- Use a separate stream so adding a proc preserves the paired rotation rolls.
-local function onHit(s,d,time,totals)
-    local damage=0
-    local poisons=s.poisons
-    if poisons then
-        damage=ns.PoisonHit(poisons,time,d.offhand)
-        if totals and damage>0 then
-            local index=d.offhand and poisons.off or poisons.main
-            totals[index]=(totals[index] or 0)+damage/s.duration
-        end
-    end
-    if d.ppmDamage then
-        damage=damage+d.ppmDamage
-        if totals then totals[s.ppmIndex]=(totals[s.ppmIndex] or 0)+d.ppmDamage/s.duration end
-    end
+local function extraAttacks(s,d,time,totals,damage)
     local extras=s.extra
-    if extras then
-        local seed,white=s.extraSeed,s.white
-        for i=1,#extras do
-            local p=extras[i]
-            if time>=p.ready and (not p.hack or d.sword) then
-                seed=seed*16807%M
-                if seed/M<p.chance then
-                    p.ready=time+p.icd
-                    for j=1,p.extra do
-                        seed=seed*16807%M
-                        local roll=seed/M
-                        if roll>=white.miss then
-                            local amount=white.amount
-                            if roll<white.glanceRoll then amount=amount*.65
-                            elseif roll>white.critRoll then amount=amount*white.critFactor end
-                            damage=damage+amount
-                            if totals then totals[p.index]=(totals[p.index] or 0)+amount/s.duration end
-                        end
+    local seed,white=s.extraSeed,s.white
+    for i=1,#extras do
+        local p=extras[i]
+        if time>=p.ready and (not p.hack or d.sword) then
+            seed=seed*16807%M
+            if seed/M<p.chance then
+                p.ready=time+p.icd
+                for j=1,p.extra do
+                    seed=seed*16807%M
+                    local roll=seed/M
+                    if roll>=white.miss then
+                        local amount=white.amount
+                        if roll<white.glanceRoll then amount=amount*.65
+                        elseif roll>white.critRoll then amount=amount*white.critFactor end
+                        damage=damage+amount
+                        if totals then totals[p.index]=(totals[p.index] or 0)+amount/s.duration end
                     end
                 end
             end
         end
-        s.extraSeed=seed
     end
+    s.extraSeed=seed
     return damage
 end
 
@@ -857,6 +886,17 @@ function ns.DamageFight(s,seed,totals)
     local itemThreshold=rest and max(lowPower,pool-1100) or -1
     local nclocks,ncasts=#clocks,#priority
     local builderCost,shank=s.builderCost,s.shank
+    -- Cache the common swing and proc clocks in priority order. Additional
+    -- guardians and item timers use the same tie rule in the overflow loop.
+    local c1,c2,c3,c4,c5=clocks[1],clocks[2],clocks[3],clocks[4],clocks[5]
+    -- Cache independent hand streams. Only successful Deadly procs
+    -- need the tick and stack calculations.
+    local poison=s.poisons
+    local instantSeed,deadlySeed,instantChance,deadlyChance
+    if poison then
+        instantSeed,deadlySeed=poison.instantSeed,poison.deadlySeed
+        instantChance,deadlyChance=poison.instantChance,poison.deadlyChance
+    end
     while time<duration do
         if tea and power<=pool-100 then
             power=power+100
@@ -882,9 +922,16 @@ function ns.DamageFight(s,seed,totals)
             end
         end
         local wake,index=duration,nil
-        for i=1,nclocks do
-            local d=clocks[i]
-            if d.ready<wake then index,wake=d.index,d.ready end
+        if c1 and c1.ready<wake then index,wake=c1.index,c1.ready end
+        if c2 and c2.ready<wake then index,wake=c2.index,c2.ready end
+        if c3 and c3.ready<wake then index,wake=c3.index,c3.ready end
+        if c4 and c4.ready<wake then index,wake=c4.index,c4.ready end
+        if c5 and c5.ready<wake then index,wake=c5.index,c5.ready end
+        if nclocks>5 then
+            for i=6,nclocks do
+                local d=clocks[i]
+                if d.ready<wake then index,wake=d.index,d.ready end
+            end
         end
         -- Swings during a global cooldown cannot change which cast is due yet.
         if gcd<=wake then
@@ -932,6 +979,7 @@ function ns.DamageFight(s,seed,totals)
             local d=actions[index]
             -- Ordinary swings, totems and scheduled procs have no resource or
             -- rotation side effects. Keep these out of the spell resolver.
+            local landed
             if d.simple then
                 if time<sliceEnd and d.swing then
                     d.ready=time+swingDelay(d.cd,sliceEnd-time,s.sliceHaste)
@@ -946,9 +994,7 @@ function ns.DamageFight(s,seed,totals)
                         seed=seed*16807%M
                         if seed/M<.2 then actions[d.wind].ready=time wind=time+(s.windICD or 3) end
                     end
-                    if d.onHit then sum=sum+onHit(s,d,time,totals) end
-                    sum=sum+amount
-                    if totals then totals[index]=(totals[index] or 0)+amount/duration end
+                    landed=amount
                 end
             elseif d.slice then
                 power=power-d.cost
@@ -1030,15 +1076,13 @@ function ns.DamageFight(s,seed,totals)
                     end
                     if d.rage then
                         power=power+d.rage*(critical and 2 or 1)
-                        if power>100 then power=100 end
+                        if power>pool then power=pool end
                     end
                     if d.wind and time>=wind then
                         seed=seed*16807%M
                         if seed/M<.2 then actions[d.wind].ready=time wind=time+(s.windICD or 3) end
                     end
-                    if d.onHit then sum=sum+onHit(s,d,time,totals) end
-                    sum=sum+amount
-                    if totals then totals[index]=(totals[index] or 0)+amount/duration end
+                    landed=amount
                 elseif d.missRefund and roll<d.miss then
                     power=min(pool,power+d.missRefund)
                 end
@@ -1047,6 +1091,32 @@ function ns.DamageFight(s,seed,totals)
                     if shank and shank.ready<ready then ready=shank.ready end
                     if ready>gcd then gcd=ready end
                 end
+            end
+            if landed then
+                if d.onHit then
+                    local damage=0
+                    if poison then
+                        if d.offhand then
+                            deadlySeed=deadlySeed*48271%M
+                            if deadlySeed<deadlyChance then damage=ns.DeadlyTrigger(poison,time) end
+                        else
+                            instantSeed=instantSeed*48271%M
+                            if instantSeed<instantChance then damage=poison.instant end
+                        end
+                        if totals and damage>0 then
+                            local source=d.offhand and poison.off or poison.main
+                            totals[source]=(totals[source] or 0)+damage/duration
+                        end
+                    end
+                    if d.ppmDamage then
+                        damage=damage+d.ppmDamage
+                        if totals then totals[s.ppmIndex]=(totals[s.ppmIndex] or 0)+d.ppmDamage/duration end
+                    end
+                    if s.extra then damage=extraAttacks(s,d,time,totals,damage) end
+                    sum=sum+damage
+                end
+                sum=sum+landed
+                if totals then totals[index]=(totals[index] or 0)+landed/duration end
             end
         end
     end

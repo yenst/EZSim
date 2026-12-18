@@ -12,6 +12,9 @@ ns.Guardians={[10725]={name="Battle Chicken",meleeHaste=.05*(180-7.5)/180,
     damage=(90-40)/2+40*101}}
 
 -- chance, PPM, ICD, duration, cooldown, stat map, damage, extra swings
+-- Siphon Health (18652), five 49-damage ticks at 1.9 PPM.
+ns.SiphonHealth = {[14541]={ppm=1.9,damage=49*5}}
+ns.BlockDamage = {[18168]=30} -- Force Reactive Disk (22600)
 ns.Custom = {
     -- Blackhand's Breadth marks the target for +5% crit (spell 1318944).
     [13965] = {{0,0,0,20,300,{[18]=70},0}},

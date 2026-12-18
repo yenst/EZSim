@@ -1,0 +1,31 @@
+local ns=dofile("tests/load.lua")
+assert(loadfile("tests/builds.lua"))("EZSim",ns)
+local c=ns.Builds.Rogue
+c.preset,c.consumables,c.areas="raid",true,{}
+for slot,g in pairs(c.gear) do
+    c.gear[slot]=ns.Parse("item:"..g[1]..":"..g[2]..":::::"..(g[3] or 0))
+end
+local function actions(omit)
+    local s=ns.Build(c,nil,nil,omit)
+    local result={}
+    for i,d in ipairs(s.actions) do result[s.sources[i]]=d end
+    return result
+end
+local function close(a,b) assert(math.abs(a-b)<1e-8) end
+local raid,plain=actions(),actions("armor")
+-- A single minor debuff alongside Expose, plus Gift on direct hits only.
+for _,name in ipairs({"White","Off hand","Sinister Strike","Eviscerate"}) do
+    close(raid[name].amount*(5500+3731-2250-505)/5500,plain[name].amount*(5500+3731)/5500)
+end
+local noGift=actions("arthas")
+close(raid.Garrote.amount,noGift.Garrote.amount)
+close(raid.White.amount-noGift.White.amount,8*5500/(5500+3731-2250-505))
+-- A neutral race has the same base stats as Human but no critical strike racial.
+c.race="Neutral"
+close(plain.White.crit-actions("armor").White.crit,.01)
+c.race="Human"
+c.talents.Aggression=0
+c.talents["Coup de Grace"]=0
+-- Keep the same weapon and five-point finisher, remove the two percentages.
+close(noGift.Eviscerate.amount,actions("arthas").Eviscerate.amount*1.3*1.2)
+print("Rogue armor categories, Gift of Arthas, Human crit and Eviscerate modifiers passed")

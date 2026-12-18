@@ -32,14 +32,7 @@ function ns.ResetPoisons(p,seed)
     p.expires,p.stacks,p.booked=-1,0,0
 end
 
-function ns.PoisonHit(p,time,offhand)
-    if not offhand then
-        p.instantSeed=p.instantSeed*48271%M
-        return p.instantSeed<p.instantChance and p.instant or 0
-    end
-    p.deadlySeed=p.deadlySeed*48271%M
-    if p.deadlySeed>=p.deadlyChance then return 0 end
-
+function ns.DeadlyTrigger(p,time)
     -- Refresh preserves the 3s tick clock. Credit all pending ticks now,
     -- subtracting the previous stacks already credited for those ticks.
     if time>=p.expires then

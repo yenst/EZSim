@@ -49,7 +49,8 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair,offSpeed,physical)
         local amount=fin.base+5*(fin.extra+ap*.032277)
         -- Composure modifies the single-use Poised opener, never recurring finishers.
         local cost=max(0,fin.cost-(s.evisDiscount or 0)-15*(c.talents["Flawless Execution"] or 0))
-        local d=attack("Eviscerate",amount*(aggression+pct("Coup de Grace")),0,cost)
+        -- Go pctModTable applies each SPELLMOD_DAMAGE percentage multiplicatively.
+        local d=attack("Eviscerate",amount*aggression*(1+pct("Coup de Grace")),0,cost)
         d.combo,d.ruthless,d.missRefund=-5,pct("Ruthlessness"),.8*cost
         d.relentless=pct("Relentless Strikes")
         if (c.talents["Cold Blood"] or 0)>0 then
