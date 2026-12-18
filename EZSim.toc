@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: |cfff0b846EZSim|r
 ## Notes: On-demand Retribution Paladin gear estimates (alpha)
-## Version: 0.8.1
+## Version: 0.8.2
 ## Author: yenst
 ## SavedVariables: EZSimAccount
 ## SavedVariablesPerCharacter: EZSimDB
@@ -16,6 +16,7 @@ Data/Decode.lua
 Data/Enchants.lua
 Data/Spells.lua
 Data/Talents.lua
+Data/TalentTrees.lua
 Data/Conditions.lua
 Data/Procs.lua
 Data/OnUse.lua

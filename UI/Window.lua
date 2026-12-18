@@ -47,6 +47,12 @@ local reports={
 local PRESETS = { "raid", "party", "self" }
 local PRESET_LABELS = { raid = "Raid", party = "Party", self = "Self" }
 
+local PRESET_TIPS = {
+    raid = "Windfury, blessings, stat buffs, +3% crit and 58 mana/sec.\nTarget loses 3,360 armor and takes 10% more magic damage.",
+    party = "+185 attack power and 17 mana/sec.\nTarget loses 2,250 armor. No Windfury.",
+    self = "Uses your loadout without group buffs or target debuffs.",
+}
+
 -- Theme -----------------------------------------------------------------------
 
 local Theme = ns.Theme
@@ -180,7 +186,8 @@ local function showButtonTip(btn)
     if btn.reason then GameTooltip:AddLine(btn.reason,1,1,1,true) end
     local saved=ns.profiles[btn.profile]
     if saved then
-        GameTooltip:AddLine(saved.character,.8,.8,.8)
+        local spec=ns.ProfileSpec(saved)
+        GameTooltip:AddLine(saved.character..(spec and "  ·  "..ns.SpecIcon(spec)..spec or ""),.8,.8,.8)
         GameTooltip:AddLine(saved.links[16],1,1,1,true)
         local items,points=0,0
         for _ in pairs(saved.links) do items=items+1 end
@@ -331,7 +338,7 @@ local function renderOptions()
     local mob=mobNames[ns.TargetMob(ns.db)]
     local context=PRESET_LABELS[ns.db.preset]..(ns.db.consumables and " + consumes" or "")
     ui.nextRun:SetText((state.stale and "Next  ·  " or "")..source.."  ·  "..context..(mob and "  ·  "..mob or ""))
-    ui.source.label:SetText(source)
+    ui.source.label:SetText(ns.SpecIcon(ns.ProfileSpec(ns.profiles[ns.db.activeProfile]))..source)
     ui.source.profile=ns.db.activeProfile
     ui.source:SetSelected(state.picking or ns.db.activeProfile~=nil)
     ui.source:SetDisabled(state.running)
@@ -633,7 +640,7 @@ end
 
 local function renderTitle()
     if not ui then return end
-    local suffix = "Retribution"
+    local suffix = ns.SpecIcon("Retribution").."Retribution"
     ui.tabs:SetShown(not state.minimized)
     if state.minimized then
         if state.running then
@@ -1002,7 +1009,8 @@ local function createWindow()
         local btn = button(settings, PRESET_LABELS[key], 72, 24, function()
             local _, consumables = currentConfig()
             setConfig(key, consumables)
-        end)
+        end,nil,PRESET_LABELS[key])
+        btn.reason=PRESET_TIPS[key].."\nConsumables are set separately."
         if anchor then btn:SetPoint("LEFT",anchor,"RIGHT",2,0)
         else btn:SetPoint("TOPLEFT",PAD+72,-44) end
         ui.presetBtns[key] = btn

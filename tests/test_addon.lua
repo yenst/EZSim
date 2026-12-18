@@ -106,6 +106,12 @@ local function named(name)
 end
 assert(selected().name=="Profile 1" and ns.Snapshot().talents.Precision==2)
 assert(not ns.db.savedRet and not ns.db.useSaved)
+assert(ns.ProfileSpec(selected())=="Protection")
+assert(ns.ProfileSpec({talents={["Holy Shock"]=1}})=="Holy")
+assert(ns.ProfileSpec({talents={Conviction=5,Precision=3}})=="Retribution")
+assert(not ns.ProfileSpec({talents={Conviction=3,Precision=3}}))
+assert(ns.SpecIcon("Retribution"):find("Spell_Holy_AuraOfLight"))
+assert(ns.SpecIcon(nil)=="")
 ns.SelectProfile(nil)
 local commission=ns.Snapshot()
 assert(commission.gear[14].id==12846 and not commission.omitted)
@@ -162,6 +168,20 @@ local function checkIcon(tip,icon)
         end
     end
     error(tip)
+end
+for label,detail in pairs({Raid="3,360 armor",Party="185 attack power",Self="without group buffs"}) do
+    local found=false
+    for _,btn in ipairs(widgets) do
+        if btn.tip==label then
+            btn.scripts.OnEnter(btn)
+            assert(GameTooltip:IsShown() and GameTooltip:GetText()==label)
+            assert(GameTooltip.line:find(detail,1,true) and GameTooltip.line:find("Consumables"))
+            btn.scripts.OnLeave(btn)
+            assert(not GameTooltip:IsShown())
+            found=true
+        end
+    end
+    assert(found and ns.db.preset=="raid" and ns.db.consumables)
 end
 checkIcon("Consumables","flask")
 checkIcon("Encounter","skull")

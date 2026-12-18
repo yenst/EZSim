@@ -2,6 +2,33 @@ local _,ns=...
 local Theme=ns.Theme
 local PAGE=6
 
+local icons={
+    Holy="Spell_Holy_HolyBolt",
+    Protection="Ability_Paladin_ShieldOfTheTemplar",
+    Retribution="Spell_Holy_AuraOfLight",
+}
+
+function ns.SpecIcon(spec)
+    local icon=icons[spec]
+    return icon and ("|TInterface\\Icons\\"..icon..":14:14:0:0:64:64:5:59:5:59|t ") or ""
+end
+
+-- A saved build's dominant talent tree can differ from the simulation model.
+function ns.ProfileSpec(profile)
+    if not profile then return end
+    local points={}
+    for talent,rank in pairs(profile.talents) do
+        local tree=ns.TalentTrees[talent]
+        if tree then points[tree]=(points[tree] or 0)+rank end
+    end
+    local best,highest=nil,0
+    for tree,total in pairs(points) do
+        if total>highest then best,highest=tree,total
+        elseif total==highest then best=nil end
+    end
+    return best
+end
+
 -- Floating menu, independent of the General form's layout.
 function ns.CreateProfilePicker(source,button,text,boxed,setFont,close)
     local popup=boxed(source,Theme.input,Theme.borderControl)
@@ -42,7 +69,7 @@ function ns.CreateProfilePicker(source,button,text,boxed,setFont,close)
             row:SetShown(profile~=nil)
             if profile then
                 row.label:SetText(profile.name)
-                row.ownerLabel:SetText(profile.character)
+                row.ownerLabel:SetText(ns.SpecIcon(ns.ProfileSpec(profile))..profile.character)
                 row.tip=profile.name
                 row:SetSelected(id==ns.db.activeProfile)
             end
