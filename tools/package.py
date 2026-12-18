@@ -13,6 +13,8 @@ ElementTree.parse('Bindings.xml')
 Path('dist').mkdir(exist_ok=True)
 output = Path(f'dist/EZSim-{version}.zip')
 with ZipFile(output,'w',ZIP_DEFLATED) as z:
+    for asset in sorted(Path('Media').glob('*.tga')):
+        z.write(asset, 'EZSim/'+str(asset))
     for name in ['EZSim.toc','Bindings.xml','LICENSE-WoWSims',*files]:
         z.write(name,'EZSim/'+name)
 with ZipFile(output) as z:

@@ -1,3 +1,4 @@
 for _,name in ipairs({"engine","perf","frames","addon","scheduler"}) do
     dofile("tests/test_"..name..".lua")
+    if name=="addon" then assert(loadfile("tests/test_addon.lua"))(true) end
 end

@@ -8,12 +8,16 @@ local function widget(name)
     if name then _G[name]=w end
     return w
 end
-for op in ("SetFont SetFrameLevel SetToplevel EnableMouseWheel SetSize SetWidth SetHeight SetPoint ClearAllPoints SetAllPoints SetColorTexture SetFontObject SetJustifyH SetWordWrap SetTextColor SetFrameStrata SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetTextInsets SetAutoFocus ClearFocus StartMoving StopMovingOrSizing RegisterEvent UnregisterEvent HookScript"):gmatch("%S+") do methods[op]=noop end
+for op in ("SetTexture SetTexCoord SetVertexColor SetFont SetFrameLevel SetToplevel EnableMouseWheel SetSize SetWidth SetHeight SetPoint ClearAllPoints SetAllPoints SetColorTexture SetFontObject SetJustifyH SetWordWrap SetTextColor SetFrameStrata SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetTextInsets SetAutoFocus ClearFocus StartMoving StopMovingOrSizing RegisterEvent UnregisterEvent HookScript"):gmatch("%S+") do methods[op]=noop end
+function methods:SetTexture(path) self.path=path end
 function methods:SetScript(key,fn) self.scripts[key]=fn end
 function methods:SetText(t) self.content=t end
 function methods:GetText() return self.content or "" end
-function methods:GetWidth() return 0 end
-function methods:GetHeight() return 0 end
+function methods:SetWidth(w) self.width=w end
+function methods:SetHeight(h) self.height=h end
+function methods:SetSize(w,h) self.width,self.height=w,h end
+function methods:GetWidth() return self.width or 0 end
+function methods:GetHeight() return self.height or 0 end
 function methods:GetFrameLevel() return 1 end
 function methods:Show() self.shown=true if self.scripts.OnShow then self.scripts.OnShow(self) end end
 function methods:Hide() self.shown=false if self.scripts.OnHide then self.scripts.OnHide(self) end end
@@ -29,7 +33,7 @@ function CreateFrame(_,name)
 end
 local function click(text)
     for _,w in ipairs(widgets) do
-        if w.label and w.label.content==text and w.scripts.OnClick then w.scripts.OnClick(w) return end
+        if (w.label and w.label.content==text or text=="–" and w.icon and w.icon.path=="Interface\\AddOns\\EZSim\\Media\\minus") and w.scripts.OnClick then w.scripts.OnClick(w) return end
     end
     error("No button "..text)
 end
@@ -60,6 +64,22 @@ local time,combat=0,false
 function GetTime() return time/1000 end
 function InCombatLockdown() return combat end
 function debugprofilestop() time=time+.4 return time end
+local skinTest=...
+local buttons,shells,closes,refresh=0,0,0
+local accent=.05
+if skinTest then
+    EllesmereUI={RegisterSkin=function(name,ready)
+        assert(name=="EZSim")
+        ready({
+            GetAccentColor=function() return accent,.82,.62 end,
+            GetFont=function() return "TestFont","" end,
+            OnLooksChanged=function(fn) refresh=fn end,
+            Shell=function() shells=shells+1 end,
+            Button=function() buttons=buttons+1 end,
+            CloseButton=function() closes=closes+1 end,
+        })
+    end}
+end
 local ns={}
 for path in io.lines("EZSim.toc") do
     if path:match("%.lua$") then assert(loadfile(path))("EZSim",ns) end
@@ -77,7 +97,19 @@ local ok,msg=pcall(ns.Snapshot)
 assert(not ok and msg:find("talents"),"missing config must explain why the sim stopped")
 C_ClassTalents.GetActiveConfigID=function() return 7 end
 SlashCmdList.EZSIM()
+assert(EZSimWindow.height==112)
+if skinTest then
+    assert(shells==1 and closes==1 and buttons==6 and ns.Theme.font=="TestFont")
+    local before=#widgets
+    accent=.9
+    refresh()
+    assert(#widgets==before and ns.Theme.accent[1]==.9)
+end
+click("Party")
+assert(ns.db.preset=="party")
+click("Raid")
 click("Scan Bags")
+assert(EZSimWindow.height==152)
 local scheduler=frames[#frames]
 local function tick()
     local before=time
@@ -94,7 +126,7 @@ local function drain()
 end
 tick()
 click("–")
-assert(EZSimWindow:IsShown())
+assert(EZSimWindow:IsShown() and EZSimWindow.height==30)
 combat=true
 scheduler.scripts.OnEvent(scheduler,"PLAYER_REGEN_DISABLED")
 assert(not scheduler.scripts.OnUpdate)
@@ -104,7 +136,7 @@ drain()
 local cached=assert(ns.Cached("item:13098"))
 assert(cached.delta>0)
 SlashCmdList.EZSIM()
-assert(EZSimWindow:IsShown())
+assert(EZSimWindow:IsShown() and EZSimWindow.height>190)
 SlashCmdList.EZSIM("item:13098")
 assert(not scheduler.scripts.OnUpdate)
 events.scripts.OnEvent(events,"PLAYER_EQUIPMENT_CHANGED",16)
@@ -115,6 +147,16 @@ click("Cancel")
 assert(not scheduler.scripts.OnUpdate)
 click("Sim Equipped")
 drain()
+assert(EZSimWindow.height>190)
+local rows={}
+for i=1,16 do rows[i]={link="item:13098",slot="Ring",delta=i,percent=i,ci=1} end
+ns.Finish({mode="bags",dps=500,rows=rows})
+assert(EZSimWindow.height==430)
+for _,f in ipairs(frames) do
+    if f.scripts.OnMouseWheel then f.scripts.OnMouseWheel(f,-1) end
+end
+ns.ResetView()
+assert(EZSimWindow.height==112)
 function GameTooltip:GetItem() return "Ring","item:13098" end
 function GameTooltip:AddLine(line) self.line=line end
 EZSimQuick()

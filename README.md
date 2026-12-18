@@ -16,6 +16,10 @@ Open **/ezsim** or the addon compartment. Choose Raid, Party or Self and the tar
 
 The scan runs in the game thread. The scheduler targets 6.5% of the previous frame time, capped at 0.95 ms, and checks between fights and bag slots. One fight, garbage collection or UI work can overshoot. No simulation OnUpdate runs while idle or paused. Actual client FPS remains unverified.
 
+## Appearance
+
+EZSim uses the EllesmereUI skin when enabled, including its font, window, buttons and accent. Standalone mode uses charcoal panels and gold highlights. The eight bundled glyphs can be rebuilt with `python3 tools/icons.py` using librsvg and ImageMagick 7. Ability and item thumbnails come from the game client.
+
 ## Install
 
 Extract the packaged EZSim directory into the Forever Interface/AddOns directory. For local development, run `bash tools/install.sh "/path/to/Interface/AddOns"` to symlink this checkout. The installer will not replace an existing addon. Reload the interface after installation.

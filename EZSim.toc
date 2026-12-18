@@ -1,11 +1,12 @@
 ## Interface: 16001
 ## Title: |cfff0b846EZSim|r
 ## Notes: On-demand Retribution Paladin gear estimates (alpha)
-## Version: 0.1.1
+## Version: 0.2.0
 ## Author: yenst
 ## SavedVariablesPerCharacter: EZSimDB
 ## AddonCompartmentFunc: EZSimToggle
-## IconTexture: Interface\Icons\Spell_Holy_SealOfMight
+## OptionalDeps: EllesmereUI, EllesmereUIBlizzardSkin
+## IconTexture: Interface\AddOns\EZSim\Media\mark
 
 Init.lua
 Data/Meta.lua
@@ -23,6 +24,7 @@ Core/Stats.lua
 Core/Runner.lua
 Scanner.lua
 Scheduler.lua
+UI/Theme.lua
 UI/Window.lua
 UI/Tooltip.lua
 Main.lua

@@ -29,45 +29,35 @@ local unpack = unpack
 
 local WINDOW_NAME = "EZSimWindow"
 local WIDTH, HEIGHT = 472, 434
-local PAD = 10
-local TITLE_BAR = 26
-local ROW_HEIGHT = 19
-local BAR_HEIGHT = 15
+local PAD = 12
+local TITLE_BAR = 30
+local ROW_HEIGHT = 24
+local BAR_HEIGHT = 20
 local BAR_GAP = 2
 local SECTION_TITLE = 18
-local MAX_ROWS = 13
+local MAX_ROWS = 10
 local MAX_BARS = 14
 local SCROLL_STEP = 3
 
 
 local PRESETS = { "raid", "party", "self" }
 local PRESET_LABELS = { raid = "Raid", party = "Party", self = "Self" }
-local MODE_LABELS = { equipped = "Equipped", bags = "Bag Scan", compare = "Compare" }
 
 -- Theme -----------------------------------------------------------------------
 
--- Uses UI/Theme.lua when present (same keys as the DaddyPower family);
--- otherwise these built-in dark/gold defaults.
-local Theme = ns.Theme or {
-    bg = { 0.067, 0.067, 0.067, 0.97 },
-    barBg = { 0, 0, 0, 0.50 },
-    bgRaised = { 0.10, 0.10, 0.10, 0.95 },
-    bgHover = { 0.16, 0.16, 0.16, 0.96 },
-    input = { 0.02, 0.02, 0.02, 1 },
-    border = { 0.20, 0.20, 0.20, 1 },
-    borderControl = { 0.25, 0.25, 0.25, 1 },
-    hairline = { 1, 1, 1, 0.08 },
-    rowAlt = { 1, 1, 1, 0.04 },
-    text = { 0.95, 0.95, 0.95, 1 },
-    muted = { 1, 1, 1, 0.55 },
-    dim = { 1, 1, 1, 0.32 },
-    accent = { 0.94, 0.72, 0.27, 1 },
-    good = { 0.30, 0.86, 0.42, 1 },
-    bad = { 0.92, 0.38, 0.35, 1 },
-}
+local Theme = ns.Theme
+local ACCENT_HEX = Theme.Hex(Theme.accent)
+local MEDIA = "Interface\\AddOns\\EZSim\\Media\\"
+local fonts = {}
 
-local FONT = Theme.font or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
-local ACCENT_HEX = "|cfff0b845"
+local function glyph(parent, name, size, color)
+    local tex = parent:CreateTexture(nil, "OVERLAY")
+    tex:SetTexture(MEDIA..name)
+    tex:SetSize(size,size)
+    tex:SetVertexColor(unpack(color or Theme.text))
+    return tex
+end
+
 local GOOD_HEX = "|cff4ddb6b"
 local BAD_HEX = "|cffeb6159"
 local MUTED_HEX = "|cff9d9d9d"
@@ -124,7 +114,8 @@ end
 -- Widget helpers ---------------------------------------------------------------
 
 local function setFont(fs, size)
-    fs:SetFont(FONT, size, Theme.fontFlags or "")
+    fonts[fs] = size
+    fs:SetFont(Theme.font, size, Theme.fontFlags or "")
     if fs.SetShadowOffset then
         fs:SetShadowOffset(1, -1)
         fs:SetShadowColor(0, 0, 0, 0.85)
@@ -160,32 +151,49 @@ local function boxed(parent, fill, border)
 end
 
 local function paintButton(btn)
-    if btn.disabled then
-        btn.bg:SetColorTexture(unpack(Theme.bgRaised))
-        btn.edge:SetColorTexture(unpack(Theme.border))
-        btn.label:SetTextColor(unpack(Theme.dim))
-        return
-    end
-    btn.bg:SetColorTexture(unpack(btn.hover and Theme.bgHover or Theme.bgRaised))
-    if btn.selected then
-        btn.edge:SetColorTexture(unpack(Theme.accent))
-        btn.label:SetTextColor(unpack(Theme.accent))
-    else
+    local ink = btn.disabled and Theme.dim or (btn.selected or btn.primary) and Theme.accent or Theme.text
+    if btn.edge and btn.bg then
+        btn.bg:SetColorTexture(unpack(btn.hover and not btn.disabled and Theme.bgHover or Theme.bgRaised))
         btn.edge:SetColorTexture(unpack(btn.hover and Theme.muted or Theme.borderControl))
-        btn.label:SetTextColor(unpack(Theme.text))
     end
+    btn.label:SetTextColor(unpack(ink))
+    if btn.icon then btn.icon:SetVertexColor(unpack(ink)) end
+    local c = Theme.accent
+    btn.wash:SetColorTexture(c[1],c[2],c[3],btn.primary and .13 or .08)
+    btn.wash:SetShown(not btn.disabled and (btn.primary or btn.selected))
+    btn.rule:SetColorTexture(unpack(c))
+    btn.rule:SetShown(btn.selected and not btn.primary)
 end
 
-local function button(parent, label, width, height, onClick)
+local function button(parent, label, width, height, onClick, icon)
     local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(width, height or 22)
-    btn.edge = solid(btn, Theme.borderControl, "BACKGROUND", -8)
-    btn.bg = btn:CreateTexture(nil, "BACKGROUND", nil, -7)
-    btn.bg:SetPoint("TOPLEFT", 1, -1)
-    btn.bg:SetPoint("BOTTOMRIGHT", -1, 1)
+    btn:SetSize(width, height)
+    btn.primary = icon=="run"
+    local skin = Theme.skin
+    if skin and skin.Button then
+        skin.Button(btn)
+    else
+        btn.edge = solid(btn, Theme.borderControl, "BACKGROUND", -8)
+        btn.bg = btn:CreateTexture(nil, "BACKGROUND", nil, -7)
+        btn.bg:SetPoint("TOPLEFT", 1, -1)
+        btn.bg:SetPoint("BOTTOMRIGHT", -1, 1)
+    end
+    btn.wash = solid(btn,Theme.accent,"ARTWORK")
+    btn.rule = btn:CreateTexture(nil,"ARTWORK",nil,2)
+    btn.rule:SetHeight(2)
+    btn.rule:SetPoint("BOTTOMLEFT")
+    btn.rule:SetPoint("BOTTOMRIGHT")
+    if icon then
+        btn.icon=glyph(btn,icon,14)
+    end
     btn.label = text(btn, 11, Theme.text, "CENTER")
-    btn.label:SetPoint("LEFT", 4, 0)
-    btn.label:SetPoint("RIGHT", -4, 0)
+    if icon then
+        btn.label:SetPoint("CENTER",10,0)
+        btn.icon:SetPoint("RIGHT",btn.label,"LEFT",-6,0)
+    else
+        btn.label:SetPoint("LEFT",4,0)
+        btn.label:SetPoint("RIGHT",-4,0)
+    end
     btn.label:SetText(label)
     btn.hover, btn.selected, btn.disabled = false, false, false
     function btn:SetSelected(on)
@@ -216,19 +224,18 @@ end
 -- Minimal flat checkbox.
 local function check(parent, label, onClick)
     local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(110, 18)
+    btn:SetSize(120, 22)
     local box = boxed(btn, Theme.input, Theme.borderControl)
-    box:SetSize(13, 13)
-    box:SetPoint("LEFT", 0, 0)
-    local mark = box:CreateTexture(nil, "OVERLAY")
-    mark:SetPoint("TOPLEFT", 3, -3)
-    mark:SetPoint("BOTTOMRIGHT", -3, 3)
-    mark:SetColorTexture(Theme.accent[1], Theme.accent[2], Theme.accent[3], 1)
+    box:SetSize(15, 15)
+    local mark = glyph(box,"check",13,Theme.accent)
+    mark:SetPoint("CENTER")
     mark:Hide()
     local fs = text(btn, 11, Theme.text)
-    fs:SetPoint("LEFT", box, "RIGHT", 6, 0)
+    fs:SetPoint("RIGHT",btn,"RIGHT",0,0)
+    box:SetPoint("RIGHT",fs,"LEFT",-6,0)
     fs:SetText(label)
     function btn:SetChecked(on)
+        mark:SetVertexColor(unpack(Theme.accent))
         mark:SetShown(on == true)
     end
     btn:SetScript("OnEnter", function()
@@ -245,15 +252,14 @@ local function titleButton(bar, label, offsetX, onClick)
     local btn = CreateFrame("Button", nil, bar)
     btn:SetSize(20, 20)
     btn:SetPoint("RIGHT", offsetX, 0)
-    btn.label = text(btn, 14, Theme.muted, "CENTER")
-    btn.label:SetPoint("CENTER")
-    btn.label:SetText(label)
-    btn:SetScript("OnEnter", function(self)
-        self.label:SetTextColor(unpack(Theme.text))
-    end)
-    btn:SetScript("OnLeave", function(self)
-        self.label:SetTextColor(unpack(Theme.muted))
-    end)
+    if label=="×" and Theme.skin and Theme.skin.CloseButton then
+        Theme.skin.CloseButton(btn)
+    else
+        btn.icon=glyph(btn,label=="×" and "close" or "minus",14,Theme.muted)
+        btn.icon:SetPoint("CENTER")
+        btn:SetScript("OnEnter", function() btn.icon:SetVertexColor(unpack(Theme.text)) end)
+        btn:SetScript("OnLeave", function() btn.icon:SetVertexColor(unpack(Theme.muted)) end)
+    end
     btn:SetScript("OnClick", onClick)
     return btn
 end
@@ -270,11 +276,15 @@ end
 
 local function renderStatus()
     local busy = state.running
+    ui.divider:SetShown(busy or state.result~=nil or state.err~=nil)
     ui.progress:SetShown(busy)
     ui.cancel:SetShown(busy)
-    ui.status:SetShown(not busy)
-    ui.btnEquipped:SetDisabled(busy)
-    ui.btnBags:SetDisabled(busy)
+    ui.status:SetShown(not busy and state.err~=nil)
+    if ui.busy~=busy then
+        ui.busy=busy
+        ui.btnEquipped:SetDisabled(busy)
+        ui.btnBags:SetDisabled(busy)
+    end
     if busy then
         local done, total = state.done or 0, state.total or 0
         local frac = (total > 0) and (done / total) or 0
@@ -327,6 +337,38 @@ local function rowDeltaText(row)
     return format("%s%+.1f|r  %s%+.2f%%|r", hex, delta, hex, row.percent or 0)
 end
 
+local spellIDs = {
+    White=6603, Righteousness=20293, Command=20920, Fury=20423,
+    Judgement=20271, ["Holy Strike"]=10333, Consecration=20924,
+    ["Hammer of Wrath"]=24239, Exorcism=10314, ["Holy Shock"]=20930,
+    ["Touch of the Grave"]=127802, Windfury=10610,
+}
+
+local function abilityIcon(name)
+    local id = spellIDs[name]
+    local texture = C_Spell and C_Spell.GetSpellTexture or GetSpellTexture
+    if id and texture then
+        local icon=texture(id)
+        if icon then return icon end
+    end
+    if name=="Gear procs" then return "Interface\\Icons\\INV_Jewelry_TrinketPVP_01" end
+    return "Interface\\Icons\\INV_Sword_04"
+end
+
+local function rowIcon(row)
+    local lookup=C_Item and C_Item.GetItemIconByID or GetItemIcon
+    local id=row.gear and row.gear.id
+    return id and lookup and lookup(id) or "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+
+local function thumbnail(parent,size)
+    local icon=parent:CreateTexture(nil,"ARTWORK")
+    icon:SetSize(size,size)
+    icon:SetPoint("LEFT",2,0)
+    icon:SetTexCoord(.07,.93,.07,.93)
+    return icon
+end
+
 local function layoutRows(r, y, cap)
     local rows = r.rows
     local n = rows and #rows or 0
@@ -364,7 +406,7 @@ local function layoutRows(r, y, cap)
 
     local title = (r.mode == "compare") and "Comparison" or format("Upgrades (%d)", n)
     if n > visible then
-        title = title .. format("  %s%d–%d of %d · mouse wheel|r",
+        title = format("Upgrades   %s%d–%d of %d|r",
             MUTED_HEX, state.scroll + 1, state.scroll + visible, n)
     end
     ui.rowsTitle:SetText(title)
@@ -374,6 +416,7 @@ local function layoutRows(r, y, cap)
     for i = 1, visible do
         local data = rows[i + state.scroll]
         local line = ui.rows[i]
+        line.icon:SetTexture(rowIcon(data))
         line.link = data.link
         line.sets = data.sets
         line.data = data
@@ -431,10 +474,13 @@ local function layoutBars(r, y)
         local e = entries[i]
         local bar = ui.bars[i]
         local frac = (maxDps > 0) and (e.dps / maxDps) or 0
-        bar.fill:SetWidth(max(1, floor(resultsW * frac + 0.5)))
+        bar.icon:SetTexture(abilityIcon(e.name))
+        bar.fill:SetWidth(max(1, floor((resultsW-284) * frac + 0.5)))
+        bar.fill:SetColorTexture(Theme.accent[1],Theme.accent[2],Theme.accent[3],.85)
         bar.name:SetText(e.name)
         local pct = (total > 0) and (e.dps / total * 100) or 0
-        bar.val:SetText(format("%.1f  %s%.1f%%|r", e.dps, MUTED_HEX, pct))
+        bar.val:SetText(format("%.1f",e.dps))
+        bar.percent:SetText(format("%.1f%%",pct))
         bar:SetPoint("TOPLEFT", ui.results, "TOPLEFT", 0, y)
         bar:SetPoint("TOPRIGHT", ui.results, "TOPRIGHT", 0, y)
         bar:Show()
@@ -453,10 +499,11 @@ local function renderResults()
     ui.barsTitle:Hide()
     ui.rowsTitle:Hide()
 
-    local r = state.result
+    local r = not state.running and not state.err and state.result or nil
     ui.hDps:SetShown(r ~= nil)
     ui.hCi:SetShown(r ~= nil)
     ui.hMode:SetShown(r ~= nil)
+    ui.results:SetShown(r~=nil)
     if not r then
         return
     end
@@ -464,14 +511,13 @@ local function renderResults()
     local dps = r.dps or 0
     ui.hDps:SetText(format("%.1f %sDPS|r", dps, MUTED_HEX))
     if r.ci and r.ci > 0 then
-
         ui.hCi:SetText(format("±%.1f   95%% CI", r.ci))
     else
         ui.hCi:SetText("")
     end
     local preset, undead = currentConfig()
     ui.hMode:SetText(format("%s · %s%s",
-        MODE_LABELS[r.mode] or tostring(r.mode),
+        r.mode=="equipped" and "Equipped" or "Baseline",
         PRESET_LABELS[preset] or tostring(preset),
         undead and " · vs Undead" or ""))
 
@@ -485,12 +531,17 @@ end
 
 local function renderTitle()
     if not ui then return end
-    local suffix = "Ret   /   Alpha"
+    local suffix = "Retribution"
     if state.minimized then
         if state.running then
             suffix = state.paused and "Paused" or format("%d%%",100*state.done/max(1,state.total))
         elseif state.err then suffix = "Stopped"
-        elseif state.result then suffix = format("%.1f DPS",state.result.dps) end
+        elseif state.result then
+            local r=state.result
+            if r.mode=="bags" then suffix=format("%d upgrades",#r.rows)
+            elseif r.mode=="compare" and r.rows[1] then suffix=format("%+.1f DPS",r.rows[1].delta)
+            else suffix=format("%.1f DPS",r.dps) end
+        end
     end
     ui.title:SetText(ACCENT_HEX.."EZSim|r   "..MUTED_HEX..suffix.."|r")
 end
@@ -498,7 +549,19 @@ end
 local function render()
     renderTitle()
     if ui and not state.minimized then
-        ui.frame:SetHeight(state.result and HEIGHT or TITLE_BAR+118)
+        local h=82
+        if state.running or state.err then
+            h=state.err and 142 or 122
+        elseif state.result then
+            local r=state.result
+            local content=math.min(MAX_ROWS,#r.rows)*ROW_HEIGHT
+            if r.mode=="equipped" then
+                content=0
+                for _ in pairs(r.breakdown) do content=content+BAR_HEIGHT+BAR_GAP end
+            end
+            h=94+34+SECTION_TITLE+content+PAD+2
+        end
+        ui.frame:SetHeight(TITLE_BAR+h)
     end
     if not ui or not ui.frame:IsShown() or state.minimized then
         return
@@ -596,16 +659,18 @@ end
 local function setMinimized(on)
     state.minimized = on == true
     ui.body:SetShown(not state.minimized)
-    ui.frame:SetWidth(state.minimized and 206 or WIDTH)
+    ui.frame:SetWidth(state.minimized and 220 or WIDTH)
     ui.frame:SetHeight(state.minimized and TITLE_BAR or HEIGHT)
     renderTitle()
-    ui.minBtn.label:SetText(state.minimized and "+" or "–")
+    ui.minBtn.icon:SetTexture(MEDIA..(state.minimized and "plus" or "minus"))
     if not state.minimized then
         render()
     end
 end
 
 local function createWindow()
+    Theme.Load()
+    ACCENT_HEX=Theme.Hex(Theme.accent)
     local frame = CreateFrame("Frame", WINDOW_NAME, UIParent)
     frame:SetSize(WIDTH, HEIGHT)
     frame:SetPoint("TOP",UIParent,"CENTER",0,210)
@@ -618,11 +683,15 @@ local function createWindow()
     if type(UISpecialFrames) == "table" then
         UISpecialFrames[#UISpecialFrames + 1] = WINDOW_NAME
     end
-    frame.edge = solid(frame, Theme.border, "BACKGROUND", -8)
-    frame.bg = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
-    frame.bg:SetPoint("TOPLEFT", 1, -1)
-    frame.bg:SetPoint("BOTTOMRIGHT", -1, 1)
-    frame.bg:SetColorTexture(Theme.bg[1], Theme.bg[2], Theme.bg[3], Theme.bg[4])
+    if Theme.skin and Theme.skin.Shell then
+        Theme.skin.Shell(frame,{noTopBar=true})
+    else
+        frame.edge = solid(frame, Theme.border, "BACKGROUND", -8)
+        frame.bg = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
+        frame.bg:SetPoint("TOPLEFT", 1, -1)
+        frame.bg:SetPoint("BOTTOMRIGHT", -1, 1)
+        frame.bg:SetColorTexture(Theme.bg[1], Theme.bg[2], Theme.bg[3], Theme.bg[4])
+    end
     frame:SetScript("OnReceiveDrag", dropCursorItem)
     frame:SetScript("OnMouseDown", dropCursorItem)
 
@@ -651,8 +720,10 @@ local function createWindow()
         frame:StopMovingOrSizing()
     end)
 
+    ui.logo=glyph(bar,"mark",18,Theme.accent)
+    ui.logo:SetPoint("LEFT",PAD,0)
     local title = text(bar, 13, Theme.accent)
-    title:SetPoint("LEFT", PAD, 0)
+    title:SetPoint("LEFT",ui.logo,"RIGHT",7,0)
     ui.title = title
 
     titleButton(bar, "×", -4, function()
@@ -669,29 +740,33 @@ local function createWindow()
     ui.body = body
 
     -- Action row
-    ui.btnEquipped = button(body, "Sim Equipped", 110, 22, function()
+    ui.btnEquipped = button(body, "Sim Equipped", 127, 28, function()
         startRun("equipped")
-    end)
-    ui.btnEquipped:SetPoint("TOPLEFT", PAD, -8)
+    end, "run")
+    ui.btnEquipped:SetPoint("TOPLEFT", PAD, -12)
 
-    ui.btnBags = button(body, "Scan Bags", 96, 22, function()
+    ui.btnBags = button(body, "Scan Bags", 108, 28, function()
         startRun("bags")
-    end)
+    end, "bag")
     ui.btnBags:SetPoint("LEFT", ui.btnEquipped, "RIGHT", 6, 0)
 
     local compare = boxed(body, Theme.input, Theme.borderControl)
     compare:SetPoint("TOPLEFT", ui.btnBags, "TOPRIGHT", 8, 0)
-    compare:SetPoint("RIGHT", body, "RIGHT", -PAD, 0)
-    compare:SetHeight(22)
+    compare:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, -12)
+    compare:SetHeight(28)
+    glyph(compare,"compare",14,Theme.muted):SetPoint("LEFT",9,0)
 
+    compare:EnableMouse(true)
+    compare:SetScript("OnReceiveDrag",dropCursorItem)
+    compare:SetScript("OnMouseDown",dropCursorItem)
     local box = CreateFrame("EditBox", nil, compare)
-    box:SetPoint("TOPLEFT", 6, 0)
+    box:SetPoint("TOPLEFT", 30, 0)
     box:SetPoint("BOTTOMRIGHT", -6, 0)
     box:SetAutoFocus(false)
-    box:SetFont(FONT, 11, Theme.fontFlags or "")
+    setFont(box, 11)
     box:SetTextColor(unpack(Theme.text))
-    local hint = text(compare, 11, Theme.dim)
-    hint:SetPoint("LEFT", 6, 0)
+    local hint = text(compare, 11, Theme.muted)
+    hint:SetPoint("LEFT", 30, 0)
     hint:SetPoint("RIGHT", -6, 0)
     hint:SetText("Drop or paste item")
     box:SetScript("OnEnterPressed", submitCompare)
@@ -711,16 +786,16 @@ local function createWindow()
 
     -- Options row
     local buffs = text(body, 11, Theme.muted)
-    buffs:SetPoint("TOPLEFT", PAD, -42)
+    buffs:SetPoint("TOPLEFT", PAD, -56)
     buffs:SetText("Buffs")
 
     local anchor = buffs
     for _, key in ipairs(PRESETS) do
-        local btn = button(body, PRESET_LABELS[key], 54, 18, function()
+        local btn = button(body, PRESET_LABELS[key], 58, 22, function()
             local _, undead = currentConfig()
             setConfig(key, undead)
         end)
-        btn:SetPoint("LEFT", anchor, "RIGHT", anchor == buffs and 10 or 4, 0)
+        btn:SetPoint("LEFT", anchor, "RIGHT", anchor == buffs and 12 or 2, 0)
         ui.presetBtns[key] = btn
         anchor = btn
     end
@@ -729,27 +804,28 @@ local function createWindow()
         local preset, undead = currentConfig()
         setConfig(preset, not undead)
     end)
-    ui.undead:SetPoint("RIGHT", body, "RIGHT", -PAD, 0)
-    ui.undead:SetPoint("TOP", anchor, "TOP", 0, 0)
+    ui.undead:SetPoint("TOPRIGHT",body,"TOPRIGHT",-PAD,-50)
 
     local divider = body:CreateTexture(nil, "ARTWORK")
+    ui.divider=divider
     divider:SetColorTexture(unpack(Theme.hairline))
     divider:SetHeight(1)
-    divider:SetPoint("TOPLEFT", PAD, -68)
-    divider:SetPoint("TOPRIGHT", -PAD, -68)
+    divider:SetPoint("TOPLEFT", PAD, -82)
+    divider:SetPoint("TOPRIGHT", -PAD, -82)
 
     -- Status row: idle hint / error, or progress bar + cancel
     ui.status = text(body, 11, Theme.muted)
-    ui.status:SetPoint("TOPLEFT", PAD, -77)
-    ui.status:SetPoint("RIGHT", body, "RIGHT", -PAD, 0)
+    ui.status:SetPoint("TOPLEFT", PAD, -94)
+    ui.status:SetWidth(WIDTH-2*PAD)
+    ui.status:SetWordWrap(true)
 
     ui.cancel = button(body, "Cancel", 62, 18, cancelRun)
-    ui.cancel:SetPoint("TOPRIGHT", -PAD, -76)
+    ui.cancel:SetPoint("TOPRIGHT", -PAD, -92)
     ui.cancel:Hide()
 
     local progress = boxed(body, Theme.input, Theme.borderControl)
-    progress:SetPoint("TOPLEFT", PAD, -76)
-    progress:SetPoint("RIGHT", ui.cancel, "LEFT", -8, 0)
+    progress:SetPoint("TOPLEFT", PAD, -92)
+    progress:SetPoint("TOPRIGHT", ui.cancel, "TOPLEFT", -8, 0)
     progress:SetHeight(18)
     progress.fill = progress:CreateTexture(nil, "ARTWORK")
     progress.fill:SetPoint("TOPLEFT", 1, -1)
@@ -762,7 +838,7 @@ local function createWindow()
 
     -- Results area
     local results = CreateFrame("Frame", nil, body)
-    results:SetPoint("TOPLEFT", PAD, -102)
+    results:SetPoint("TOPLEFT", PAD, -94)
     results:SetPoint("BOTTOMRIGHT", -PAD, PAD)
     results:EnableMouseWheel(true)
     results:SetScript("OnMouseWheel", function(_, delta)
@@ -770,6 +846,7 @@ local function createWindow()
         renderResults()
     end)
     ui.results = results
+    results:Hide()
 
     ui.hDps = text(results, 20, Theme.text)
     ui.hDps:SetPoint("TOPLEFT", 0, 0)
@@ -784,17 +861,22 @@ local function createWindow()
     for i = 1, MAX_BARS do
         local barRow = CreateFrame("Frame", nil, results)
         barRow:SetHeight(BAR_HEIGHT)
-        local bg = solid(barRow, Theme.rowAlt, "BACKGROUND")
-        bg:SetAllPoints()
+        barRow.icon=thumbnail(barRow,16)
+        local track = barRow:CreateTexture(nil,"BACKGROUND")
+        track:SetPoint("LEFT",164,0)
+        track:SetPoint("RIGHT",-120,0)
+        track:SetHeight(5)
+        track:SetColorTexture(unpack(Theme.hairline))
         barRow.fill = barRow:CreateTexture(nil, "ARTWORK")
-        barRow.fill:SetPoint("TOPLEFT")
-        barRow.fill:SetPoint("BOTTOMLEFT")
-        barRow.fill:SetColorTexture(Theme.accent[1], Theme.accent[2], Theme.accent[3], 0.20)
+        barRow.fill:SetPoint("LEFT",164,0)
+        barRow.fill:SetHeight(5)
         barRow.name = text(barRow, 11, Theme.text)
-        barRow.name:SetPoint("LEFT", 4, 0)
-        barRow.name:SetPoint("RIGHT", -120, 0)
-        barRow.val = text(barRow, 11, Theme.muted, "RIGHT")
-        barRow.val:SetPoint("RIGHT", -4, 0)
+        barRow.name:SetPoint("LEFT", 25, 0)
+        barRow.name:SetWidth(135)
+        barRow.val = text(barRow, 11, Theme.text, "RIGHT")
+        barRow.val:SetPoint("RIGHT", -60, 0)
+        barRow.percent = text(barRow, 11, Theme.muted, "RIGHT")
+        barRow.percent:SetPoint("RIGHT", -2, 0)
         barRow:Hide()
         ui.bars[i] = barRow
     end
@@ -812,7 +894,8 @@ local function createWindow()
         row.slot:SetPoint("RIGHT", -128, 0)
         row.slot:SetWidth(96)
         row.name = text(row, 11, Theme.text)
-        row.name:SetPoint("LEFT", 4, 0)
+        row.icon=thumbnail(row,18)
+        row.name:SetPoint("LEFT", 27, 0)
         row.name:SetPoint("RIGHT", -230, 0)
         row:SetScript("OnEnter", rowOnEnter)
         row:SetScript("OnLeave", rowOnLeave)
@@ -821,6 +904,14 @@ local function createWindow()
     end
 
     frame:SetScript("OnShow", render)
+    Theme.OnChange(function()
+        ACCENT_HEX=Theme.Hex(Theme.accent)
+        ns.UI.ACCENT_HEX=ACCENT_HEX
+        ui.logo:SetVertexColor(unpack(Theme.accent))
+        for fs,size in pairs(fonts) do setFont(fs,size) end
+        ui.busy=nil
+        render()
+    end)
 end
 
 -- Engine-facing API --------------------------------------------------------------
@@ -856,9 +947,8 @@ function ns.Progress(done, total, paused)
     state.running = true
     state.done, state.total = done or 0, total or 0
     state.paused = paused and true or false
-    renderTitle()
-    if ui and ui.frame:IsShown() and not state.minimized then
-        renderStatus()
+    if ui and ui.frame:IsShown() then
+        if state.minimized then renderTitle() else renderStatus() end
     end
 end
 
