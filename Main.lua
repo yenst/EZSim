@@ -103,6 +103,13 @@ function ns.Start(mode,link)
     ns.Progress(done,total,false)
     ns.Schedule(function()
         local c=ns.Snapshot()
+        if c.omitted then
+            local slots={}
+            for i=1,18 do
+                if c.omitted[i] then slots[#slots+1]=c.omitted[i] end
+            end
+            print("EZSim – Partial estimate. Skipped gear and swaps for "..table.concat(slots,", ")..".")
+        end
         local list=mode=="equipped" and {} or ns.Candidates(c,link)
         return ns.Run(c,mode,list,ns.db.cap,progress)
     end,finish,function(paused) ns.Progress(done,total,paused) end)

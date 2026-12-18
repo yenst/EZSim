@@ -65,8 +65,14 @@ function ns.Snapshot()
         if i~=4 then
             local item = ns.Parse(GetInventoryItemLink("player",i))
             if item then
-                assert(ns.Items[item.id],"Unsupported equipped item in "..names[i].." ("..item.id..")")
-                c.gear[i]=item
+                if ns.Items[item.id] then
+                    c.gear[i]=item
+                elseif i==16 then
+                    error("Unsupported main-hand weapon ("..item.id..").",0)
+                else
+                    c.omitted=c.omitted or {}
+                    c.omitted[i]=names[i].." ("..item.id..")"
+                end
             end
         end
     end
@@ -86,6 +92,11 @@ function ns.Candidates(c,link)
             local old = c.gear[slot]
             local other = #targets==2 and c.gear[targets[1]+targets[2]-slot]
             local blocked = slot==17 and c.gear[16] and ns.Items[c.gear[16].id][5]==4
+            -- An unmodelled item is not an empty slot. Avoid overstating gains
+            -- from replacing it, including a two-hander removing the off hand.
+            if c.omitted and (c.omitted[slot] or (slot==16 and item[5]==4 and c.omitted[17])) then
+                blocked=true
+            end
             if not blocked and not (other and other.id==g.id and item[9]==1)
                 and (link or not old or old.key~=g.key) then
                 list[#list+1]={gear=g,index=slot,slot=names[slot],link=raw}

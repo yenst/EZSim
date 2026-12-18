@@ -1,4 +1,11 @@
 local _, ns = ...
+
+-- Argent Dawn Commission is a unique quest trinket in WoWSims leftover_db.
+-- Prefer an upstream combat record if one is added in a later patch.
+if not ns.Items[12846] then
+    ns.Items[12846] = {12,0,{},0,0,0,0,0,1}
+end
+
 -- chance, PPM, ICD, duration, cooldown, stat map, damage, extra swings
 ns.Custom = {
     [11815] = {{.03,0,2,0,0,{},0,1}}, -- Hand of Justice

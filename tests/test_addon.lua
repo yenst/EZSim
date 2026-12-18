@@ -57,7 +57,8 @@ C_Traits={
         return {definitionID=({[12]=145961,[13]=135226,[14]=135222})[entry]}
     end,
 }
-function GetInventoryItemLink(_,i) if i==16 then return "item:647:1900" end end
+local equipped={[16]="item:647:1900",[14]="item:12846:0"}
+function GetInventoryItemLink(_,i) return equipped[i] end
 C_Container={GetContainerNumSlots=function() return 2 end,
     GetContainerItemLink=function(_,i) return i==1 and "item:13098" or "item:11815" end}
 local time,combat=0,false
@@ -87,6 +88,23 @@ end
 local events=frames[1]
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 assert(#frames==1 and not events.scripts.OnUpdate)
+local commission=ns.Snapshot()
+assert(commission.gear[14].id==12846 and not commission.omitted)
+assert(#ns.Candidates(commission,"item:11815")==2)
+local unique=ns.Candidates(commission,"item:12846")
+assert(#unique==1 and unique[1].index==14)
+equipped[14]=nil
+local empty=ns.Build(ns.Snapshot())
+assert(ns.Fight(empty,42)==ns.Fight(ns.Build(commission),42))
+equipped[14]="item:99999999"
+local partial=ns.Snapshot()
+assert(partial.omitted and partial.omitted[14])
+local swaps=ns.Candidates(partial,"item:11815")
+assert(#swaps==1 and swaps[1].index==13)
+assert(ns.Run(partial,"equipped",{},100,noop).dps>0)
+equipped[16]="item:99999999"
+assert(not pcall(ns.Snapshot))
+equipped[16],equipped[14]="item:647:1900","item:12846:0"
 local ranks=ns.Snapshot().talents
 assert(ranks["Divine Strength"]==5 and ranks["Seal of Command"]==1 and ranks["Unsealed Wrath"]==1)
 C_ClassTalents.GetActiveConfigID=function() return nil end

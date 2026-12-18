@@ -26,7 +26,7 @@ Extract the packaged EZSim directory into the Forever Interface/AddOns directory
 
 ## Scope
 
-Forever talents are matched by definition ID across client languages. The legacy fallback uses English talent names. The model assumes a stationary level 63 target and attacks from behind. Buff presets, mana regeneration, consumables, rotation, proc triggers and cooldowns are approximate. Holy Shock lacks the reference weapon-swap rotation. Special items, set bonuses, librams, racials and temporary imbues have partial coverage. Some database items contribute only base stats. Random suffixes, scaling variants and all equip restrictions are not resolved. Unsupported bag items are skipped. Unsupported equipped items stop the run.
+Forever talents are matched by definition ID across client languages. The legacy fallback uses English talent names. The model assumes a stationary level 63 target and attacks from behind. Buff presets, mana regeneration, consumables, rotation, proc triggers and cooldowns are approximate. Holy Shock lacks the reference weapon-swap rotation. Special items, set bonuses, librams, racials and temporary imbues have partial coverage. Some database items contribute only base stats. Random suffixes, scaling variants and all equip restrictions are not resolved. Unsupported bag items are skipped. The Argent Dawn Commission counts as a unique trinket with no combat stats. Unknown equipped items are reported in chat and excluded along with swaps that replace them. A supported main-hand weapon is required.
 
 The [plan](PLAN.md) records design targets and earlier benchmark estimates. Run the tests below to measure this implementation.
 
