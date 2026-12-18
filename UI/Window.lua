@@ -876,7 +876,7 @@ function ns.Finish(result, err)
     state.running = false
     state.pendingMode = nil
     state.paused = false
-    state.err = err and tostring(err):gsub("^.-:%d+: ","") or nil
+    state.err = err and tostring(err):gsub("^.*[/\\]([^/\\]+%.lua:%d+: )","%1") or nil
     if result then
         state.result = result
         state.scroll = 0

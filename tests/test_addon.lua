@@ -37,9 +37,22 @@ GameTooltip,UIParent,SlashCmdList,UISpecialFrames=widget(),widget(),{},{}
 function UnitClass() return "Paladin","PALADIN" end
 function UnitLevel() return 60 end
 function UnitRace() return "Human","Human" end
-function GetNumTalentTabs() return 1 end
-function GetNumTalents() return 1 end
-function GetTalentInfo() return "Seal of Command",nil,nil,nil,1 end
+-- Forever has no legacy GetNumTalentTabs / GetTalentInfo globals.
+C_ClassTalents={GetActiveConfigID=function() return 7 end}
+C_Traits={
+    GetConfigInfo=function(id) assert(id==7) return {treeIDs={10,20}} end,
+    GetTreeNodes=function(tree) return tree==10 and {1,2} or {3,4} end,
+    GetNodeInfo=function(id,node)
+        assert(id==7)
+        if node==1 then return {currentRank=0} end
+        if node==2 then return {currentRank=5,ranksPurchased=4,activeEntry={entryID=12}} end
+        return {ranksPurchased=1,activeEntry={entryID=node+10}}
+    end,
+    GetEntryInfo=function(id,entry)
+        assert(id==7)
+        return {definitionID=({[12]=145961,[13]=135226,[14]=135222})[entry]}
+    end,
+}
 function GetInventoryItemLink(_,i) if i==16 then return "item:647:1900" end end
 C_Container={GetContainerNumSlots=function() return 2 end,
     GetContainerItemLink=function(_,i) return i==1 and "item:13098" or "item:11815" end}
@@ -54,6 +67,15 @@ end
 local events=frames[1]
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 assert(#frames==1 and not events.scripts.OnUpdate)
+local ranks=ns.Snapshot().talents
+assert(ranks["Divine Strength"]==5 and ranks["Seal of Command"]==1 and ranks["Unsealed Wrath"]==1)
+C_ClassTalents.GetActiveConfigID=function() return nil end
+C_SpecializationInfo={GetCombatConfigIDForSpecGroup=function(group) assert(group==1) return 7 end}
+assert(ns.Snapshot().talents["Unsealed Wrath"]==1)
+C_SpecializationInfo=nil
+local ok,msg=pcall(ns.Snapshot)
+assert(not ok and msg:find("talents"),"missing config must explain why the sim stopped")
+C_ClassTalents.GetActiveConfigID=function() return 7 end
 SlashCmdList.EZSIM()
 click("Scan Bags")
 local scheduler=frames[#frames]

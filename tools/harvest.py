@@ -124,6 +124,8 @@ emit('Procs',procs)
 emit('OnUse',uses)
 emit('Sets',sets)
 emit('Spells',spells)
+trees = json.loads((root/'ui/sim/talents/trees/paladin.json').read_text())
+emit('Talents', {t['definitionId']: t['fancyName'] for tree in trees for t in tree['talents']})
 results = (root/'sim/paladin/retribution/TestRetribution.results').read_text()
 emit('Golden',{k:float(v) for k,v in re.findall(r'key: "TestRetribution-Settings-([^"]+LongSingleTarget)"\s+value: \{\s+dps: ([\d.]+)',results)},'tests/golden_presets.lua')
 meta = {'sha':sha}

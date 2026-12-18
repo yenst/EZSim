@@ -22,7 +22,7 @@ Extract the packaged EZSim directory into the Forever Interface/AddOns directory
 
 ## Scope
 
-The model assumes an English talent API, a stationary level 63 target and attacks from behind. Buff presets, mana regeneration, consumables, rotation, proc triggers and cooldowns are approximate. Holy Shock lacks the reference weapon-swap rotation. Special items, set bonuses, librams, racials and temporary imbues have partial coverage. Some database items contribute only base stats. Random suffixes, scaling variants and all equip restrictions are not resolved. Unsupported bag items are skipped. Unsupported equipped items stop the run.
+Forever talents are matched by definition ID across client languages. The legacy fallback uses English talent names. The model assumes a stationary level 63 target and attacks from behind. Buff presets, mana regeneration, consumables, rotation, proc triggers and cooldowns are approximate. Holy Shock lacks the reference weapon-swap rotation. Special items, set bonuses, librams, racials and temporary imbues have partial coverage. Some database items contribute only base stats. Random suffixes, scaling variants and all equip restrictions are not resolved. Unsupported bag items are skipped. Unsupported equipped items stop the run.
 
 The [plan](PLAN.md) records design targets and earlier benchmark estimates. Run the tests below to measure this implementation.
 

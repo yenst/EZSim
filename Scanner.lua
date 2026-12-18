@@ -11,6 +11,51 @@ function ns.Parse(link)
     return {id=tonumber(id), enchant=tonumber(enchant) or 0, link=link, key=id..":"..(tonumber(enchant) or 0)}
 end
 
+local function activeConfig()
+    local class = C_ClassTalents
+    local id = class and class.GetActiveConfigID and class.GetActiveConfigID()
+    if id then return id end
+    local spec = C_SpecializationInfo
+    if spec and spec.GetCombatConfigIDForSpecGroup then
+        local group = spec.GetActiveSpecGroup and spec.GetActiveSpecGroup() or 1
+        return spec.GetCombatConfigIDForSpecGroup(group)
+    end
+end
+
+local function readTalents(ranks)
+    local api = C_Traits
+    if api and api.GetConfigInfo and api.GetTreeNodes and api.GetNodeInfo and api.GetEntryInfo then
+        local id = activeConfig()
+        local config = id and api.GetConfigInfo(id)
+        local loading = "Active talents unavailable. Open Talents and try again."
+        assert(config and config.treeIDs and #config.treeIDs>0, loading)
+        for _,tree in ipairs(config.treeIDs) do
+            local nodes = api.GetTreeNodes(tree)
+            assert(nodes and #nodes>0, loading)
+            for i,nodeID in ipairs(nodes) do
+                local node = api.GetNodeInfo(id,nodeID)
+                local rank = node and (node.currentRank or node.ranksPurchased) or 0
+                if rank>0 and node.activeEntry then
+                    local entry = api.GetEntryInfo(id,node.activeEntry.entryID)
+                    local name = entry and ns.Talents[entry.definitionID]
+                    if name then ranks[name]=rank end
+                end
+                if i%8==0 then ns.Checkpoint() end
+            end
+        end
+        return
+    end
+
+    assert(GetNumTalentTabs and GetNumTalents and GetTalentInfo,
+        "Cannot read talents. No supported talent API is available.")
+    for tab=1,GetNumTalentTabs() do
+        for index=1,GetNumTalents(tab) do
+            local name,_,_,_,rank = GetTalentInfo(tab,index)
+            if name and rank and rank>0 then ranks[name]=rank end
+        end
+    end
+end
+
 function ns.Snapshot()
     assert(select(2,UnitClass("player"))=="PALADIN" and UnitLevel("player")==60,
         "EZSim supports level 60 Paladins.")
@@ -25,12 +70,7 @@ function ns.Snapshot()
             end
         end
     end
-    for tab=1,GetNumTalentTabs() do
-        for index=1,GetNumTalents(tab) do
-            local name,_,_,_,rank = GetTalentInfo(tab,index)
-            if name and rank and rank>0 then c.talents[name]=rank end
-        end
-    end
+    readTalents(c.talents)
     return c
 end
 
