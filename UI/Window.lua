@@ -9,7 +9,7 @@ local ADDON, ns = ...
 --                                     forwarded to UI/Tooltip.lua
 --
 -- Consumes the engine contract provided elsewhere:
---   ns.Start(mode, link)   mode: "equipped" | "bags" | "compare" | "quick"
+--   ns.Start(mode, link, equipped) also supports "buffs" and "consumes"
 --   ns.Cancel()
 --   ns.Cached(link)        best cached row for a link, or nil
 --   ns.Configure(preset, undead, consumables)
@@ -346,8 +346,8 @@ local spellIDs = {
     ["Touch of the Grave"]=127802, Windfury=10610,
 }
 
-local function abilityIcon(name)
-    local id = spellIDs[name]
+local function abilityIcon(name, spell)
+    local id = spell or spellIDs[name]
     local texture = C_Spell and C_Spell.GetSpellTexture or GetSpellTexture
     if id and texture then
         local icon=texture(id)
@@ -438,23 +438,26 @@ local function layoutRows(r, y, cap)
 end
 
 local function layoutBars(r, y)
-    local breakdown = r.breakdown
-    if not breakdown then
-        return y
+    local tab = r[state.view]
+    local entries = tab and tab.entries or {}
+    if not tab then
+        for name, dps in pairs(r.breakdown) do
+            entries[#entries + 1] = { name = name, dps = dps }
+        end
+        sort(entries, function(a, b) return a.dps > b.dps end)
     end
-    local entries = {}
-    for name, dps in pairs(breakdown) do
-        entries[#entries + 1] = { name = name, dps = dps }
+    for key,btn in pairs(ui.tabs) do
+        btn:SetSelected(state.view==key)
+        btn:SetDisabled((key=="buffs" and r.profile.preset=="self")
+            or (key=="consumes" and not r.profile.consumables))
+        btn:Show()
     end
-    if #entries == 0 then
-        return y
-    end
-    sort(entries, function(a, b)
-        return a.dps > b.dps
-    end)
+    ui.barsTitle:SetText(tab and format("%+.1f DPS  ±%.1f",tab.total,tab.ci) or "")
+    ui.barsTitle:Show()
+    y=y-30
 
     local resultsW, resultsH = resultsSize()
-    local space = resultsH + y - SECTION_TITLE
+    local space = resultsH + y
     local visible = floor(space / (BAR_HEIGHT + BAR_GAP))
     if visible > #entries then
         visible = #entries
@@ -466,23 +469,21 @@ local function layoutBars(r, y)
         return y
     end
 
-    ui.barsTitle:SetText("Breakdown")
-    placeTitle(ui.barsTitle, y)
-    y = y - SECTION_TITLE
-
-    local maxDps = entries[1].dps
+    local maxDps = max(math.abs(entries[1].dps), math.abs(entries[#entries].dps))
     local total = r.dps or 0
+    local lookup=C_Item and C_Item.GetItemIconByID or GetItemIcon
     for i = 1, visible do
         local e = entries[i]
         local bar = ui.bars[i]
-        local frac = (maxDps > 0) and (e.dps / maxDps) or 0
-        bar.icon:SetTexture(abilityIcon(e.name))
-        bar.fill:SetWidth(max(1, floor((resultsW-284) * frac + 0.5)))
+        local frac = maxDps > 0 and math.abs(e.dps) / maxDps or 0
+        bar.icon:SetTexture(e.item and lookup and lookup(e.item) or abilityIcon(e.name,e.spell))
+        bar.fill:SetShown(frac>0)
+        bar.fill:SetWidth(max(1, floor((resultsW-312) * frac + 0.5)))
         bar.fill:SetColorTexture(Theme.accent[1],Theme.accent[2],Theme.accent[3],.85)
         bar.name:SetText(e.name)
         local pct = (total > 0) and (e.dps / total * 100) or 0
-        bar.val:SetText(format("%.1f",e.dps))
-        bar.percent:SetText(format("%.1f%%",pct))
+        bar.val:SetText(format(tab and "%+.1f" or "%.1f",e.dps))
+        bar.percent:SetText(tab and format("±%.1f",e.ci) or format("%.1f%%",pct))
         bar:SetPoint("TOPLEFT", ui.results, "TOPLEFT", 0, y)
         bar:SetPoint("TOPRIGHT", ui.results, "TOPRIGHT", 0, y)
         bar:Show()
@@ -498,6 +499,7 @@ local function renderResults()
     for i = 1, MAX_ROWS do
         ui.rows[i]:Hide()
     end
+    for _,btn in pairs(ui.tabs) do btn:Hide() end
     ui.barsTitle:Hide()
     ui.rowsTitle:Hide()
 
@@ -558,8 +560,11 @@ local function render()
             local r=state.result
             local content=math.min(MAX_ROWS,#r.rows)*ROW_HEIGHT
             if r.mode=="equipped" then
-                content=0
-                for _ in pairs(r.breakdown) do content=content+BAR_HEIGHT+BAR_GAP end
+                local tab=r[state.view]
+                local count=0
+                if tab then count=#tab.entries
+                else for _ in pairs(r.breakdown) do count=count+1 end end
+                content=30-SECTION_TITLE+count*(BAR_HEIGHT+BAR_GAP)
             end
             h=94+34+SECTION_TITLE+content+PAD+2
         end
@@ -583,7 +588,7 @@ local function startRun(mode, link)
     state.running = true
     state.pendingMode = mode
     state.done, state.total, state.paused = 0, 0, false
-    if ns.Start(mode, link)==false then
+    if ns.Start(mode, link, state.result)==false then
         state.running, state.pendingMode = false, nil
     end
     render()
@@ -865,7 +870,25 @@ local function createWindow()
     ui.hMode = text(results, 11, Theme.muted, "RIGHT")
     ui.hMode:SetPoint("TOPRIGHT", 0, -4)
 
-    ui.barsTitle = text(results, 11, Theme.muted)
+    ui.tabs={}
+    local function tab(key,label,x,width)
+        local btn=button(results,label,width,22,function()
+            if state.running or not state.result then return end
+            if key=="damage" or state.result[key] then
+                state.view=key
+                render()
+            else
+                startRun(key)
+            end
+        end)
+        btn:SetPoint("TOPLEFT",x,-34)
+        ui.tabs[key]=btn
+    end
+    tab("damage","Damage",0,76)
+    tab("buffs","Buff gains",79,92)
+    tab("consumes","Consumable gains",174,124)
+    ui.barsTitle = text(results, 11, Theme.accent,"RIGHT")
+    ui.barsTitle:SetPoint("TOPRIGHT",0,-39)
     ui.rowsTitle = text(results, 11, Theme.muted)
 
     for i = 1, MAX_BARS do
@@ -873,16 +896,16 @@ local function createWindow()
         barRow:SetHeight(BAR_HEIGHT)
         barRow.icon=thumbnail(barRow,16)
         local track = barRow:CreateTexture(nil,"BACKGROUND")
-        track:SetPoint("LEFT",164,0)
+        track:SetPoint("LEFT",192,0)
         track:SetPoint("RIGHT",-120,0)
         track:SetHeight(5)
         track:SetColorTexture(unpack(Theme.hairline))
         barRow.fill = barRow:CreateTexture(nil, "ARTWORK")
-        barRow.fill:SetPoint("LEFT",164,0)
+        barRow.fill:SetPoint("LEFT",192,0)
         barRow.fill:SetHeight(5)
         barRow.name = text(barRow, 11, Theme.text)
         barRow.name:SetPoint("LEFT", 25, 0)
-        barRow.name:SetWidth(135)
+        barRow.name:SetWidth(165)
         barRow.val = text(barRow, 11, Theme.text, "RIGHT")
         barRow.val:SetPoint("RIGHT", -60, 0)
         barRow.percent = text(barRow, 11, Theme.muted, "RIGHT")
@@ -971,6 +994,13 @@ function ns.Finish(result, err)
             ns.QuickFinish(result, err)
         end
         return
+    end
+    local mode=state.pendingMode
+    if mode=="buffs" or mode=="consumes" then
+        if result then state.view=mode
+        elseif err=="Cancelled" then err=nil end
+    else
+        state.view="damage"
     end
     state.running = false
     state.pendingMode = nil

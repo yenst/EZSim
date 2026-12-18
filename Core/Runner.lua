@@ -41,6 +41,9 @@ function ns.Run(c,mode,list,cap,progress)
     end
     local n=mode=="equipped" and cap or 100
     result.dps,result.ci=sample(nil,n)
+    if mode=="equipped" then
+        result.profile,result.baseline=c,baseline
+    end
     for i,name in ipairs(ns.Sources) do
         if (totals[i] or 0)>0 then result.breakdown[name]=totals[i]/n end
     end
@@ -53,5 +56,44 @@ function ns.Run(c,mode,list,cap,progress)
         progress(i,#list)
     end
     table.sort(result.rows,function(a,b) return a.delta>b.delta end)
+    return result
+end
+
+-- Compare each omission against the same equipped fights, including their seeds.
+-- Publish only completed tabs so cancellation leaves the previous view intact.
+function ns.MeasureGains(result,mode,progress)
+    local c,baseline=result.profile,result.baseline
+    local buffs=mode=="buffs"
+    local effects
+    if buffs then effects=ns.BuffEffects[c.preset]
+    elseif mode=="consumes" and c.consumables then effects=ns.Consumes end
+    assert(effects,"Select an active buff or consumable preset.")
+    local n=#baseline
+    local function measure(s,index)
+        local mean,m2=0,0
+        for i=1,n do
+            local value=baseline[i]-ns.Fight(s,(i*104729+7919)%2147483647)
+            local diff=value-mean
+            mean=mean+diff/i
+            m2=m2+diff*(value-mean)
+            ns.Checkpoint()
+            if i%100==0 then progress(index*n+i,(#effects+1)*n) end
+        end
+        return mean,1.96*sqrt(m2/(n*(n-1)))
+    end
+    local without={}
+    for k,v in pairs(c) do without[k]=v end
+    if buffs then without.preset="self" else without.consumables=false end
+    local tab={entries={}}
+    tab.total,tab.ci=measure(ns.Build(without),0)
+    for i,e in ipairs(effects) do
+        local gain,ci=measure(ns.Build(c,nil,nil,e.stats or e.id),i)
+        tab.entries[i]={name=e.name,spell=e.spell,item=e.stats and e.id,dps=gain,ci=ci}
+    end
+    table.sort(tab.entries,function(a,b)
+        if a.dps==b.dps then return a.name<b.name end
+        return a.dps>b.dps
+    end)
+    result[mode]=tab
     return result
 end

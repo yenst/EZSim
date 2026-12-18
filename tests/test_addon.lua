@@ -117,7 +117,7 @@ C_ClassTalents.GetActiveConfigID=function() return 7 end
 SlashCmdList.EZSIM()
 assert(EZSimWindow.height==112)
 if skinTest then
-    assert(shells==1 and closes==1 and buttons==6 and ns.Theme.font=="TestFont")
+    assert(shells==1 and closes==1 and buttons==9 and ns.Theme.font=="TestFont")
     local before=#widgets
     accent=.9
     refresh()
@@ -142,7 +142,7 @@ local function drain()
     while scheduler.scripts.OnUpdate do
         tick()
         n=n+1
-        assert(n<1000)
+        assert(n<8000)
     end
 end
 tick()
@@ -169,6 +169,29 @@ assert(not scheduler.scripts.OnUpdate)
 click("Sim Equipped")
 drain()
 assert(EZSimWindow.height>190)
+local damageHeight=EZSimWindow.height
+click("Buff gains")
+tick()
+click("Cancel")
+assert(not scheduler.scripts.OnUpdate and EZSimWindow.height==damageHeight)
+click("Buff gains")
+click("–")
+tick()
+combat=true
+scheduler.scripts.OnEvent(scheduler,"PLAYER_REGEN_DISABLED")
+assert(not scheduler.scripts.OnUpdate)
+combat=false
+scheduler.scripts.OnEvent(scheduler,"PLAYER_REGEN_ENABLED")
+drain()
+SlashCmdList.EZSIM()
+assert(EZSimWindow.height==202+13*22)
+click("Consumable gains")
+drain()
+assert(EZSimWindow.height==202+11*22)
+click("Buff gains")
+assert(not scheduler.scripts.OnUpdate)
+click("Damage")
+assert(EZSimWindow.height==damageHeight)
 local rows={}
 for i=1,16 do rows[i]={link="item:13098",slot="Ring",delta=i,percent=i,ci=1} end
 ns.Finish({mode="bags",dps=500,rows=rows})

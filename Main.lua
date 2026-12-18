@@ -89,7 +89,7 @@ local function progress(i,n)
     end
 end
 
-function ns.Start(mode,link)
+function ns.Start(mode,link,equipped)
     if running then return false end
     ns.quick=mode=="quick"
     if mode=="quick" or mode=="compare" then
@@ -103,6 +103,9 @@ function ns.Start(mode,link)
     running,done,total,last=true,0,1,GetTime()
     ns.Progress(done,total,false)
     ns.Schedule(function()
+        if mode=="buffs" or mode=="consumes" then
+            return ns.MeasureGains(equipped,mode,progress)
+        end
         local c=ns.Snapshot()
         if c.omitted then
             local slots={}
