@@ -9,7 +9,7 @@ local ADDON, ns = ...
 --                                     forwarded to UI/Tooltip.lua
 --
 -- Consumes the engine contract provided elsewhere:
---   ns.Start(mode, link, equipped) also supports "buffs" and "consumes"
+--   ns.Start(mode, link, plan)
 --   ns.Cancel()
 --   ns.Cached(link)        best cached row for a link, or nil
 --   ns.Configure(preset, consumables)
@@ -40,6 +40,10 @@ local MAX_BARS = 14
 local SCROLL_STEP = 3
 
 
+local reports={
+    {"damage","Damage","damage"}, {"buffs","Buff gains","buffs"},
+    {"bags","Bag upgrades","bag"}, {"consumes","Consumable gains","potion"},
+}
 local PRESETS = { "raid", "party", "self" }
 local PRESET_LABELS = { raid = "Raid", party = "Party", self = "Self" }
 
@@ -311,10 +315,16 @@ local function renderOptions()
     ui.resultsTab:SetSelected(not state.general)
     ui.generalTab:SetDisabled(state.running)
     ui.resultsTab:SetDisabled(not state.result or state.running)
-    ui.divider:SetShown(not state.general or state.picking==true or state.expanded==true)
+    local editing=state.picking or state.expanded
+    local y=state.general and (editing and -78 or -110) or -82
     ui.divider:ClearAllPoints()
-    ui.divider:SetPoint("TOPLEFT",PAD,state.general and -115 or -82)
-    ui.divider:SetPoint("TOPRIGHT",-PAD,state.general and -115 or -82)
+    ui.divider:SetPoint("TOPLEFT",PAD,y)
+    ui.divider:SetPoint("TOPRIGHT",-PAD,y)
+    ui.form:SetShown(not editing)
+    ui.compare:SetShown(not editing and not state.running)
+    ui.compare:ClearAllPoints()
+    ui.compare:SetPoint("TOPLEFT",state.general and PAD+72 or PAD+233,state.general and -76 or -48)
+    ui.compare:SetPoint("TOPRIGHT",-PAD,state.general and -76 or -48)
     ui.settings:SetShown(state.general)
     ui.nextRun:SetShown(not state.general)
     local source=ns.ProfileLabel(ns.db.activeProfile)
@@ -335,13 +345,32 @@ local function renderOptions()
     ui.consumables:SetSelected(consumables)
     ui.target:SetDisabled(state.running)
     ui.consumables:SetDisabled(state.running)
-    ui.gains.buffs.reason=preset=="self" and "Select Raid or Party in General." or nil
-    ui.gains.consumes.reason=not consumables and "Enable consumables in General." or nil
-    local equipped=not state.general and not state.stale and state.result and state.result.mode=="equipped" and not state.err
-    for key,btn in pairs(ui.gains) do
-        btn:SetDisabled(state.running or btn.reason~=nil)
-        btn:SetSelected(state.pendingMode==key or (not state.running and equipped and state.view==key))
+    ui.options.buffs.reason=preset=="self" and "Select Raid or Party." or nil
+    ui.options.consumes.reason=not consumables and "Enable Consumables." or nil
+    local first,tabOffset=nil,0
+    local result=not state.general and not state.running and not state.err and state.result
+    for _,report in ipairs(reports) do
+        local key=report[1]
+        local opt=ui.options[key]
+        opt.disabled=opt.reason~=nil
+        opt.selected=not opt.disabled and ns.db.reports[key]==true
+        opt.mark:SetShown(opt.selected)
+        opt.mark:SetVertexColor(unpack(Theme.accent))
+        opt.label:SetTextColor(unpack(opt.disabled and Theme.dim or opt.selected and Theme.accent or Theme.text))
+        if opt.selected and not first then first=key end
+        local tab=ui.views[key]
+        local show=result and result.plan and result.plan[key]
+        tab:SetShown(show==true)
+        if show then
+            tab:ClearAllPoints()
+            tab:SetPoint("TOPLEFT",PAD+tabOffset,-12)
+            tabOffset=tabOffset+tab:GetWidth()+4
+            tab:SetSelected(state.view==key)
+        end
     end
+    ui.run:SetDisabled(not first)
+    ui.heading:SetShown(not state.general and not (result and result.plan))
+    ui.heading:SetText(state.running and "Simulation" or state.err and "Simulation stopped" or "Item comparison")
 end
 
 local function renderStatus()
@@ -349,11 +378,6 @@ local function renderStatus()
     ui.progress:SetShown(busy)
     ui.cancel:SetShown(busy)
     ui.status:SetShown(not state.general and not busy and state.err~=nil)
-    if ui.busy~=busy then
-        ui.busy=busy
-        ui.btnEquipped:SetDisabled(busy)
-        ui.btnBags:SetDisabled(busy)
-    end
     if busy then
         local done, total = state.done or 0, state.total or 0
         local frac = (total > 0) and (done / total) or 0
@@ -442,7 +466,7 @@ local function layoutRows(r, y, cap)
     local rows = r.rows
     local n = rows and #rows or 0
     if n == 0 then
-        if r.mode == "bags" then
+        if r.mode == "bags" or state.view=="bags" then
             ui.rowsTitle:SetText(MUTED_HEX .. "No upgrades found in bags.|r")
             placeTitle(ui.rowsTitle, y)
             y = y - SECTION_TITLE
@@ -526,7 +550,6 @@ local function layoutBars(r, y)
         sort(entries, function(a, b) return a.dps > b.dps end)
     end
     if tab then
-        ui.damage:Show()
         ui.barsTitle:SetText(format("%+.1f DPS  ±%.1f",tab.total,tab.ci))
         ui.barsTitle:Show()
         y=y-30
@@ -575,7 +598,6 @@ local function renderResults()
     for i = 1, MAX_ROWS do
         ui.rows[i]:Hide()
     end
-    ui.damage:Hide()
     ui.barsTitle:Hide()
     ui.rowsTitle:Hide()
 
@@ -595,14 +617,14 @@ local function renderResults()
     else
         ui.hCi:SetText("")
     end
-    local label=r.mode=="bags" and "Bag scan" or r.mode=="compare" and "Comparison"
+    local label=(r.mode=="bags" or state.view=="bags") and "Bag scan" or r.mode=="compare" and "Comparison"
         or state.view=="buffs" and "Buff gains" or state.view=="consumes" and "Consumable gains" or "Damage"
     ui.hMode:SetText(state.stale and ("Previous  ·  "..r.source.."  ·  "..r.preset) or label)
     ui.resultInfo.tip=label.."  ·  "..r.source
     ui.resultInfo.reason=r.setup
 
     local y = -34
-    if r.mode=="equipped" then
+    if r.mode=="equipped" and state.view~="bags" then
         layoutBars(r, y)
     else
         layoutRows(r, y, MAX_ROWS)
@@ -620,7 +642,8 @@ local function renderTitle()
         elseif state.stale then suffix="Previous run"
         elseif state.result then
             local r=state.result
-            if r.mode=="bags" then suffix=format("%d upgrades",#r.rows)
+            if r.includesBags then suffix=format("%.1f DPS · %d upgrades",r.dps,#r.rows)
+            elseif r.mode=="bags" then suffix=format("%d upgrades",#r.rows)
             elseif r.mode=="compare" and r.rows[1] then suffix=format("%+.1f DPS",r.rows[1].delta)
             else suffix=format("%.1f DPS",r.dps) end
         end
@@ -633,15 +656,15 @@ local function render()
     if ui and not state.minimized then
         local h=82
         if state.general then
-            h=116
-            if state.picking then h=126+ui.picker:GetHeight()+PAD
-            elseif state.expanded then h=126+ui.panel:GetHeight()+PAD end
+            h=178
+            if state.picking then h=88+ui.picker:GetHeight()+PAD
+            elseif state.expanded then h=88+ui.panel:GetHeight()+PAD end
         elseif state.running or state.err then
             h=state.err and 142 or 122
         elseif state.result then
             local r=state.result
             local content=math.min(MAX_ROWS,#r.rows)*ROW_HEIGHT
-            if r.mode=="equipped" then
+            if r.mode=="equipped" and state.view~="bags" then
                 local tab=r[state.view]
                 local count=0
                 if tab then count=#tab.entries
@@ -664,7 +687,7 @@ end
 
 -- Actions ----------------------------------------------------------------------
 
-local function startRun(mode, link)
+local function startRun(mode, link, plan)
     if not ns.Start or state.running or ns.quick then
         return
     end
@@ -675,7 +698,7 @@ local function startRun(mode, link)
     state.running = true
     state.pendingMode = mode
     state.done, state.total, state.paused = 0, 0, false
-    if ns.Start(mode, link, not state.stale and state.result or nil)==false then
+    if ns.Start(mode, link, plan)==false then
         state.running, state.pendingMode = false, nil
     end
     render()
@@ -764,25 +787,30 @@ local function setMinimized(on)
     end
 end
 
+local function makeCheck(panel,label,x,y,width)
+    local btn=CreateFrame("Button",nil,panel)
+    btn:SetSize(width,22)
+    btn:SetPoint("TOPLEFT",x,-y)
+    local box=boxed(btn,Theme.input,Theme.borderControl)
+    box:SetSize(14,14)
+    box:SetPoint("LEFT")
+    btn.mark=glyph(box,"check",12,Theme.accent)
+    btn.mark:SetPoint("CENTER")
+    btn.label=text(btn,11,Theme.text)
+    btn.label:SetPoint("LEFT",box,"RIGHT",5,0)
+    btn.label:SetText(label)
+    btn:SetScript("OnEnter",function() box.edge:SetColorTexture(unpack(Theme.accent)) showButtonTip(btn) end)
+    btn:SetScript("OnLeave",function() box.edge:SetColorTexture(unpack(Theme.borderControl)) if GameTooltip:IsOwned(btn) then GameTooltip:Hide() end end)
+    return btn
+end
+
 local function createConditions(body)
     local panel=CreateFrame("Frame",nil,body)
-    panel:SetPoint("TOPLEFT",PAD,-126)
+    panel:SetPoint("TOPLEFT",PAD,-88)
     panel:SetWidth(WIDTH-2*PAD)
     ui.panel,ui.checks=panel,{}
     local function checkbox(key,id,label,x,y)
-        local btn=CreateFrame("Button",nil,panel)
-        btn:SetSize(112,22)
-        btn:SetPoint("TOPLEFT",x,-y)
-        local box=boxed(btn,Theme.input,Theme.borderControl)
-        box:SetSize(14,14)
-        box:SetPoint("LEFT")
-        btn.mark=glyph(box,"check",12,Theme.accent)
-        btn.mark:SetPoint("CENTER")
-        btn.label=text(btn,11,Theme.text)
-        btn.label:SetPoint("LEFT",box,"RIGHT",5,0)
-        btn.label:SetText(label)
-        btn:SetScript("OnEnter",function() box.edge:SetColorTexture(unpack(Theme.accent)) end)
-        btn:SetScript("OnLeave",function() box.edge:SetColorTexture(unpack(Theme.borderControl)) end)
+        local btn=makeCheck(panel,label,x,y,112)
         btn:SetScript("OnClick",function() ns.ToggleCondition(key,id) end)
         ui.checks[key][id]=btn
     end
@@ -897,47 +925,53 @@ local function createWindow()
     body:SetPoint("BOTTOMRIGHT")
     ui.body = body
 
-    -- Action row
-    ui.btnEquipped = button(body, "Sim", 94, 28, function()
-        startRun("equipped")
-    end, "run", "Sim Equipped")
-    ui.btnEquipped:SetPoint("TOPLEFT", PAD, -12)
-
-    ui.gains={}
-    local function gainButton(key,label,anchor,width,icon,tip)
-        local btn=button(body,label,width,28,function()
-            local r=state.result
-            if not state.stale and r and r.mode=="equipped" and r[key] then
-                state.general,state.picking=false,false
-                state.err=nil
-                state.expanded=false
-                state.view=key
-                render()
-            else
-                startRun(key)
-            end
-        end,icon,tip)
-        btn:SetPoint("LEFT",anchor,"RIGHT",6,0)
-        ui.gains[key]=btn
-        return btn
-    end
-    local buffsButton=gainButton("buffs","Buffs",ui.btnEquipped,102,"buffs","Buff gains")
-    local consumesButton=gainButton("consumes","Consumes",buffsButton,134,"potion","Consumable gains")
-
-    ui.btnBags = button(body, "Bags", 100, 28, function()
-        startRun("bags")
-    end, "bag", "Scan Bags")
-    ui.btnBags:SetPoint("LEFT", consumesButton, "RIGHT", 6, 0)
-
     local settings=CreateFrame("Frame",nil,body)
     settings:SetAllPoints()
     ui.settings=settings
+    local form=CreateFrame("Frame",nil,settings)
+    form:SetAllPoints()
+    ui.form=form
+    local function field(parent,label,y)
+        local caption=text(parent,11,Theme.muted)
+        caption:SetPoint("TOPLEFT",PAD,-y-5)
+        caption:SetText(label)
+    end
+    field(settings,"Loadout",12)
+    field(settings,"Buffs",44)
+    field(form,"Compare",76)
+    field(form,"Reports",120)
+    ui.options,ui.views={},{}
+    local widths={damage=88,buffs=94,bags=112,consumes=142}
+    for i,report in ipairs(reports) do
+        local key,label,icon=unpack(report)
+        local opt=makeCheck(form,label,PAD+72+(i-1)%2*108,120+floor((i-1)/2)*24,i%2==1 and 108 or 148)
+        opt.tip,opt.toggle=label,true
+        opt:SetScript("OnClick",function(self)
+            if self.disabled then return end
+            ns.db.reports[key]=not self.selected
+            renderOptions()
+            if GameTooltip:IsOwned(self) then showButtonTip(self) end
+        end)
+        ui.options[key]=opt
+        ui.views[key]=button(body,label,widths[key],26,function()
+            state.view,state.scroll=key,0
+            render()
+        end,icon)
+    end
+    ui.run=button(form,"Run sim",114,46,function()
+        local plan={}
+        for key,opt in pairs(ui.options) do plan[key]=opt.selected end
+        startRun("plan",nil,plan)
+    end,"run")
+    ui.run:SetPoint("TOPRIGHT",-PAD,-120)
+    ui.heading=text(body,13,Theme.text)
+    ui.heading:SetPoint("TOPLEFT",PAD,-17)
     ui.nextRun=text(body,11,Theme.muted)
     ui.nextRun:SetPoint("TOPLEFT",PAD,-54)
     ui.nextRun:SetWidth(225)
     local sources=CreateFrame("Frame",nil,settings)
-    sources:SetSize(225,24)
-    sources:SetPoint("TOPLEFT",PAD,-48)
+    sources:SetSize(248,24)
+    sources:SetPoint("TOPLEFT",PAD+72,-12)
     local function closePicker()
         state.picking=false
         render()
@@ -945,14 +979,14 @@ local function createWindow()
     local function openPicker(focus)
         if state.picking and not focus then closePicker() return end
         if not ui.picker then
-            ui.picker=ns.CreateProfilePicker(settings,button,text,boxed,setFont,closePicker)
+            ui.picker=ns.CreateProfilePicker(settings,button,text,boxed,setFont,closePicker,render)
         end
         state.expanded=false
         state.picking=true
         ui.picker:Open(focus)
         render()
     end
-    ui.source=button(sources,"Live",187,24,function() openPicker(false) end,nil,"Profiles")
+    ui.source=button(sources,"Live",210,24,function() openPicker(false) end,nil,"Profiles")
     ui.source:SetPoint("LEFT")
     ui.source.label:ClearAllPoints()
     ui.source.label:SetPoint("LEFT",8,0)
@@ -966,16 +1000,16 @@ local function createWindow()
 
     local anchor
     for _, key in ipairs(PRESETS) do
-        local btn = button(settings, PRESET_LABELS[key], 59, 24, function()
+        local btn = button(settings, PRESET_LABELS[key], 72, 24, function()
             local _, consumables = currentConfig()
             setConfig(key, consumables)
         end)
         if anchor then btn:SetPoint("LEFT",anchor,"RIGHT",2,0)
-        else btn:SetPoint("TOPLEFT",PAD,-80) end
+        else btn:SetPoint("TOPLEFT",PAD+72,-44) end
         ui.presetBtns[key] = btn
         anchor = btn
     end
-    ui.consumables = button(settings,"Consumables",133,24,function()
+    ui.consumables = button(settings,"Consumables",148,24,function()
         local preset, consumables = currentConfig()
         setConfig(preset, not consumables)
     end,"flask","Consumables")
@@ -988,11 +1022,10 @@ local function createWindow()
         render()
     end,"skull","Encounter")
     ui.target.toggle=false
-    ui.target:SetPoint("LEFT",ui.consumables,"RIGHT",6,0)
+    ui.target:SetPoint("TOPRIGHT",-PAD,-12)
 
     local compare = boxed(body, Theme.input, Theme.borderControl)
-    compare:SetPoint("TOPLEFT", PAD+233, -48)
-    compare:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, -48)
+    ui.compare=compare
     compare:SetHeight(24)
     glyph(compare,"compare",14,Theme.muted):SetPoint("LEFT",9,0)
 
@@ -1078,13 +1111,8 @@ local function createWindow()
     ui.resultInfo:SetScript("OnEnter",showButtonTip)
     ui.resultInfo:SetScript("OnLeave",rowOnLeave)
 
-    ui.damage=button(results,"Damage",90,22,function()
-        state.view="damage"
-        render()
-    end,"damage")
-    ui.damage:SetPoint("TOPLEFT",0,-34)
     ui.barsTitle = text(results, 11, Theme.accent,"RIGHT")
-    ui.barsTitle:SetPoint("TOPRIGHT",0,-39)
+    ui.barsTitle:SetPoint("TOPLEFT",0,-39)
     ui.rowsTitle = text(results, 11, Theme.muted)
 
     for i = 1, MAX_BARS do
@@ -1138,7 +1166,6 @@ local function createWindow()
         ACCENT_HEX=Theme.Hex(Theme.accent)
         ns.UI.ACCENT_HEX=ACCENT_HEX
         for fs,size in pairs(fonts) do setFont(fs,size) end
-        ui.busy=nil
         render()
     end)
 end
@@ -1199,13 +1226,17 @@ function ns.Finish(result, err)
         end
         return
     end
-    local mode=state.pendingMode
     state.running,state.pendingMode,state.paused=false,nil,false
     if err=="Cancelled" then err=nil end
     state.err=err and tostring(err):gsub("^.*[/\\]([^/\\]+%.lua:%d+: )","%1") or nil
     if result then
         state.general,state.stale=false,false
-        state.view=(mode=="buffs" or mode=="consumes") and mode or "damage"
+        state.view="damage"
+        if result.plan then
+            for _,report in ipairs(reports) do
+                if result.plan[report[1]] then state.view=report[1] break end
+            end
+        end
         result.source=ns.ProfileLabel(ns.db.activeProfile)
         result.preset=PRESET_LABELS[ns.db.preset]
         result.setup=result.preset.."  ·  "..(ns.db.consumables and "Consumables on" or "Consumables off")

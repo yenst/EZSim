@@ -18,7 +18,7 @@ for _,preset in ipairs({"raid","party","self"}) do
             assert(progress==100*(#tab.entries+1))
             local total=progress+100
             progress=0
-            local direct=ns.RunGains(c,mode,100,function(i,n)
+            local direct=ns.RunPlan(c,{[mode]=true},{},100,function(i,n)
                 assert(n==total and i>progress and i<=n)
                 progress=i
             end)
@@ -48,3 +48,24 @@ for _,preset in ipairs({"raid","party","self"}) do
     assert(c.preset==preset and c.consumables and result.dps==run(c).dps)
 end
 print("Paired gains, independent totals, sorting and baseline reuse passed")
+
+-- All four reports use a single baseline, even with adaptive bag swaps.
+local c=ns.Profile(false,"raid","Undead")
+c.consumables=true
+local plan={damage=true,buffs=true,consumes=true,bags=true}
+local fight,calls,done=ns.Fight,0,0
+ns.Fight=function(...)
+    calls=calls+1
+    return fight(...)
+end
+local swaps={{index=14,gear=ns.Parse("item:11815")}}
+local expected=(1+#swaps+1+#ns.BuffEffects.raid+1+#ns.Consumes)*100
+local all=ns.RunPlan(c,plan,swaps,100,function(i,n)
+    assert(n==expected and i>done and i<=n)
+    done=i
+end)
+ns.Fight=fight
+assert(done==expected and calls==expected and all.plan==plan)
+assert(all.rows[1].iterations==100 and all.buffs and all.consumes and next(all.breakdown))
+assert(not all.baseline and not all.profile)
+print("Combined reports share one baseline and progress bar")

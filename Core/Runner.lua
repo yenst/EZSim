@@ -34,7 +34,7 @@ function ns.Run(c,mode,list,cap,progress)
                 if s and (abs(mean)>ci or abs(mean)>=.015*result.dps or ci==0) then
                     return mean,ci,i
                 end
-                if mode=="equipped" then progress(i,limit) end
+                if mode=="equipped" and not s then progress(i,limit) end
             end
         end
         return mean,ci,limit
@@ -53,7 +53,7 @@ function ns.Run(c,mode,list,cap,progress)
         row.percent=100*row.delta/result.dps
         row.sets=changes(base.bonuses,swap.bonuses)
         result.rows[i]=row
-        progress(i,#list)
+        progress(i,#list,"swap")
     end
     table.sort(result.rows,function(a,b) return a.delta>b.delta end)
     return result
@@ -69,11 +69,28 @@ local function activeEffects(c,mode)
     return effects
 end
 
--- A direct request includes the equipped fights in the same progress bar.
-function ns.RunGains(c,mode,cap,progress)
-    local total=(#activeEffects(c,mode)+2)*cap
-    local result=ns.Run(c,"equipped",{},cap,function(i) progress(i,total) end)
-    return ns.MeasureGains(result,mode,function(i) progress(cap+i,total) end)
+-- One baseline for every selected report. Reserve a full block for each
+-- adaptive swap and credit its unused fights when it finishes early.
+function ns.RunPlan(c,plan,list,cap,progress)
+    local modes={"buffs","consumes"}
+    local offset=(1+#list)*cap
+    local total=offset
+    for _,mode in ipairs(modes) do
+        if plan[mode] then total=total+(#activeEffects(c,mode)+1)*cap end
+    end
+    local result=ns.Run(c,"equipped",list,cap,function(i,_,phase)
+        progress(phase=="swap" and (1+i)*cap or i,total)
+    end)
+    result.plan=plan
+    result.includesBags=plan.bags
+    for _,mode in ipairs(modes) do
+        if plan[mode] then
+            ns.MeasureGains(result,mode,function(i) progress(offset+i,total) end)
+            offset=offset+(#result[mode].entries+1)*cap
+        end
+    end
+    result.profile,result.baseline=nil,nil
+    return result
 end
 
 function ns.MeasureGains(result,mode,progress)

@@ -3,9 +3,9 @@ local Theme=ns.Theme
 local PAGE=6
 
 -- Created on first use and expanded inline under the General controls.
-function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close)
+function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close,refresh)
     local panel=CreateFrame("Frame",nil,frame)
-    panel:SetPoint("TOPLEFT",12,-126)
+    panel:SetPoint("TOPLEFT",12,-88)
     panel:SetSize(448,164)
     panel:EnableMouseWheel(true)
     local ids,rows,page={}, {},1
@@ -74,8 +74,17 @@ function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close)
     box:SetScript("OnTextChanged",function(self) hint:SetShown(self:GetText()=="") end)
     setFont(box,11)
     box:SetTextColor(unpack(Theme.text))
-    local submit
+    local submit,cancel
+    local function editor(show)
+        panel:SetHeight((show and 80 or 26)+42*math.ceil(math.min(#ids,PAGE)/2))
+        prompt:SetShown(show)
+        submit:SetShown(show)
+        cancel:SetShown(show)
+        border:SetShown(show)
+    end
     local function edit(mode)
+        editor(true)
+        refresh()
         action,pending=mode,nil
         local profile=ns.profiles[ns.db.activeProfile]
         local deleting=mode=="delete"
@@ -105,7 +114,7 @@ function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close)
     end
     submit=button(panel,"Save",78,26,accept)
     submit:SetPoint("BOTTOMLEFT",305,0)
-    local cancel=button(panel,"Close",59,26,close)
+    cancel=button(panel,"Close",59,26,close)
     cancel:SetPoint("BOTTOMRIGHT",0,0)
     local rename=button(panel,"Rename",72,20,function() edit("rename") end)
     local delete=button(panel,"Delete",64,20,function() edit("delete") end)
@@ -133,11 +142,10 @@ function ns.CreateProfilePicker(frame,button,text,boxed,setFont,close)
         live:SetSelected(not active)
         rename:SetShown(active~=nil)
         delete:SetShown(active~=nil)
-        self:SetHeight(80+42*math.ceil(math.min(#ids,PAGE)/2))
+        editor(false)
         self:Show()
         showPage(math.ceil(index/PAGE))
-        edit("save")
-        if not focus and #ids>0 then box:ClearFocus() end
+        if focus or #ids==0 then edit("save") else box:ClearFocus() end
     end
     return panel
 end

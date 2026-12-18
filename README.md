@@ -12,11 +12,14 @@ Open **/ezsim** or the addon compartment. The **General** tab holds your loadout
 
 Settings are saved per character. On first load, Consumables starts on for Raid and off for Party or Self. Changing presets after that keeps your choice. Switching to **Results** reopens the last completed run without starting a simulation. Changing profiles or settings clears reusable comparisons and marks that last run **Previous**. **Next** shows the setup for your next action. Hover the result label beside the DPS to review the setup used. Only the latest result is kept during the session.
 
-- **Sim** runs 500 fights of 180 seconds and shows damage by source.
-- Select **Buffs** or **Consumes** directly from the top row. EZSim includes the equipped baseline automatically and reuses it across both analyses. Select **Damage** to view the baseline. Completed analyses reopen instantly until the result changes. Raid has 13 effects, Party has three groups and Self has no external buffs. Consumables covers 11 static bonuses.
-- Each row shows the DPS change from including one effect while keeping everything else active. The number beside Damage compares the whole category on and off. Effects interact, so the rows and category totals can overlap. The ± values estimate 95% confidence intervals from paired fights.
-- **Bags** tests single swaps, including both ring and trinket positions. Hover rows for set changes. Gold deltas overlap zero at the displayed confidence level.
-- Drop or paste an item, Shift-click it with the panel open, or use **/ezsim** followed by its link.
+Choose one or more **Reports** and press **Run sim**. Damage starts selected. Each character remembers its choices. Unavailable reports are skipped and return when you restore their settings. The selected reports share one baseline of 500 fights of 180 seconds. Switch between completed reports on **Results** without rerunning anything.
+
+- **Damage** shows DPS by source.
+- **Buff gains** measures 13 effects for Raid or three groups for Party. Self has no external buffs.
+- **Consumable gains** measures 11 static bonuses when Consumables is enabled.
+- Each row shows the DPS change from including one effect while keeping everything else active. The total above the gain rows compares the whole category on and off. Effects interact, so the rows and category totals can overlap. The ± values estimate 95% confidence intervals from paired fights.
+- **Bag upgrades** tests single swaps, including both ring and trinket positions. Hover rows for set changes. Gold deltas overlap zero at the displayed confidence level.
+- For an immediate comparison independent of the report selections, drop or paste an item, Shift-click it with the panel open, or use **/ezsim** followed by its link.
 - Click **–** to keep a small status strip. Click **+** or use **/ezsim** to restore. Closing the window also leaves the job running. Combat pauses it. Gear and talent changes cancel stale Live work.
 - Assign **Quick-sim hovered item** in Key Bindings for an explicit 100-fight comparison. Normal hover reads cached results only.
 

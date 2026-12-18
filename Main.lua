@@ -48,7 +48,7 @@ local function finish(result,err)
     if result then
         hasResult=true
         remember(result)
-        if result.mode=="bags" then
+        if result.mode=="bags" or result.includesBags then
             local upgrades={}
             for _,row in ipairs(result.rows) do
                 if row.delta>0 then upgrades[#upgrades+1]=row end
@@ -230,7 +230,7 @@ local function progress(i,n)
     end
 end
 
-function ns.Start(mode,link,equipped)
+function ns.Start(mode,link,plan)
     if running then return false end
     ns.quick=mode=="quick"
     if mode=="quick" or mode=="compare" then
@@ -244,10 +244,6 @@ function ns.Start(mode,link,equipped)
     running,done,total,last=true,0,1,GetTime()
     ns.Progress(done,total,false)
     ns.Schedule(function()
-        local gains=mode=="buffs" or mode=="consumes"
-        if gains and equipped and equipped.mode=="equipped" then
-            return ns.MeasureGains(equipped,mode,progress)
-        end
         local c=ns.Snapshot()
         if c.omitted then
             local slots={}
@@ -256,8 +252,9 @@ function ns.Start(mode,link,equipped)
             end
             print("EZSim – Partial estimate. Skipped gear and swaps for "..table.concat(slots,", ")..".")
         end
-        if gains then
-            return ns.RunGains(c,mode,ns.db.cap,progress)
+        if mode=="plan" then
+            local list=plan.bags and ns.Candidates(c) or {}
+            return ns.RunPlan(c,plan,list,ns.db.cap,progress)
         end
         local list=mode=="equipped" and {} or ns.Candidates(c,link)
         return ns.Run(c,mode,list,ns.db.cap,progress)
@@ -276,6 +273,7 @@ events:SetScript("OnEvent",function(self,event,addon)
         self:UnregisterEvent(event)
         local db=EZSimDB or {}
         db.preset=db.preset or "raid"
+        db.reports=db.reports or {damage=true}
         if not loadProfiles(db) then self:RegisterEvent("PLAYER_LOGIN") end
         db.mob=db.mob or (db.undead and 8 or 0)
         db.undead=nil
