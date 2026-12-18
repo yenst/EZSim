@@ -1,5 +1,9 @@
 # EZSim 0.9.8
 
+- Resolve Fireball and Pyroblast ticks, Heating Up, Scorch stacks, Fire Power and Combustion charges.
+- Trigger Nightfall from Corruption ticks and apply Shadow Trance to the next Shadow Bolt.
+- Include the Stormstrike and Lightning Bolt bonuses on two Shaman quest weapons.
+
 - Track Ignite separately, resolve Balance periodic crits and improve Warlock pets and Shadow Vulnerability.
 - Update Fury priorities, Sunder stacks, Overpower and Hamstring weaving with Windfury.
 - Track Warrior Deep Wounds ticks and award Reckless Swings rage from landed swings and queued strikes.

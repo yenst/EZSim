@@ -37,8 +37,7 @@ local function manaflare(s,c)
                 d.amount,d.cost=d.amount*(1+extra),d.cost*(1+extra)
             end
             if fire[name] and (t.Combustion or 0)>0 then
-                -- Same time-averaged charge model as the three baseline charges.
-                d.crit=d.crit+.1*10/180
+                s.combustion=4
             elseif name=="Frostbolt" and charges>0 and shatter>0 then
                 -- Expected additional frozen casts for a Frostbolt filler.
                 -- A new Fingers proc renews the previous charges.

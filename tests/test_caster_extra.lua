@@ -88,7 +88,8 @@ local fire=spells(mage,0)
 equal(fire["Fire Blast"].ignite,.4)
 equal(fire["Fire Blast"].bonus,.5)
 for _,name in ipairs({"Pyroblast","Fireball"}) do
-    assert(fire[name].ignite>0 and fire[name].ignite<.4,"Periodic damage must not trigger Ignite")
+    equal(fire[name].ignite,.4)
+    assert(fire[name].burn>0 and fire[name].interval>0)
 end
 mage.talents.Ignite=nil
 assert(not ns.Build(mage).ignite)
@@ -111,6 +112,50 @@ equal(igniteAt(4),30)
 equal(igniteAt(5),75)
 equal(igniteAt(7),120)
 print("Fire Mage Ignite rollover, final ticks and paired replay passed")
+
+local function fireAction(cd,crit)
+    return {amount=100,crit=crit,bonus=.5,firePower=0,lock=1.5,cast=0,cd=cd,cost=0,miss=0}
+end
+local function fireFight(s,duration)
+    s.pool,s.start,s.regen=100,100,0
+    ns.PrepareActions(s,duration)
+    local totals={}
+    local dps=ns.Fight(s,42,totals)
+    equal(dps,ns.Fight(s,42))
+    local sum=0
+    for i=1,#s.actions do sum=sum+(totals[i] or 0) end
+    equal(dps,sum)
+    return dps*duration
+end
+local ball=fireAction(3,1)
+ball.burn,ball.interval=14,2
+local fireSim={actions={ball},sources={"Fireball"},ball=ball}
+-- Two crits at 0 and 3. Only the ticks at 2 and 5 survive.
+equal(fireFight(fireSim,4.9),314)
+equal(fireFight(fireSim,5),328)
+ball.cd=181
+equal(fireFight(fireSim,11),206)
+local pyro,blast=fireAction(0,0),fireAction(3,1)
+fireSim={actions={blast,pyro},sources={"Fire Blast","Pyroblast"},blast=blast,pyro=pyro,ball={}}
+-- Precast plus two critical Fire Blasts. Each adds two stacks.
+equal(fireFight(fireSim,4.4),400)
+equal(fireFight(fireSim,4.6),500)
+blast.crit=0
+equal(fireFight(fireSim,4.6),300)
+equal(fireFight(fireSim,7.6),500)
+blast.cd=21
+equal(fireFight(fireSim,45),400)
+local scorch=fireAction(0,0)
+fireSim={actions={scorch},sources={"Scorch"},scorch=scorch,scorchChance=1,blast={ready=0},ball={cast=3}}
+equal(fireFight(fireSim,4),100+103+106)
+-- The first roll for seed 42 is below 0.001. The initial 10% boost
+-- turns it into a crit and consumes the only remaining charge.
+ball.crit,ball.burn,ball.cd=.901,nil,2
+fireSim={actions={ball},sources={"Fireball"},ball=ball,scorchChance=0,combustion=1}
+equal(fireFight(fireSim,1),150)
+fireSim.combustion=nil
+equal(fireFight(fireSim,1),100)
+print("Fire burns, Heating Up, Scorch and replay passed")
 
 -- Moon and Stars modifies both halves of Moonfire, not Wrath.
 local stars=spells(balance,0)

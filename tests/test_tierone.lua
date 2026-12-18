@@ -57,7 +57,7 @@ for id=2098,2115 do
             assert(a[5]+a[14]>0,id)
         end
         if i==5 then
-            if id==2098 then assert(action(active,"Fireball").crit>action(before,"Fireball").crit)
+            if id==2098 then assert(active.combustion==4 and before.combustion==3)
             elseif id==2099 then equal(action(before,"Eviscerate").cost-action(active,"Eviscerate").cost,5)
             elseif id==2100 then assert(active.tap>before.tap)
             elseif id==2101 then equal(action(before,"Aimed Shot").cd-action(active,"Aimed Shot").cd,1)

@@ -513,3 +513,10 @@ for _,id in ipairs({16406,16484,16510,16548,22868,23286,272478,272513,272717,272
     ns.Relics[id]={hamstring=3}
 end
 ns.Relics[19577]={hamstring=2}
+
+-- The Tempest's Weapons are below the ilvl 45 harvest cutoff. Use the
+-- base scaling option in assets/database/db.json for these class rewards.
+ns.Packed[280604]=ns.Packed[280604] or "13,0,4,4,3.6,102,154,0,128,0,0,16,2,15"
+ns.Packed[280607]=ns.Packed[280607] or "13,0,3,1,2.2,28,52,0,128,0,3,6,5,46"
+ns.CasterEffects[280604]={stormstrikeDamage=.10} -- Rage of Earth, 1309422
+ns.CasterEffects[280607]={boltCrit=.01} -- Storm's Grasp, 1309442

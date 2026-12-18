@@ -552,36 +552,34 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             if chest then s.restore=s.restore+(chest.mana or 0) end
             local fireStart=#s.actions+1
             if rank("Pyroblast")>0 and rank("Heating Up")>0 then
-                local pyro=spell(18809,7,12,-ranks[18809][3])
-                local direct=pyro.amount
-                pyro.amount=direct+4*(ranks[18809][6][1]+.15*(sp+a[7]))*s.magicTaken
-                pyro.directShare=direct/pyro.amount
+                local pyro=spell(18809,7,0,-ranks[18809][3])
+                local tick=ranks[18809][6]
+                pyro.burn,pyro.interval=(tick[1]+tick[2]*(sp+a[7]))*s.magicTaken,tick[3]
+                s.pyro=pyro
             end
             local blast=attack("Fire Blast",453+.429*(sp+a[7]),8+talentValue("Improved Fire Blast")/1000,340,0,true)
             blast.amount=blast.amount*(1+pct("Improved Fire Blast",2))
             blast.crit=blast.crit+pct("Incineration")
-            -- Approximate repeated Scorch fillers and average Fire Vulnerability stacks.
-            local scorch=attack("Scorch",181.4+.429*(sp+a[7]),6,150,1.5,true)
+            s.blast=blast
+            local scorch=attack("Scorch",181.4+.429*(sp+a[7]),0,150,1.5,true)
+            s.scorch,s.scorchChance=scorch,pct("Improved Scorch")
             scorch.crit=scorch.crit+pct("Incineration")
             -- Rank 11 burns for 14 every two seconds over eight seconds.
-            local ball=attack("Fireball",(451+sp+a[7])*pierce+4*14,0,395,3.5+talentValue("Accelerant")/1000,true)
-            ball.directScaled=true
-            ball.directShare=1-56*s.magicTaken/ball.amount
+            local ball=attack("Fireball",451+sp+a[7],0,395,3.5+talentValue("Accelerant")/1000,true)
+            ball.burn,ball.interval=14*s.magicTaken,2
+            s.ball=ball
+            if rank("Combustion")>0 then s.combustion=3 end
             local ignite=pct("Ignite")
             if ignite>0 then
                 s.ignite=#s.sources+1
                 s.sources[s.ignite]="Ignite"
                 ns.DamageIcons.Ignite=412538
             end
-            local vulnerability=1+.03*5*pct("Improved Scorch")
             for i=fireStart,#s.actions do
                 local d=s.actions[i]
-                -- Fire Power counts active Fireball, Pyroblast and Ignite burns.
-                local burns=8/12+12/12+min(1,4*blast.crit/1.5)
-                d.amount=d.amount*(1+burns*pct("Fire Power"))*vulnerability
-                d.crit=d.crit+pct("Critical Mass")+.1*rank("Combustion")*3*10/180
-                -- Only the direct crit feeds Ignite, never the bundled burn.
-                if s.ignite then d.ignite=ignite*(d.directShare or 1) end
+                d.firePower=pct("Fire Power")
+                d.crit=d.crit+pct("Critical Mass")
+                if s.ignite then d.ignite=ignite end
             end
         elseif tree=="Arcane" then
             if rank("Arcane Blast")>0 then spell(1239700,6,6) end
@@ -640,7 +638,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         if rank("Wrack")>0 then
             spell(1316697,11,6)
             spell(11713,11,24)
-            spell(25311,11,18,talentValue("Improved Corruption")/1000)
+            s.corruption=spell(25311,11,18,talentValue("Improved Corruption")/1000)
         else
             local shadow=sp+a[11]
             local periodic=(1+pct("Shadow Mastery"))*(1+spellCrit*.5*(1+pct("Pandemic")))
@@ -657,6 +655,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             doom.bonus=.5*(1+pct("Pandemic"))
             local corruption=attack("Corruption",6*(57+.2*shadow)*periodic*(1+pct("Improved Corruption",2)),18,290,2+talentValue("Improved Corruption")/1000,true)
             corruption.crit,corruption.dot=0,18
+            s.corruption=corruption
             if rank("Siphon Life")>0 then
                 local siphon=spell(18881,11,30)
                 siphon.amount=siphon.amount*periodic
@@ -684,10 +683,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             end
             d.cost=d.cost*(1+pct("Cataclysm"))
             d.amount=d.amount*(1+pct("Shadow Mastery"))
-            -- Corruption ticks roll Nightfall, turning the next Shadow Bolt instant.
-            local procsPerSecond=pct("Nightfall")/3
-            local saved=(d.lock-1.5)*procsPerSecond
-            d.lock=d.lock/(1+saved)
+            if rank("Nightfall")>0 then
+                s.nightfall=pct("Nightfall")
+                d.tranceLock=1.5/haste
+            end
             d.bonus=.5+.1*rank("Ruin")
         end
     elseif model=="Elemental" then
@@ -718,6 +717,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         chain.bonus,bolt.bonus=.5+.1*rank("Elemental Fury"),.5+.1*rank("Elemental Fury")
         bolt.crit=bolt.crit+.05*rank("Call of Thunder")
         chain.crit=bolt.crit
+        if staff and staff.boltCrit then bolt.crit=bolt.crit+staff.boltCrit end
         local low=ranks[10392]
         local cost=1-.5*rank("Call of Thunder")
         chain.cost,bolt.cost=chain.cost*cost,bolt.cost*cost
@@ -749,6 +749,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         if rank("Stormstrike")>0 then
             local normal=s.two and 3.3 or main[4]==2 and 1.7 or 2.4
             local strike=attack("Stormstrike",swing+(normal-speed)*ap/14,8,-ranks[17364][2]*b.Mana/100)
+            if staff and staff.stormstrikeDamage then strike.amount=strike.amount*(1+staff.stormstrikeDamage) end
             strike.wind,strike.totem=s.actions[1].wind,totem
         end
         if rank("Maelstrom Weapon")>0 then
@@ -756,6 +757,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             -- Weapon hits can proc a stack. Totem strikes cannot.
             local ppm=talentValue("Maelstrom Weapon",2)
             local bolt=spell(15208,10,181,-2.5)
+            if staff and staff.boltCrit then bolt.crit=bolt.crit+staff.boltCrit end
             bolt.opener=181
             local relic=slot==18 and replacement or c.gear[18]
             s.maelstrom=bolt
@@ -1034,6 +1036,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             -- Eureka! (1259817) lasts 8s with two uses in 180s.
             local eureka=c.race=="Gnome" and .1*16/180 or 0
             d.amount=d.amount*(1+eureka)
+            if d.burn then d.burn=d.burn*(1+eureka) end
             -- Clearcasting is triggered by hits. Misses cannot grant it.
             d.cost=d.cost*(1-.02*rank("Arcane Concentration")*(1-d.miss))*(1-eureka)
             d.refund=d.cost*.1*rank("Master of Elements")
@@ -1207,7 +1210,7 @@ function ns.PrepareActions(s,duration)
         -- Queued strikes replace a scheduled swing and never run independently.
         if not (d.trigger and d.cost>0) then
             local list=d.passive and s.clocks or s.priority
-            if d.totemCast then table.insert(list,1,d) else list[#list+1]=d end
+            if d.totemCast or d==s.pyro then table.insert(list,1,d) else list[#list+1]=d end
         end
     end
     return s
@@ -1271,12 +1274,25 @@ local function settle(nextTick,left,tick,time)
     return nextTick+n*3,left-n,tick*n
 end
 
+-- Each landed application replaces its own snapshot. Pay complete ticks
+-- through the refresh boundary, independently of the direct crit roll.
+local function fireTicks(d,time,duration,totals)
+    if not d or not d.burnStart then return 0 end
+    local damage=d.snapshot*min(4,floor((time-d.burnStart)/d.interval))
+    if totals then totals[d.index]=(totals[d.index] or 0)+damage/duration end
+    return damage
+end
+
 function ns.DamageFight(s,seed,totals)
     local nextTick,left,tick,bleed,charges,recklessEnd=0,0,0,0,0,0
     local returnStance,retain=181,0
     local sunderStacks,sunderEnd,overpowerEnd,queued,wrathSeed=0,0,0,false,seed
     if s.reckless then charges,recklessEnd=4,6.5 end
     local burnAt,burnTick,burnLeft,ignite=0,0,0,0
+    local heat,heatEnd,scorches,scorchEnd,scorchSeed=0,0,0,0,seed
+    local combustion,boost=s.combustion,0
+    if s.ball then s.ball.burnStart=nil end
+    if s.pyro then s.pyro.burnStart=nil end
     local lacerations=s.lacerations
     if lacerations then ns.ResetLacerations(lacerations,seed) end
     local cold,tea=s.coldBlood,s.thistleTea
@@ -1284,6 +1300,7 @@ function ns.DamageFight(s,seed,totals)
     local totemSeed,totemReady=seed*69621%M,0
     local flaw,focus=false,false
     local vulnerabilityEnd,amplified=0,false
+    local corruptAt,corruptLeft,tranceEnd,tranceSeed=0,0,0,seed*69621%M
     local omenReady,omenEnd=0,0
     local focusSeed=seed*48271%M
     if s.poisons then ns.ResetPoisons(s.poisons,seed) end
@@ -1411,6 +1428,11 @@ function ns.DamageFight(s,seed,totals)
             for i=1,ncasts do
                 local d=priority[i]
                 local ready=d.ready
+                if d==s.pyro and d.ready>0 then
+                    ready=heat==3 and heatEnd>max(time,gcd) and time or 181
+                end
+                if d==s.scorch and (s.scorchChance==0 or (scorches==5 and scorchEnd-max(time,gcd)>5)) and
+                    s.blast.ready-max(time,gcd)>=s.ball.cast then ready=181 end
                 if d==s.moonfire and ready>duration-2.5 then ready=duration-2.5 end
                 if ready<=wake then
                     -- Finish with three points if the fight is about to end.
@@ -1521,8 +1543,15 @@ function ns.DamageFight(s,seed,totals)
                     d=d.queue
                     index=d.index
                 end
-                local low,free
+                local low,free,instant
                 if not d.passive then
+                    -- Settle ticks before selecting this cast's duration. A proc
+                    -- during a hard cast is available only to a later Bolt.
+                    while corruptLeft>0 and corruptAt<=time do
+                        tranceSeed=tranceSeed*16807%M
+                        if tranceSeed<s.nightfall*M then tranceEnd=corruptAt+10 end
+                        corruptAt,corruptLeft=corruptAt+3,corruptLeft-1
+                    end
                     low=d.lowCost and power<lowPower
                     local cost=low and d.lowCost or d.cost
                     -- Focus rolls once per completed cast, misses included. The
@@ -1553,6 +1582,7 @@ function ns.DamageFight(s,seed,totals)
                     if d.eclipse then eclipse=eclipse-1 end
                     if d==s.maelstrom then stackCount=0 end
                     d.ready=time+d.cd
+                    if d==s.pyro then heat,d.ready=0,181 end
                     if d.doom then
                         d.agony.ready=d.ready
                         if d.ready+60>duration then d.ready=181 end
@@ -1560,7 +1590,10 @@ function ns.DamageFight(s,seed,totals)
                     if d.untilTime and d.ready>=d.untilTime then d.ready=181 end
                     if d.swift and d.swift.ready==181 then d.swift.ready=time end
                     gcd=time+d.lock
-                    if time==0 and d.totemCast then gcd=0 end
+                    if d.tranceLock and time<tranceEnd then
+                        instant,tranceEnd,gcd=true,0,time+d.tranceLock
+                    end
+                    if time==0 and (d.totemCast or d==s.pyro) then gcd=0 end
                     if time<masteryEnd and d.masteryLock then gcd=time+d.masteryLock end
                     if d.weave then
                         actions[1].ready=max(actions[1].ready,time+d.cast)
@@ -1574,7 +1607,10 @@ function ns.DamageFight(s,seed,totals)
                 seed=seed*16807%M
                 local roll=seed/M
                 if d.dodgeAt and roll>=d.dodgeAt and roll<d.miss then overpowerEnd=time+5 end
-                if roll>=d.miss and time<=d.lastCast then
+                if roll>=d.miss and (instant or time<=d.lastCast) then
+                    if s.nightfall and d==s.corruption then
+                        corruptAt,corruptLeft=time+d.cast+3,6
+                    end
                     local amount=low and d.amount*d.lowRatio or d.amount
                     if d.modifies then
                         if d.masteryCD then flameEnd=time+d.dot end
@@ -1614,10 +1650,42 @@ function ns.DamageFight(s,seed,totals)
                     end
                     local glance=roll<d.glanceRoll
                     local critical=not glance and roll>d.critRoll
+                    if d.firePower and combustion and combustion>0 and (boost>0 or
+                        (scorches==5 and time<scorchEnd) or s.scorchChance==0 and d~=s.pyro) then
+                        -- Combustion starts at one stack. Only landed direct
+                        -- hits add stacks, and only crits consume charges.
+                        critical=roll>d.critRoll-.1*(1+boost)
+                        boost=min(9,boost+1)
+                        if critical then combustion=combustion-1 end
+                    end
                     if cold and d.finisher and combo>=cold then critical,cold=true,nil end
                     if flaw and d.reveals then critical,flaw=true,false end
                     if glance then amount=amount*.65
                     elseif critical then amount=amount*d.critFactor end
+                    if d.firePower then
+                        local impact=time+d.cast
+                        if impact>=scorchEnd then scorches=0 end
+                        local active=scorches>0 and 1 or 0
+                        if s.ball.burnStart and impact<s.ball.burnStart+8 then active=active+1 end
+                        if s.pyro and s.pyro.burnStart and impact<s.pyro.burnStart+12 then active=active+1 end
+                        if burnLeft>0 and impact<burnAt+2 then active=active+1 end
+                        local scale=(1+.03*scorches)*(1+d.firePower*active)
+                        amount=amount*scale
+                        if d.burn then
+                            sum=sum+fireTicks(d,impact,duration,totals)
+                            d.burnStart,d.snapshot=impact,d.burn*scale
+                        end
+                        if d==s.scorch then
+                            scorchSeed=scorchSeed*48271%M
+                            if scorchSeed<s.scorchChance*M then
+                                scorches,scorchEnd=min(5,scorches+1),impact+30
+                            end
+                        end
+                        if d~=s.pyro and (critical or d==s.blast) then
+                            heat=min(3,(impact<heatEnd and heat or 0)+(critical and 1 or 0)+(d==s.blast and 1 or 0))
+                            heatEnd=impact+20
+                        end
+                    end
                     if critical and d.ignite then
                         -- 412538 pays two ticks. A fresh crit rolls unpaid damage
                         -- into a new four-second window and restarts the timer.
@@ -1641,8 +1709,9 @@ function ns.DamageFight(s,seed,totals)
                         amount,amplified=amount*1.5,true
                     end
                     if d.shadow then
-                        if time+d.cast<vulnerabilityEnd then amount=amount*(1+d.shadow) end
-                        if critical and d.vulnerability then vulnerabilityEnd=time+d.cast+12 end
+                        local impact=instant and time or time+d.cast
+                        if impact<vulnerabilityEnd then amount=amount*(1+d.shadow) end
+                        if critical and d.vulnerability then vulnerabilityEnd=impact+12 end
                     end
                     if critical and d.refund and (not s.water or waterCharges>0) then
                         power=min(pool,power+d.refund)
@@ -1749,6 +1818,9 @@ function ns.DamageFight(s,seed,totals)
                 if totals then totals[index]=(totals[index] or 0)+landed/duration end
             end
         end
+    end
+    if s.ball then
+        sum=sum+fireTicks(s.ball,duration,duration,totals)+fireTicks(s.pyro,duration,duration,totals)
     end
     if s.ignite then
         if burnLeft>0 and duration>=burnAt then
