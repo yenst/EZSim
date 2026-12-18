@@ -1,21 +1,8 @@
 local _,ns=...
 local max=math.max
 
--- The endgame model supplies its equipped stats and highest ranks. A leveling
--- snapshot supplies only learned ranks, including the trainer's actual costs.
-function ns.RankData(a)
-    return {base=a[5],duration=a[12],cost=a[13],extra=a[14],apCoef=a[15]}
-end
-
-local function highest(class)
-    local spells={}
-    for name,rows in pairs(ns.LevelingRanks[class]) do spells[name]=ns.RankData(rows[1]) end
-    return spells
-end
-
-local rogue,cat=highest("ROGUE"),highest("DRUID")
 function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair)
-    local spells=c.spells or rogue
+    local spells=ns.RotationRanks.ROGUE
     local function talent(name,i)
         local curve=ns.Classes.ROGUE.curves[name]
         local values=curve and curve[i or 1]
@@ -33,7 +20,7 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair)
         for _,action in ipairs(s.actions) do if action.wind then action.wind=action.wind+1 end end
     end
     local name="Sinister Strike"
-    if pair and spells.Mutilate and (c.level or (c.talents.Mutilate or 0)>0) then
+    if pair and spells.Mutilate and (c.talents.Mutilate or 0)>0 then
         name="Mutilate"
     elseif dagger and spells.Backstab and (c.talents.Aggression or 0)==0 then
         name="Backstab"
@@ -65,11 +52,11 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair)
     builder.missRefund=.8*builder.cost
     if fin or slice then builder.combo=name=="Mutilate" and 2 or 1 end
     builder.bonus=builder.bonus+pct("Lethality")
-    if not slice and name=="Sinister Strike" and not c.level then s.builderCost=builder.cost end
+    if not slice and name=="Sinister Strike" then s.builderCost=builder.cost end
 end
 
 function ns.CatRotation(s,c,attack,swing,ap,physical,talent)
-    local spells=c.spells or cat
+    local spells=ns.RotationRanks.DRUID
     local tear=1+talent("Rend and Tear")/100
     local genesis=1+talent("Genesis")/100
     local ferocity=c.talents.Ferocity or 0
@@ -89,10 +76,10 @@ function ns.CatRotation(s,c,attack,swing,ap,physical,talent)
         local value=bite.base+5*(bite.extra+ap*bite.apCoef)
         attack("Ferocious Bite",value*tear,0,bite.cost).combo=-5
     end
-    local name=spells.Shred and "Shred" or "Claw"
+    local name="Shred"
     local a=spells[name]
     if a then
-        local cost=a.cost+(name=="Shred" and talent("Shredding Attacks") or -ferocity)
+        local cost=a.cost+talent("Shredding Attacks")
         local d=attack(name,(swing+a.base)*a.extra/100*tear,0,cost)
         if rip or bite then d.combo=1 end
         d.missRefund=.8*cost

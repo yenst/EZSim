@@ -47,11 +47,6 @@ local reports={
 local PRESETS = { "raid", "party", "self" }
 local PRESET_LABELS = { raid = "Raid", party = "Party", self = "Self" }
 
-local LEVEL_TIPS={
-    self="Captured stats, including active buffs. No extra group effects.",
-    party="Adds level-appropriate Battle Shout and Arcane Intellect to captured stats.",
-    raid="Party plus level-appropriate Might and Mark of the Wild. Active ranks are skipped when detected.",
-}
 local PRESET_TIPS = {
     raid = "Blessings, stat buffs and class-specific raid effects.\nTarget loses 3,360 armor and takes 10% more magic damage.",
     party = "+185 attack power and 17 mana/sec.\nTarget loses 2,250 armor. No Windfury.",
@@ -117,15 +112,6 @@ local state = {
 
 local function currentConfig()
     local db = ns.db or {}
-    if ns.Leveling() then
-        local preset=db.levelPreset or "self"
-        local class,model=ns.CurrentModel()
-        local saved=ns.profiles[db.activeProfile]
-        if not saved and class=="DRUID" then model=ns.LiveDruidModel() end
-        local level=saved and saved.live.level or UnitLevel("player")
-        local available=ns.LevelHasConsumes(level,class,model,preset)
-        return preset,available and db.levelConsumes==true,available
-    end
     return db.preset or "raid", db.consumables == true
 end
 
@@ -353,18 +339,20 @@ local function renderOptions()
     ui.resultsTab:SetSelected(not state.general)
     ui.generalTab:SetDisabled(state.running)
     ui.resultsTab:SetDisabled(not state.result or state.running)
-    local leveling=ns.Leveling()
-    local editing=state.expanded
-    local preset,consumables,available=currentConfig()
-    local selected=ns.profiles[ns.db.activeProfile]
-    local level=leveling and (selected and selected.live.level or UnitLevel("player"))
+    local ready=ns.HasLoadout()
+    local editing=state.expanded and ready
+    local preset,consumables=currentConfig()
+    ui.buffLabel:SetShown(ready)
+    ui.divider:SetShown(ready or not state.general)
+    ui.target:SetShown(ready)
+    ui.consumables:SetShown(ready)
     local y=state.general and (editing and -78 or -142) or -82
     ui.divider:ClearAllPoints()
     ui.divider:SetPoint("TOPLEFT",PAD,y)
     ui.divider:SetPoint("TOPRIGHT",-PAD,y)
-    ui.form:SetShown(not editing)
-    ui.run:SetShown(not editing)
-    ui.compare:SetShown(not editing and not state.running)
+    ui.form:SetShown(ready and not editing)
+    ui.run:SetShown(ready and not editing)
+    ui.compare:SetShown(ready and not editing and not state.running)
     ui.compare:ClearAllPoints()
     ui.compare:SetPoint("TOPLEFT",state.general and PAD+72 or PAD+233,state.general and -76 or -48)
     ui.compare:SetPoint("TOPRIGHT",-PAD,state.general and -76 or -48)
@@ -374,11 +362,12 @@ local function renderOptions()
     local mob=mobNames[ns.TargetMob(ns.db)]
     local context=PRESET_LABELS[preset]..(consumables and " + consumes" or "")
     ui.nextRun:SetText((state.stale and "Next  ·  " or "")..source.."  ·  "..context..(mob and "  ·  "..mob or ""))
-    if leveling then source=source.." · Level "..level end
+    if not ready then source="Select level 60 profile" end
     ui.source.label:SetText(ns.SpecIcon(ns.ProfileSpec(ns.profiles[ns.db.activeProfile]))..source)
     ui.source.profile=ns.db.activeProfile
     ui.source:SetSelected(state.picking or ns.db.activeProfile~=nil)
     ui.source:SetDisabled(state.running)
+    ui.save:SetShown(UnitLevel("player")==60)
     ui.save:SetDisabled(state.running)
     for key,btn in pairs(ui.speeds) do
         btn:SetSelected(key==ns.db.speed)
@@ -387,15 +376,15 @@ local function renderOptions()
     ui.monitor:SetSelected(ns.db.monitor)
     ui.monitor:SetDisabled(state.running or not debugprofilestop)
     for key, btn in pairs(ui.presetBtns) do
-        btn.reason=leveling and LEVEL_TIPS[key] or PRESET_TIPS[key].."\nConsumables are set separately."
+        btn:SetShown(ready)
+        btn.reason=PRESET_TIPS[key].."\nConsumables are set separately."
         btn:SetSelected(key == preset)
         btn:SetDisabled(state.running)
     end
     renderConditions()
     ui.consumables:SetSelected(consumables)
     ui.target:SetDisabled(state.running)
-    ui.consumables.reason=available==false and "No modeled consumables for this level and preset." or nil
-    ui.consumables:SetDisabled(state.running or available==false)
+    ui.consumables:SetDisabled(state.running)
     ui.options.buffs.reason=preset=="self" and "Select Raid or Party." or nil
     ui.options.consumes.reason=not consumables and "Enable Consumables." or nil
     local first,tabOffset=nil,0
@@ -419,11 +408,8 @@ local function renderOptions()
             tab:SetSelected(state.view==key)
         end
     end
-    ui.run:SetDisabled(not first)
-    local refresh=result and result.snapshot and result.snapshot.level and result.plan
-        and not state.stale and not ns.db.activeProfile and leveling
-    ui.resim.refresh=refresh
-    ui.resim.reason=refresh and "Read live stats and gear again for these reports." or "Repeat this setup with fresh rolls, including the original items."
+    ui.run:SetDisabled(not ready or not first)
+    ui.resim.reason="Repeat this setup with fresh rolls, including the original items."
     ui.resim:SetShown(result and result.snapshot~=nil or false)
     ui.heading:SetShown(not state.general and not (result and result.plan))
     ui.heading:SetText(state.running and "Simulation" or state.err and "Simulation stopped" or "Item comparison")
@@ -603,8 +589,7 @@ local function layoutBars(r, y)
     local entries = tab and tab.entries or {}
     if not tab then
         for name, dps in pairs(r.breakdown) do
-            local spell=r.snapshot and r.snapshot.spells and r.snapshot.spells[name]
-            entries[#entries + 1] = { name = name, dps = dps, spell=spell and spell.id }
+            entries[#entries + 1] = { name = name, dps = dps }
         end
         sort(entries, function(a, b) return a.dps > b.dps end)
     end
@@ -678,8 +663,7 @@ local function renderResults()
     end
     local label=(r.mode=="bags" or state.view=="bags") and "Bag scan" or r.mode=="compare" and "Comparison"
         or state.view=="buffs" and "Buff gains" or state.view=="consumes" and "Consumable gains" or "Damage"
-    if r.snapshot and r.snapshot.level and state.view=="damage" and r.mode=="equipped" then label="Level "..r.snapshot.level.."  ·  Estimate"
-    elseif r.model and r.model~="Retribution" then label=label.."  ·  Experimental" end
+    if r.model and r.model~="Retribution" then label=label.."  ·  Experimental" end
     if r.sliceUptime and state.view=="damage" and r.mode=="equipped" then label=format("Slice and Dice  ·  %.0f%%",r.sliceUptime) end
     ui.hMode:SetText(state.stale and ("Previous  ·  "..r.source.."  ·  "..r.preset) or label)
     ui.resultInfo.tip=label.."  ·  "..r.source
@@ -699,21 +683,19 @@ end
 local function renderTitle()
     if not ui then return end
     local suffix = ""
-    ui.model:SetShown(not state.minimized)
+    ui.model:SetShown(not state.minimized and (not state.general or ns.HasLoadout()))
     if not state.minimized then
         local class,choice,index=ns.CurrentModel()
         local model=not state.general and state.result and not state.running and state.result.model or choice
-        local live=ns.Leveling()
-        if live and not ns.db.activeProfile and state.general and class=="DRUID" then model=ns.LiveDruidModel() end
-        local cycle=state.general and (not live or class=="SHAMAN" and not ns.db.activeProfile) and ns.Models[class] and #ns.Models[class]>1
+        local cycle=state.general and ns.Models[class] and #ns.Models[class]>1
         if state.general and class=="ROGUE" then
-            local enabled=ns.UseSlice()
+            local enabled=ns.db.useSlice
             ui.model.label:SetText(ns.SpecIcon(model)..(enabled and "Rogue · SnD" or "Rogue · Evis"))
             ui.model.arrow:Show()
             ui.model.cycle=true
             ui.model.reason=enabled and "Maintain Slice and Dice when trained. Click for Eviscerate only."
                 or "Spend combo points on Eviscerate. Click to maintain Slice and Dice."
-            if not live then ui.model.reason=ui.model.reason.."\nLevel 60 reference uses Eviscerate only." end
+            ui.model.reason=ui.model.reason.."\nLevel 60 reference uses Eviscerate only."
         else
             ui.model.label:SetText(ns.SpecIcon(model)..(model or "Select profile"))
             ui.model.cycle=cycle
@@ -743,8 +725,8 @@ local function render()
     if ui and not state.minimized then
         local h=82
         if state.general then
-            h=210
-            if state.expanded then h=88+ui.panel:GetHeight()+PAD end
+            h=ns.HasLoadout() and 210 or 48
+            if state.expanded and ns.HasLoadout() then h=88+ui.panel:GetHeight()+PAD end
         elseif state.running or state.err then
             h=state.err and 142 or 122
         elseif state.result then
@@ -1040,7 +1022,7 @@ local function createWindow()
         return caption
     end
     field(settings,"Loadout",12)
-    field(settings,"Buffs",44)
+    ui.buffLabel=field(settings,"Buffs",44)
     field(form,"Compare",76)
     field(form,"Speed",108)
     ui.speeds={}
@@ -1092,8 +1074,7 @@ local function createWindow()
     ui.heading:SetPoint("TOPLEFT",PAD,-17)
     ui.resim=button(body,"Resim",78,24,function()
         local r=state.result
-        if ui.resim.refresh then startRun("plan",nil,r.plan)
-        elseif r and r.snapshot then startRun(r.plan and "plan" or r.mode,nil,r.plan,r) end
+        if r and r.snapshot then startRun(r.plan and "plan" or r.mode,nil,r.plan,r) end
     end,"resim","Resim")
     ui.resim:SetPoint("TOPLEFT",PAD,-48)
     ui.nextRun=text(body,11,Theme.muted)
@@ -1381,10 +1362,6 @@ function ns.Finish(result, err)
         result.setup=result.preset.."  ·  "..(consumables and "Consumables on" or "Consumables off")
         local encounter=encounterSummary(false)
         if encounter then result.setup=result.setup.."\n"..encounter end
-        if result.snapshot and result.snapshot.level then
-            result.preset="Level "..result.snapshot.level.." · "..result.preset
-            result.setup=result.setup.."\n20s · same level · captured stats. Gear changes approximate. Pets and procs excluded."
-        end
         if result.sliceUptime then
             result.setup=result.setup..format("\nSlice and Dice uptime %.1f%%. Haste is included in both swing totals.",result.sliceUptime)
         end
@@ -1433,7 +1410,7 @@ local function offerDrop(tip)
     if not tip or tip~=ItemRefTooltip then return end
     local _,link=tip:GetItem()
     local gear=ns.Parse(link)
-    if not gear or not ns.Items[gear.id] then
+    if not ns.HasLoadout() or not gear or not ns.Items[gear.id] then
         if dropButton then dropButton:Hide() end
         return
     end

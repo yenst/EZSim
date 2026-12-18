@@ -2,21 +2,7 @@ local name, ns = ...
 local running, done, total, last, hasResult
 local cache, count, serial = {},0,0
 
--- Compare snapshots only when a new live leveling job completes. This keeps
--- bag tooltip results across comparisons without polling buffs every frame.
-local function matches(a,b)
-    if a==b then return true end
-    if type(a)~="table" or type(b)~="table" then return false end
-    for k,v in pairs(a) do if not matches(v,b[k]) then return false end end
-    for k in pairs(b) do if a[k]==nil then return false end end
-    return true
-end
-
 local function remember(result)
-    if result.snapshot.level and not ns.db.activeProfile and count>0 then
-        local _,lastEntry=next(cache)
-        if not matches(lastEntry.snapshot,result.snapshot) then cache,count={},0 end
-    end
     -- Store both slots together. Sorted rows put the best swap first.
     local grouped={}
     for _,row in ipairs(result.rows) do
@@ -99,7 +85,7 @@ end
 
 local function findProfile(owner,name)
     for id,p in pairs(ns.profiles) do
-        if p.owner==owner and p.name:lower()==name:lower() then return id end
+        if not p.live and p.owner==owner and p.name:lower()==name:lower() then return id end
     end
 end
 
@@ -143,7 +129,7 @@ local function loadProfiles(db)
         end
     end
     db.profiles,db.savedRet,db.useSaved=nil,nil,nil
-    if not ns.profiles[db.activeProfile] then db.activeProfile=nil end
+    if not ns.profiles[db.activeProfile] or ns.profiles[db.activeProfile].live then db.activeProfile=nil end
     return true
 end
 
@@ -155,7 +141,7 @@ function ns.ProfileLabel(id)
 end
 
 function ns.SelectProfile(id)
-    if running or (id and not ns.profiles[id]) then return false end
+    if running or (id and (not ns.profiles[id] or ns.profiles[id].live)) then return false end
     if ns.db.activeProfile~=id then
         ns.db.activeProfile=id
         invalidate()
@@ -193,13 +179,12 @@ function ns.EditProfile(action,raw)
     if action~="save" and (action~="replace" or not existing) then return nil,"Choose a profile" end
     local ok,c=pcall(ns.Snapshot,true)
     if not ok then return nil,tostring(c):gsub("^.-:%d+: ","") end
-    if not c.level and (not c.gear[16] or not next(c.talents)) then return nil,"Equip a weapon and load talents" end
+    if not c.gear[16] or not next(c.talents) then return nil,"Equip a weapon and load talents" end
     local saved={class=c.class,model=c.model,links={},talents=c.talents,name=name,owner=ns.owner,character=ns.character,race=c.race}
-    if c.level then saved.live=c end
     for slot,item in pairs(c.gear) do saved.links[slot]=item.link end
     if c.omitted then
         for slot in pairs(c.omitted) do saved.links[slot]=GetInventoryItemLink("player",slot) end
-        print("EZSim – Some equipped slots cannot be compared.")
+        print("EZSim – Saved with unsupported items. Estimates will be partial.")
     end
     local id=existing or allocateID()
     ns.profiles[id]=saved
@@ -213,7 +198,7 @@ function ns.NextModel()
     if running then return end
     local class,_,index=ns.CurrentModel()
     if class=="ROGUE" then
-        ns.db[ns.Leveling() and "levelingSlice" or "useSlice"]=not ns.UseSlice()
+        ns.db.useSlice=not ns.db.useSlice
         invalidate()
         return
     end
@@ -228,10 +213,9 @@ function ns.NextModel()
 end
 
 function ns.Configure(preset,consumables)
-    local p,k="preset","consumables"
-    if ns.Leveling() then p,k="levelPreset","levelConsumes" end
-    if preset~=ns.db[p] or consumables~=ns.db[k] then
-        ns.db[p],ns.db[k]=preset,consumables
+    if preset~=ns.db.preset or consumables~=ns.db.consumables then
+        ns.db.preset=preset
+        ns.db.consumables=consumables
         invalidate()
     end
 end
@@ -267,10 +251,13 @@ end
 
 function ns.Start(mode,link,plan,replay,historical)
     if running then return false end
-    local liveLevel=ns.Leveling() and not ns.db.activeProfile
     ns.quick=mode=="quick"
+    if not replay and not ns.HasLoadout() then
+        ns.Finish(nil,"Select a saved level 60 profile.")
+        return false
+    end
     if mode=="quick" or mode=="compare" then
-        local hit=not replay and not liveLevel and lookup(link)
+        local hit=not replay and lookup(link)
         if hit and (mode=="quick" or not hit.quick) then
             ns.Finish({mode=mode,dps=hit.dps,ci=hit.ci,partial=hit.partial,snapshot=hit.snapshot,rows=hit.rows,breakdown={}})
             return true
@@ -294,8 +281,7 @@ function ns.Start(mode,link,plan,replay,historical)
             for i=1,18 do
                 if c.omitted[i] then slots[#slots+1]=c.omitted[i] end
             end
-            local prefix=c.level and "Live stats include these slots, but swaps are unavailable for " or "Partial estimate. Skipped gear and swaps for "
-            print("EZSim – "..prefix..table.concat(slots,", ")..".")
+            print("EZSim – Partial estimate. Skipped gear and swaps for "..table.concat(slots,", ")..".")
         end
         local list={}
         if replay then

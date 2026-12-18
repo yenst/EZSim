@@ -42,7 +42,6 @@ function ns.Run(c,mode,list,cap,progress)
     end
     local n=mode=="equipped" and cap or 100
     result.dps,result.ci=sample(nil,n)
-    if c.level then assert(result.dps>0,"No usable attack found. Check gear and trained spells.") end
     if base.sliceHaste then result.sliceUptime=100*(totals.slice or 0)/n end
     if mode=="equipped" then
         result.profile,result.baseline=c,baseline
@@ -66,7 +65,6 @@ end
 -- Compare each omission against the same equipped fights, including their seeds.
 -- Publish only completed tabs so cancellation leaves the previous view intact.
 local function activeEffects(c,mode)
-    if c.level then return mode=="buffs" and c.buffList or c.consumeList end
     local effects
     if mode=="buffs" then effects=ns.BuffsFor(c)
     elseif mode=="consumes" and c.consumables then effects=ns.ConsumablesFor(c.model) end

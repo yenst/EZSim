@@ -2,7 +2,7 @@ local _, ns = ...
 -- Slot, set, weapon type, hand, speed, min, max, unique, class mask, ranged type, then stat/value pairs.
 -- Only decode a record when it first appears in a snapshot or comparison.
 ns.Items = setmetatable({}, {__index=function(cache,id)
-    local packed=ns.Packed[id] or ns.LevelItems[id]
+    local packed=ns.Packed[id]
     if not packed then return end
     local item, stats, key = {}, {}
     local i=0

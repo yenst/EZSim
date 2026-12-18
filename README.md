@@ -2,27 +2,13 @@
 
 # EZSim
 
-An experimental, on-demand DPS estimator for leveling characters and gear simulator at level 60 on WoW Forever (interface 16001). Runs locally in Lua 5.1.
+An experimental, on-demand level 60 DPS and gear simulator on WoW Forever (interface 16001). Runs locally in Lua 5.1.
 
 **Level 60 accuracy** — The 5% target is tested on 34 individual WoWSims reference profiles. This covers one representative build per new model with and without raid buffs, plus eight Retribution cases. Gear swaps can exceed 5% even when the baseline passes. The 95% interval describes random sampling noise only. Model errors can be larger.
 
-## Leveling
+Live sims and profile saves require level 60. On an alt, choose a saved level 60 profile to compare gear. Older low-level profiles remain in saved data and are hidden from the picker.
 
-At levels 1–59 select **Live** and press **Run sim**. The leveling model estimates a 20-second pull against a same-level enemy. **Resim** reads your character again. Use the same buffs and form when comparing scores before and after equipping an item. Druids use their current form. Shamans can switch between Elemental and Enhancement in the header.
-
-The score uses current weapon damage and speed, crit, available school bonuses, selected talents and trained ranks of a limited set of attacks. It assumes full starting mana, approximate resource use, hit chances and physical mitigation. Temporary stat buffs can affect the entire estimate. Pets, item procs and many rotational abilities are excluded. Each run samples 500 short fights. The confidence interval measures random variation. Leveling accuracy has not been validated against combat logs.
-
-All leveling classes use the shared combat event loop. Rogues and Feral Cats use the same rotation functions as their level 60 models, and Hunter shares shot scaling. Other leveling priorities remain simplified. Backstab and Shred assume access to the target’s back.
-
-### Rogue finishers
-
-Click the Rogue label on General to switch between **SnD** and **Evis**. The first maintains Slice and Dice when trained. It spends available points when the buff has expired and more than six seconds remain. Remaining points can go to Eviscerate. The second saves all points for Eviscerate. Results show Slice and Dice uptime, with its haste included in both weapons’ damage. A short pull may end before a second finisher.
-
-Leveling defaults to SnD. Level 60 defaults to Evis, matching the pinned test rotation. The two preferences are remembered separately per character. The 5% reference check covers only the default level 60 setting. Poisons are not modeled.
-
-Use **Bag upgrades**, a linked drop or a saved profile at any level. A saved leveling profile freezes the level, form, gear, trained ranks and sheet stats, including temporary buffs. Save it again after leveling. Equipment comparisons estimate differences in weapon damage, static stats, supported enchants, suffixes and sets. Stat conversions and equip restrictions are approximate. Unknown equipped slots remain in the sheet baseline and cannot be replaced in a comparison.
-
-**Self** uses the captured sheet. **Party** adds Battle Shout and Arcane Intellect. **Raid** adds Might and Mark of the Wild as well. **Consumables** uses selected level-appropriate elixirs or scrolls. Gains measure only the simulated additions. Recognized active effects are skipped when the aura API is available. Start unbuffed for the clearest comparison. Encounter settings apply supported conditional gear stats. Speed and monitoring work as at level 60.
+**Rogue finishers** — Click the Rogue label on General to switch between Eviscerate only (the reference default) and maintaining Slice and Dice. Results show Slice and Dice uptime. Poisons are excluded.
 
 ## Level 60 damage models
 

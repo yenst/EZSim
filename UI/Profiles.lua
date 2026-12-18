@@ -66,7 +66,7 @@ function ns.CreateProfilePicker(source,button,text,boxed,setFont,close)
             row:SetShown(profile~=nil)
             if profile then
                 row.label:SetText(profile.name)
-                row.ownerLabel:SetText(ns.SpecIcon(ns.ProfileSpec(profile))..profile.character..(profile.live and " · Level "..profile.live.level or ""))
+                row.ownerLabel:SetText(ns.SpecIcon(ns.ProfileSpec(profile))..profile.character)
                 row.tip=profile.name
                 row:SetSelected(id==ns.db.activeProfile)
             end
@@ -166,7 +166,7 @@ function ns.CreateProfilePicker(source,button,text,boxed,setFont,close)
         panel:Show()
         ids={}
         local active=ns.db.activeProfile
-        for id in pairs(ns.profiles) do ids[#ids+1]=id end
+        for id,p in pairs(ns.profiles) do if not p.live then ids[#ids+1]=id end end
         table.sort(ids,function(a,b)
             local x,y=ns.profiles[a],ns.profiles[b]
             if x.owner~=y.owner then
@@ -179,7 +179,10 @@ function ns.CreateProfilePicker(source,button,text,boxed,setFont,close)
         end)
         local index=1
         for i,id in ipairs(ids) do if id==active then index=i end end
-        live:SetSelected(not active)
+        local capped=UnitLevel("player")==60
+        live.label:SetText(capped and "Live" or (#ids==0 and "No level 60 profiles" or "Live requires level 60"))
+        live:SetDisabled(not capped)
+        live:SetSelected(capped and not active)
         rename:SetShown(active~=nil)
         delete:SetShown(active~=nil)
         rename:ClearAllPoints()

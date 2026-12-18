@@ -604,78 +604,21 @@ assert(selected().model=="Feral Cat")
 assert(ns.SelectProfile(nil) and ns.Snapshot().model=="Retribution")
 print("Manifest, UI, cross-class profiles, combat, cache and hover binding passed")
 
--- Leveling uses the same controls with separate presets and live Resim.
-local playerLevel=UnitLevel
-function UnitLevel() return 18 end
-function UnitPowerMax() return 300 end
-function UnitDamage() return 20,30 end
-function UnitAttackSpeed() return 2 end
-function GetCritChance() return 5 end
-function IsSpellKnown(id) return id==679 end
-ns.db.reports={damage=true}
-ns.ResetView()
-assert(EZSimWindow.height==240)
-click("Eco")
-assert(ns.db.speed=="eco")
-click("Balanced")
-click("Performance monitor")
-assert(ns.db.monitor)
-click("Performance monitor")
-click("Run sim")
-drain()
-assert(visibleText("Level 18  ·  Estimate") and visibleText("Holy Strike"))
-function IsSpellKnown(id) return id==20154 end
-click("Resim")
-drain()
-assert(visibleText("Righteousness") and ns.db.reports.damage)
-click("General")
-function UnitClass() return "Rogue","ROGUE" end
+-- Under 60 only a saved endgame character may be simulated.
+local originalLevel=UnitLevel
 function UnitLevel() return 21 end
-function IsSpellKnown(id) return id==5171 or id==1758 or id==6761 end
+local legacyID=EZSimAccount.serial+1
+EZSimAccount.profiles[legacyID]={live={level=21},owner=ns.owner,name="Old Rogue"}
+ns.db.activeProfile=legacyID
+events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 ns.ResetView()
-assert(ns.UseSlice())
-click("Damage model")
-assert(not ns.UseSlice())
-click("Damage model")
-click("Run sim")
-drain()
-local uptime
-for _,w in ipairs(widgets) do
-    if w.shown and w.content and tostring(w.content):find("Slice and Dice  ·  %d+%%") then uptime=true end
-end
-assert(uptime)
-click("General")
-equipped[16]="item:25"
-local originalPreset=ns.db.preset
-click("Raid")
-assert(ns.db.levelPreset=="raid" and ns.db.preset==originalPreset)
-click("Consumables")
-assert(ns.db.levelConsumes)
-C_Container.GetContainerItemLink=function(_,i) return i==1 and "item:1482" or "item:13098" end
-ns.db.reports={damage=true,bags=true,buffs=true,consumes=true}
-ns.ResetView()
-click("Run sim")
-drain()
-assert(ns.Cached("item:1482").delta>0 and not ns.Cached("item:13098"))
-click("General")
-SlashCmdList.EZSIM("item:1076")
-drain()
-assert(ns.Cached("item:1076") and ns.Cached("item:1482"))
-function GetCritChance() return 9 end
-SlashCmdList.EZSIM("item:1482")
-drain()
-assert(ns.Cached("item:1482") and not ns.Cached("item:1076"))
-click("General")
-assert(ns.EditProfile("save","Leveling"))
-local levelingID=ns.db.activeProfile
-assert(ns.profiles[levelingID].live.level==21)
-assert(ns.SelectProfile(nil))
-UnitClass=class
-UnitLevel=playerLevel
-assert(ns.SelectProfile(levelingID))
-assert(ns.Snapshot().level==21 and ns.Snapshot().class=="ROGUE")
-assert(ns.SelectProfile(nil))
-assert(not ns.UseSlice())
-events.scripts.OnEvent(events,"PLAYER_LEVEL_UP",60)
+assert(not ns.HasLoadout() and EZSimWindow.height==78)
+assert(not ns.SelectProfile(legacyID) and EZSimAccount.profiles[legacyID])
+assert(not pcall(ns.Snapshot) and not ns.EditProfile("save","Too early"))
+assert(not ns.Start("quick","item:13098") and not scheduler.scripts.OnUpdate)
+assert(ns.SelectProfile(catID) and ns.HasLoadout() and ns.Snapshot().class=="DRUID")
 assert(EZSimWindow.height==240)
-UnitPowerMax,UnitDamage,UnitAttackSpeed,GetCritChance,IsSpellKnown=nil,nil,nil,nil,nil
+assert(ns.SelectProfile(nil))
+UnitLevel=originalLevel
+events.scripts.OnEvent(events,"PLAYER_LEVEL_UP",60)
+assert(ns.HasLoadout() and EZSimWindow.height==240)

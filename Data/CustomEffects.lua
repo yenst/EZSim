@@ -1,8 +1,5 @@
 local _, ns = ...
 
--- Group versions of the buffs already reflected on a live character sheet.
-ns.LevelAuraAliases={[21849]="mark",[21850]="mark",[23028]="arcane",[25782]="might",[25916]="might"}
-
 -- Argent Dawn Commission is a unique quest trinket in WoWSims leftover_db.
 -- Prefer an upstream combat record if one is added in a later patch.
 if not ns.Items[12846] then

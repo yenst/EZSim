@@ -2,7 +2,7 @@
 
 ## Summary
 
-Sim your DPS in WoW Forever. Check drops before you loot them, scan your bags for upgrades, and see how much each buff and consumable adds.
+Sim your level 60 DPS in WoW Forever. Check drops before you loot them, scan your bags for upgrades, and see how much each buff and consumable adds.
 
 ## Description
 
@@ -10,11 +10,7 @@ Sim your DPS in WoW Forever. Check drops before you loot them, scan your bags fo
 
 EZSim runs entirely in game on **WoW Forever**. No character export or external app required.
 
-### Still leveling?
-
-At levels 1–59, open `/ezs`, select **Live** and press **Run sim** for a rough DPS estimate against a same-level enemy over 20 seconds. Check **Bag upgrades**, compare a linked drop, or save your current gear and stats for another character. Choose **Eco**, **Balanced** or **Fast** and enable the performance monitor from General. **Resim** refreshes a current Live report. Saved profiles keep their original level and stats.
-
-**Self** starts with your current buffs. **Party**, **Raid** and **Consumables** add a limited selection of level-appropriate bonuses. For a clearer gain report, start unbuffed. Gear changes are approximate. The estimate covers selected abilities and excludes pets and item procs.
+Live sims and profile saves require **level 60**. On a lower-level alt, select a saved level 60 profile from Loadout.
 
 **Playing a Rogue?** Click the Rogue label on General to switch between maintaining Slice and Dice (**SnD**) and spending points on Eviscerate alone (**Evis**). Results show Slice and Dice uptime when modeled.
 
