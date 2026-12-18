@@ -54,3 +54,26 @@ for id,model in pairs(profiles) do
     end
 end
 print(("Other Forever sets passed %d breakpoints"):format(count))
+
+-- Compare the two-piece bonus with an otherwise identical plain swap.
+local function twoPiece(id,model)
+    local c=ns.Builds[model]
+    ns.Items[999999]={1,id,{},0,0,0,0,0,0}
+    for _,slot in ipairs(slots) do c.gear[slot]=plain end
+    c.gear[1]=ns.Parse("item:999999")
+    c.gear[3]=ns.Parse("item:999999")
+    return ns.Build(c),ns.Build(c,3,plain)
+end
+for _,id in ipairs({2103,2113}) do
+    local active,before=twoPiece(id,"Prot Warrior")
+    local frequency=1/action(active,"White").cd-1/action(before,"White").cd
+    assert(math.abs(frequency-.24*.0004*7/2)<1e-10,id)
+end
+local active,before=twoPiece(474,"Protection")
+assert(active.blockRate>before.blockRate)
+for _,id in ipairs({344,345,346,541,547,549,2072,2075,389,390,391,392,2073,2074}) do
+    local set=ns.Sets[id][2]
+    local threshold=set[2][5] and 6 or 2
+    assert(set[threshold][2]==20,id)
+end
+print("Defense, block and cloth PvP thresholds passed")

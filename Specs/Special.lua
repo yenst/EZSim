@@ -68,6 +68,25 @@ function ns.UseActions(s)
     end
 end
 
+-- Reuse the prebuilt target state. The hit applying a stack only benefits
+-- from earlier stacks. Proc RNG must not perturb the weapon's hit rolls.
+function ns.ResetLacerations(p,seed)
+    p.seed,p.stacks,p.expires=(seed+743)*48271%2147483647,0,0
+end
+
+function ns.Lacerations(p,time,hits)
+    if time>=p.expires then p.stacks=0 end
+    local bonus=p.stacks*p.data.laceration
+    for i=1,hits do
+        p.seed=p.seed*16807%2147483647
+        if p.seed<p.threshold then
+            p.stacks=math.min(p.stacks+1,p.data.cap)
+            p.expires=time+p.data.duration
+        end
+    end
+    return bonus
+end
+
 function ns.EquipmentBonus(s,c,a,id,slot)
     local v=ns.EquipmentEffects[id]
     if not v then return end
@@ -82,6 +101,16 @@ function ns.EquipmentBonus(s,c,a,id,slot)
     if v.petDamage then s.petDamage=(1+(s.petDamage or 0))*(1+v.petDamage)-1 end
     if v.petCrit then s.petCrit=v.petCrit end
     if tank and v.reflect then s.reflect=(s.reflect or 0)+v.reflect end
+    if v.edward then s.edward=v end
+    if v.laceration then s.lacerations={data=v,threshold=2147483647*v.ppm*s.speed/60} end
+    if tank and v.blockChance then
+        -- Average the incoming swing proc with the cooldown, then convert
+        -- block chance to the rating used by Protection's block resolver.
+        local ppm=v.ppm*(s.mob==8 and v.undead or 1)
+        local extra=v.blockChance*v.duration/(v.icd+60/ppm)
+        a[23]=a[23]+500*extra
+        if c.model=="Prot Warrior" then s.blockRate=.2+.3*extra end
+    end
     if tank and v.block then s.blockProc=(s.blockProc or 0)+v.block end
     if v.onHitMana and c.model=="Protection" then a[31]=a[31]+5*v.onHitMana/(v.icd+2/v.chance) end
     if v.meleeMana then a[31]=a[31]+v.meleeMana*v.ppm/12*(s.family==4 and 3 or 1) end

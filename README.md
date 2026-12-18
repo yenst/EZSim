@@ -12,6 +12,8 @@ Live sims and profile saves require level 60. On an alt, choose a saved level 60
 
 **Other gear** — Gear comparisons include Devilsaur hit, crafted and PvP sets, weapon damage enchants, scopes, extra attacks and selected summoned guardians. Live scans record Tailoring, Leatherworking and Blacksmithing for profession bonuses. Resave older profiles on their original characters to pick these up. Missing profession data disables those bonuses.
 
+**Feral Cat** — Shifting Power uses mana alongside energy. Innervate, returning to Cat Form and melee Clearcasting are modeled. Live scans check for Ferocious Bite VI. Resave older Druid profiles to capture the book rank.
+
 **Warrior ranks** — Live scans check for Revenge and Heroic Strike book ranks. Resave older Warrior profiles to record them.
 
 **Rogue finishers** — Click the Rogue label on General to switch between Eviscerate only (the reference default) and maintaining Slice and Dice. Results show Slice and Dice uptime. With Consumables enabled, the Combat preset applies Instant Poison VI to the main hand and Deadly Poison IV to the off hand, and uses Thistle Tea. Live scans check for Eviscerate IX. Resave older Rogue profiles to capture the book rank.
@@ -125,15 +127,18 @@ Rebuilding the frozen swap reference needs Go and generated protobuf bindings in
 root=/path/to/wowsims/forever
 out=$(mktemp -d)
 python3 tools/reference.py "$root" "$out"
+python3 tools/sources.py "$root" "$out" > "$out/sources.tsv"
 lua5.1 tools/swaps.lua --inputs | python3 tools/swap_inputs.py "$out" > "$out/inputs"
 runner="$PWD/tools/swaps.go"
 (cd "$root" && EZSIM_ITERATIONS=200 go run -tags=with_db "$runner" < "$out/inputs" > "$out/swaps.tsv")
 lua5.1 tools/swaps.lua "$out/swaps.tsv" --strict
 ```
 
+The source report compares 500 Lua fights per unbuffed model with the Go trace. It groups ranks by spell name and splits weapon hands. Differences are in DPS. Check both models’ grouping before interpreting a zero. For example, Lua includes Ignite in fire spell damage and groups several item procs together. The report is diagnostic and does not change addon behavior.
+
 The frozen sample contains the original 160 swaps per model and 16 more per model drawn after the item catalog expanded. Each swaps one item into the first eligible slot of an unbuffed profile, with no new enchant. The strict check runs 500 Lua fights per item against 200 Go fights and also reports the first 100 Lua fights. Without `--strict`, the tool runs only 100 fights. Run without `--inputs` to draw a new sample of 160 per model. The addon package excludes these fixtures.
 
-CI requires every 500-fight swap estimate to land within 5% of Go total DPS. Both sample sizes must agree with Go on the direction of every change of at least 2%. The shorter run can exceed 5% on individual items, including Retribution weapon 15221. In the 2,464 swaps, 635 changed DPS by at least 5%, including 39 upgrades. A few swaps around 1% still point the wrong way. These examples guided development, so passing the checks cannot establish accuracy for unseen builds. The Protection Paladin raid fixture matches the Go Dark Rune selection. The in-game consumable preset also includes flasks, food and elixirs.
+CI requires every 500-fight swap estimate to land within 5% of Go total DPS. Both sample sizes must agree with Go on the direction of every change of at least 2%. The shorter run can exceed 5% on individual items, including Retribution weapon 15221. In the 2,464 swaps, 635 changed DPS by at least 5%, including 39 upgrades. A few swaps around 1% still point the wrong way. These examples guided development, so passing the checks cannot establish accuracy for unseen builds. The Cat raid fixture uses the empty Go consumable list. The Protection Paladin raid fixture matches the Go Dark Rune selection. The in-game consumable preset also includes flasks, food and elixirs.
 
 The set comparison uses 258 progressive gear changes across 36 sets. Run `lua5.1 tools/sets.lua tests/sets.tsv --all` for individual results. The isolated check keeps item stats fixed and removes just the newly reached bonus in each engine. It divides the difference between the two gains by Go DPS before the bonus. Small gains can still have the wrong sign. See tools/sets.lua for fixture regeneration instructions.
 

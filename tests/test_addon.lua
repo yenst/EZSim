@@ -589,7 +589,10 @@ equipped[16]="item:19323"
 assert(ns.Snapshot().model=="Balance")
 ns.NextModel()
 assert(ns.Snapshot().model=="Feral Cat")
+local oldKnown=IsSpellKnown
+IsSpellKnown=function(id) return id==31018 end
 assert(ns.EditProfile("save","Cat"))
+IsSpellKnown=oldKnown
 local catID=ns.db.activeProfile
 assert(selected().class=="DRUID" and selected().model=="Feral Cat")
 UnitClass,UnitGUID,UnitName,UnitRace=class,mainGUID,mainName,mainRace
@@ -597,7 +600,7 @@ EZSimDB=mainDB
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 assert(ns.SelectProfile(catID))
 local cat=ns.Snapshot()
-assert(cat.class=="DRUID" and cat.model=="Feral Cat" and cat.talents["Shifting Power"]==1)
+assert(cat.bookBite and cat.class=="DRUID" and cat.model=="Feral Cat" and cat.talents["Shifting Power"]==1)
 assert(ns.Build(cat).sources[1]=="White")
 SlashCmdList.EZSIM("item:13098")
 drain()

@@ -1,0 +1,17 @@
+-- Report the same per-source totals as the addon for the unbuffed fixtures.
+local ns=dofile("tests/load.lua")
+assert(loadfile("tests/builds.lua"))("EZSim",ns)
+for _,c in pairs(ns.Builds) do
+    c.preset,c.consumables,c.areas="self",false,{}
+    for slot,g in pairs(c.gear) do
+        c.gear[slot]=ns.Parse("item:"..g[1]..":"..g[2]..":::::"..(g[3] or 0))
+    end
+end
+ns.Builds.Retribution=ns.Profile(false,"self","Human")
+for name,c in pairs(ns.Builds) do
+    local s,totals=ns.Build(c),{}
+    for i=1,500 do ns.Fight(s,104729*i+7919,totals) end
+    for i,label in ipairs(s.sources or ns.Sources) do
+        if (totals[i] or 0)>0 then print(name,label,totals[i]/500) end
+    end
+end

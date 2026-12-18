@@ -19,14 +19,12 @@ item	11302
 item	11810
 item	11811
 item	1204
-item	12469
 item	12532
 item	12797
 item	13051
 item	13054
 item	13143
 item	13218
-item	13243
 item	13955
 item	13959
 item	1447
@@ -77,7 +75,6 @@ item	22191
 item	22196
 item	22345
 item	22399
-item	2243
 item	226887
 item	228175
 item	22868
@@ -90,7 +87,6 @@ item	23047
 item	23286
 item	23558
 item	249443
-item	263411
 item	272431
 item	272436
 item	272437
@@ -188,13 +184,9 @@ set	189	2
 set	1968	2
 set	1968	4
 set	2072	4
-set	2072	6
-set	2073	2
 set	2073	3
-set	2074	2
 set	2074	3
 set	2075	4
-set	2075	6
 set	2082	4
 set	2083	3
 set	2084	4
@@ -206,7 +198,6 @@ set	2099	3
 set	2100	3
 set	2101	3
 set	2102	3
-set	2103	2
 set	2103	3
 set	2103	5
 set	2104	3
@@ -222,7 +213,6 @@ set	2110	3
 set	2111	3
 set	2112	3
 set	2112	5
-set	2113	2
 set	2113	3
 set	2113	5
 set	2114	3
@@ -237,9 +227,6 @@ set	281	4
 set	282	4
 set	343	4
 set	344	4
-set	344	6
-set	345	6
-set	346	6
 set	348	4
 set	361	4
 set	362	4
@@ -247,19 +234,14 @@ set	383	3
 set	384	3
 set	387	3
 set	388	3
-set	389	2
 set	389	3
-set	390	2
 set	390	3
-set	391	2
-set	392	2
 set	393	3
 set	394	3
 set	395	3
 set	396	3
 set	401	4
 set	402	3
-set	474	2
 set	474	3
 set	475	3
 set	475	5
@@ -299,14 +281,11 @@ set	528	4
 set	528	8
 set	529	6
 set	537	4
-set	541	6
 set	542	4
 set	543	4
 set	544	4
 set	545	4
 set	546	4
-set	547	6
 set	548	4
 set	549	4
-set	549	6
 set	550	4

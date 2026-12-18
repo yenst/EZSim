@@ -49,3 +49,21 @@ for _,id in ipairs({10626,280023}) do
     assert(math.abs(two.Bloodthirst.crit-spear.crit-.03)<1e-8)
 end
 print("DPS Warrior two-handed stance weaving and execute phase passed")
+
+assert(fury["Reckless Swings"].lock==1 and fury.White.feedsRage and fury["Off hand"].feedsRage)
+assert(fury["Heroic Strike"].feedsRage and not fury.Bloodthirst.feedsRage)
+assert(fury.White.wound>0 and fury["Off hand"].wound>0 and not fury.Rend.wound)
+local function woundAt(duration)
+    local s={pool=100,start=0,regen=0,sources={"White","Deep Wounds"},wounds=2,
+        actions={{amount=1,passive=true,crit=1,miss=0,bonus=1,cd=5,cost=0,cast=0,wound=40}}}
+    ns.PrepareActions(s,duration)
+    local totals={}
+    local damage=ns.Fight(s,42,totals)
+    assert(math.abs(damage-totals[1]-totals[2])<1e-8)
+    return totals[2]*duration
+end
+-- First crit pays 10 at 3s. The second crit at 5s spreads 30+40
+-- over four ticks, preserving the original 6s, 9s, ... tick clock.
+assert(woundAt(2)==0 and woundAt(4)==10)
+assert(math.abs(woundAt(7)-27.5)<1e-8 and woundAt(9)==45)
+print("Reckless Swings eligibility and Deep Wounds rollover passed")

@@ -11,6 +11,19 @@ local spear=proc(12802,16)
 assert(spear.weapon and spear.crit==.04 and spear.chance==.05 and spear.icd==60 and spear.duration==20)
 local jom=proc(23570)
 assert(jom.ap==357.5 and jom.stats[15]==jom.ap and jom.duration==20 and jom.cd==120)
+for _,start in ipairs({0,20/7,120+20/7}) do
+    for stack=1,10 do
+        local time=start+2*(stack-1)
+        local bonus,nextTick=ns.RampAP(jom,start+20,time)
+        assert(bonus==65*stack and math.abs(nextTick-time-2)<1e-8)
+        assert(ns.RampAP(jom,start+20,time+1.99)==bonus)
+    end
+end
+local withJom=ns.Build(c,13,ns.Parse("item:23570"))
+local dps=ns.Fight(withJom,12345)
+assert(dps==ns.Fight(withJom,12345),"Jom Gabbar stacks must reset each fight")
+for _,p in ipairs(withJom.procs) do p.ramp=nil end
+assert(dps~=ns.Fight(withJom,12345),"Jom Gabbar must ramp rather than grant constant AP")
 local dragon=proc(10847,16)
 assert(dragon.damage>0 and dragon.icd==45 and dragon.ppm==4.5)
 assert(proc(16022).damage>0)

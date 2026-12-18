@@ -233,7 +233,11 @@ local bearRaid={{id="thorns",name="Thorns",spell=9910},{id="retAura",name="Retri
 for _,effect in ipairs(physicalRaid) do bearRaid[#bearRaid+1]=effect end
 local protectionRaid={{id="thorns",name="Thorns",spell=9910}}
 for _,effect in ipairs(ns.BuffEffects.raid) do protectionRaid[#protectionRaid+1]=effect end
-local profiles={Protection=protectionRaid,["Feral Bear"]=bearRaid,Mage=casterParty,Warlock=casterParty,Balance=casterRaid,Elemental=casterParty,
+local catRaid={spirit,physicalRaid[1]}
+for _,effect in ipairs(ns.BuffEffects.raid) do
+    if effect.id~="magic" and effect.id~="sta" then catRaid[#catRaid+1]=effect end
+end
+local profiles={["Feral Cat"]=catRaid,Protection=protectionRaid,["Feral Bear"]=bearRaid,Mage=casterParty,Warlock=casterParty,Balance=casterRaid,Elemental=casterParty,
     ["DPS Priest"]=casterRaid,["DPS Warrior"]=physicalRaid,Rogue=physicalRaid}
 function ns.BuffsFor(c)
     if c.preset=="raid" then return profiles[c.model] or ns.BuffEffects.raid end
@@ -478,3 +482,28 @@ ns.EquipmentEffects[18355]={petDamage=.02} -- Ferra's Collar, Tamed Pet Passive 
 
 -- Lightning Shield rolls on incoming attacks, not weapon hits.
 ns.LightningShieldProc={[18825]=true,[18826]=true,[272591]=true,[272838]=true}
+
+-- Retribution resolves individual Jom Gabbar ticks. Other rotations use
+-- the mean AP in the descriptor above over the same active window.
+ns.APRamps={[23570]={period=2,ap=65}}
+
+-- Battleplate of Glory and Grovekeeper Rage share the tank thresholds.
+-- Go spells 1300970 and 1300942 grant seven Defense skill, affecting
+-- parry haste and Revenge opportunities in the Warrior rotation.
+tank[2]={[22]=7}
+-- Vindicator's Battlegear, spell 13675. Five block rating per percent.
+ns.Sets[474][2][2]={[23]=10}
+-- Cloth PvP spell 14467 also contributes to health-based damage.
+for _,id in ipairs({344,345,346,541,547,549,2072,2075}) do
+    ns.Sets[id][2][6]={[2]=20}
+end
+for _,id in ipairs({389,390,391,392,2073,2074}) do
+    ns.Sets[id][2][2]={[2]=20}
+end
+
+-- Mutilator (10370) and Argent Defender (17350 -> 17351).
+ns.EquipmentEffects[12469]={laceration=1,ppm=4.8,duration=60,cap=5}
+ns.EquipmentEffects[13243]={blockChance=.18,ppm=.5,duration=10,icd=20,undead=2}
+ns.Relics[263411]={shiftDiscount=40} -- Idol of Shifting Tides, before percent modifiers
+-- Hand of Edward the Odd, Focus 18803 on the next nonzero cast.
+ns.EquipmentEffects[2243]={edward=true,ppm=1,duration=4}

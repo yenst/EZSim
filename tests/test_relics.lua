@@ -59,3 +59,28 @@ assert(cheap["Lightning Bolt"].cost<normal["Lightning Bolt"].cost)
 assert(cheap["Lightning Bolt"].lowCost<normal["Lightning Bolt"].lowCost)
 assert(cheap["Flame Shock"].cost<normal["Flame Shock"].cost)
 assert(cheap["Chain Lightning"].cost==normal["Chain Lightning"].cost)
+
+local profile=ns.Builds["Feral Cat"]
+local trained,base=check("Feral Cat",220606)
+local _,discount=check("Feral Cat",263411)
+assert(base.shiftCost==684 and discount.shiftCost==644)
+profile.talents["Natural Shapeshifter"]=3
+local _,talented=check("Feral Cat",263411)
+assert(talented.shiftCost==450)
+profile.talents["Natural Shapeshifter"]=nil
+assert(trained.White.omen==2/60 and not trained.White.focus and trained.Shred.focus)
+assert(trained["Ferocious Bite"].keepEnergy)
+profile.bookBite=true
+local learned=check("Feral Cat",220606)
+assert(learned["Ferocious Bite"].amount>trained["Ferocious Bite"].amount)
+profile.bookBite=nil
+local totals={}
+for i=1,100 do ns.Fight(base,i*104729+7919,totals) end
+-- Go's 180s reference has 11 shifts unbuffed and about 22 with raid support.
+assert(totals.shifts>=950 and totals.shifts<=1200 and totals.innervates>0)
+profile.preset="raid"
+local _,supported=check("Feral Cat",220606)
+totals={}
+for i=1,100 do ns.Fight(supported,i*104729+7919,totals) end
+assert(totals.shifts>=1950 and totals.shifts<=2300)
+print("Cat mana, shifts, Clearcasting and Ferocious Bite ranks passed")

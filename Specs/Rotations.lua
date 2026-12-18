@@ -79,7 +79,7 @@ function ns.CatRotation(s,c,attack,swing,ap,physical,talent)
     local tear=1+talent("Rend and Tear")/100
     local genesis=1+talent("Genesis")/100
     local ferocity=c.talents.Ferocity or 0
-    local rip,rake,bite=spells.Rip,spells.Rake,spells["Ferocious Bite"]
+    local rip,rake,bite=spells.Rip,spells.Rake,spells[c.bookBite and "Ferocious Bite VI" or "Ferocious Bite"]
     if rip then
         local tick=rip.base+5*rip.extra+4*rip.apCoef*ap
         local d=attack("Rip",tick*6/physical*tear*genesis,12,rip.cost)
@@ -95,6 +95,8 @@ function ns.CatRotation(s,c,attack,swing,ap,physical,talent)
         local value=bite.base+5*(bite.extra+ap*bite.apCoef)
         local d=attack("Ferocious Bite",value*tear,0,bite.cost)
         d.combo,d.missRefund=-5,.8*d.cost
+        d.biteEnergy=bite.energy/value
+        d.keepEnergy=(c.talents["Predatory Discipline"] or 0)>0
     end
     local name="Shred"
     local a=spells[name]

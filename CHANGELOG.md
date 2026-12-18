@@ -1,5 +1,8 @@
 # EZSim 0.9.8
 
+- Track Warrior Deep Wounds ticks and award Reckless Swings rage from landed swings and queued strikes.
+- Track Cat mana, Clearcasting and Ferocious Bite ranks. Resave Druid profiles to record the learned rank.
+- Model Mutilator, Argent Defender, Hand of Edward the Odd and Idol of Shifting Tides. Retribution now tracks Jom Gabbar stacks and Hammer of Wrath timing.
 - Check 2,464 swaps against WoWSims Forever. Add class relics, trinkets, pet effects and reactive damage.
 - Model Maelstrom Weapon stacks, Elemental Focus, Omen of Clarity, Paladin opening casts and Warrior stance changes.
 - Resave Warrior profiles to record learned Heroic Strike and Revenge ranks.

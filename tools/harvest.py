@@ -287,6 +287,10 @@ for cls,names in {
 rotation['ROGUE']['Eviscerate IX']=rotation['ROGUE']['Eviscerate']
 e=effects[11300][0]
 rotation['ROGUE']['Eviscerate']=dict(base=field(e,'BasePoints'),cost=costs[11300],extra=field(e,'PointsPerResource'))
+for sid, name in [(22829,'Ferocious Bite'),(31018,'Ferocious Bite VI')]:
+    e, dummy = effects[sid][:2]
+    rotation['DRUID'][name]=dict(base=field(e,'BasePoints'),cost=costs[sid],
+        extra=field(e,'PointsPerResource'),apCoef=field(e,'APCoef'),energy=field(dummy,'BasePoints')/100)
 emit('RotationRanks',rotation)
 
 results = (root/'sim/paladin/retribution/TestRetribution.results').read_text()

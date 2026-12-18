@@ -98,6 +98,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         local e=s.castEnchant
         spirit=spirit*(1+e.spirit*(1-(1-e.chance)^(.5*e.duration)))
     end
+    if cat then spirit=spirit+raid("spirit",40)*kings end
     if c.race=="Human" then spirit=spirit*1.1 end
     local spiritRegen=min(50,spirit)/4+max(0,spirit-50)/8
     local function casterItem(i)
@@ -193,6 +194,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             sunder=sunder*(1-2*gap/(30+4*gap))
         end
         physical=5500/(5500+max(0,3731-max(sunder,raid("armor",raidArmor))-a[20]))
+        if s.lacerations then s.lacerations.armor=physical end -- Flat damage follows attacker multipliers.
         if model=="Prot Warrior" then
             -- Defensive Stance and the expected Enrage from incoming swings.
             local dodge=agi*.0005
@@ -214,7 +216,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     if hunter then
         -- Thorium ammunition, Ancient Sinew quiver, Rapid Fire averaged over one use.
         swing=(swing+(s.rangedBonus or 0)+17.5*speed)*(1+pct("Ranged Weapon Specialization"))
-    elseif not cat and not bear then swing=swing+(s.mainBonus or 0) end
+    else swing=swing+(s.mainBonus or 0) end
     s.pool=(energy or rage) and 100 or b.Mana+15*int-280+a[30]
     -- Expansive Mind increases the resource cap, not Intellect.
     if c.race=="Gnome" and (class=="MAGE" or class=="PRIEST" or class=="WARLOCK" or class=="WARRIOR") then
@@ -262,9 +264,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         s.regen=2.5*.6*2601*1.25/conversion/2
     end
     if class=="WARRIOR" then
-        -- Bloodrage, Anger Management, Berserker Rage and Reckless Swings charges.
+        -- Bloodrage, Anger Management, Berserker Rage.
         s.regen=s.regen+20/60+rank("Anger Management")/3+talentValue("Improved Berserker Rage")/300
-            +rank("Reckless Swings")*4*5/15
     elseif class=="ROGUE" then
         s.pool=(100+talentValue("Vigor"))*(c.race=="Gnome" and 1.05 or 1)
         s.start=s.pool
@@ -398,6 +399,16 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         wrath.cost=wrath.cost*(1+pct("Moonglow"))*(1+pct("Starlight Wrath",2))
     elseif cat then
         ns.CatRotation(s,c,attack,swing,ap,physical,talentValue)
+        if s.shift then
+            local flat=s.relic and s.relic.shiftDiscount or 0
+            s.shiftCost=floor((-ranks[1322605][2]*b.Mana/100-flat)*(1+pct("Natural Shapeshifter")))
+            s.catMana=b.Mana+15*int-280+a[30]
+            s.catRegen=a[31]/5+raid("mana",58)+party("mana",17)
+            s.catSpirit=spiritRegen
+            s.catInnervate=5*(spiritRegen+a[31]/5)-a[31]/5
+            s.catCasting=spiritRegen*rank("Reflection")/6
+        end
+        s.omenICD=10
         -- Windfury Totem hears a paw like any other main hand. Use the
         -- totem's strike rather than creating another auto attack.
         local wf,rip
@@ -411,6 +422,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         for i,d in ipairs(s.actions) do
             local name=s.sources[i]
             if i==1 or not d.passive or d==wf then
+                -- Omen rolls on landed paw strikes and specials. A free cast
+                -- consumes the charge before that hit can grant the next one.
+                if d~=wf then d.omen,d.focus=2/60,not d.passive end
+                if not d.dot then d.amount=d.amount+raid("arthas",8)*physical end
                 d.crit=suppressed*(d.passive and 1 or 1-d.miss)
                 if wf and d~=wf then d.wind=#s.actions end
             end
@@ -880,7 +895,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             passive("Retaliation",swing,2/(1-.15-.05)).untilTime=15
         else
             rend()
-            if rank("Reckless Swings")>0 then attack("Reckless Swings",0,15,0).lock=1 end
+            if rank("Reckless Swings")>0 then
+                s.reckless=attack("Reckless Swings",0,15,0)
+                s.reckless.lock,s.reckless.miss,s.reckless.crit=1,0,0
+            end
             if raid("armor",3360)==0 and party("armor",2250)==0 then
                 attack("Sunder Armor",0,6,15).miss=0
             end
@@ -938,7 +956,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             d.bonus=d.bonus+pct("Mortal Shots")
             d.cost=d.cost*(1+pct("Efficiency"))
         elseif class=="WARRIOR" and not d.passive then
-            d.lock=max(1.5,d.lock)
+            if d~=s.reckless then d.lock=max(1.5,d.lock) end
             d.bonus=d.bonus+pct("Impale")
             d.cost=max(0,d.cost+talentValue("Focused Rage")/10)
             if model=="Prot Warrior" then
@@ -1079,6 +1097,33 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     ns.RelicActions(s,c)
     ns.UseActions(s)
     s.dodgeFloor=dodge
+    if s.lacerations then
+        -- Only melee strikes apply the debuff. Ranged physical shots
+        -- benefit from it, while periodic bleeds and Holy hits do not.
+        for i,d in ipairs(s.actions) do
+            local name=s.sources[i]
+            if not d.magic and not d.dot and d.amount>0 and name~="Gear procs" then
+                d.laceration=s.lacerations.armor or physical
+                d.lacerationHits=(not hunter or name=="Melee" or name=="Raptor Strike" or name=="Windfury") and 1 or 0
+            end
+        end
+    end
+    if class=="WARRIOR" then
+        local share=pct("Deep Wounds")
+        if share>0 then
+            s.wounds=#s.sources+1
+            s.sources[s.wounds]="Deep Wounds"
+            ns.DamageIcons["Deep Wounds"]=412609
+        end
+        for i,d in ipairs(s.actions) do
+            local name=s.sources[i]
+            d.feedsRage=s.reckless and (d.rage or name=="Heroic Strike")
+            if share>0 and d.amount>0 and not d.dot and not d.magic and name~="Gear procs" and name~="Shield Spike" then
+                local hand=d.offhand and off or main
+                d.wound=share*((hand[7]+hand[8])/2+(d.offhand and a[79] or s.mainBonus or 0))
+            end
+        end
+    end
     ns.EquipmentActions(s,c)
     return ns.PrepareActions(s,180)
 end
@@ -1093,7 +1138,7 @@ function ns.PrepareActions(s,duration)
         d.maxCombo=d.combo and d.combo>0 and 4 or 5
         d.start=d.opener or d.queued and 0 or d.trigger and 181 or d.execute and 144 or d.endPhase and 120 or 0
         d.modifies=d.charges or d.bleedStacks or d.returnPower or d.stacking or d.doom or d.execute or d.dot
-        d.simple=d.passive and not d.refund and not d.queue and not d.untilTime and not d.modifies and not d.rage and d.cost==0
+        d.simple=d.passive and not d.wound and not d.refund and not d.queue and not d.untilTime and not d.modifies and not d.rage and d.cost==0
         d.critRoll=1-d.crit
         d.critFactor=1+d.bonus
         d.glanceRoll=d.glance and d.miss+d.glance or 0
@@ -1158,7 +1203,18 @@ local function extraAttacks(s,d,time,totals,damage)
     return damage
 end
 
+-- 412609 keeps the first three-second clock and rolls the pending
+-- damage into four fresh ticks. Settle lazily on crits and fight end.
+local function settle(nextTick,left,tick,time)
+    if left==0 or time<nextTick then return nextTick,left,0 end
+    local n=min(left,1+floor((time-nextTick)/3))
+    return nextTick+n*3,left-n,tick*n
+end
+
 function ns.DamageFight(s,seed,totals)
+    local nextTick,left,tick,bleed,charges,recklessEnd=0,0,0,0,0,0
+    local lacerations=s.lacerations
+    if lacerations then ns.ResetLacerations(lacerations,seed) end
     local cold,tea=s.coldBlood,s.thistleTea
     local stackCount,stackExpiry,stackSeed=0,0,seed
     local totemSeed,totemReady=seed*69621%M,0
@@ -1178,6 +1234,7 @@ function ns.DamageFight(s,seed,totals)
         d.ready=d.start
     end
     local time,gcd,power,combo,sum,wind=0,0,s.start,0,0,0
+    local mana,manaAt,spent,innervate=s.catMana,0,-5,0
     local shift,restore,gem,lastSpend=0,s.restore,s.gems and 0 or 181,-5
     local eclipse,stacks,expiry=0,0,0
     local waterCharges=s.water and 3 or 0
@@ -1230,6 +1287,28 @@ function ns.DamageFight(s,seed,totals)
             end
         end
         if focus and s.omenICD and time>=omenEnd then focus=false end
+        if shifting and power<=53 and time>=gcd and (shift<=time or innervate==0) then
+            -- Energy continues regenerating in Cat. Integrate the separate
+            -- mana bar only when a shift or Innervate could be selected.
+            local boosted=max(0,min(time,innervate)-manaAt)
+            local casting=max(0,min(time,spent+5)-manaAt-boosted)
+            mana=min(s.catMana,mana+s.catRegen*(time-manaAt)+boosted*s.catInnervate+
+                casting*s.catCasting+(time-manaAt-boosted-casting)*s.catSpirit)
+            manaAt=time
+            if shift<=time and mana>=s.shiftCost then
+                mana,spent=mana-s.shiftCost,time
+                power=min(100,power+shifting)
+                shift,gcd=time+(s.shiftCD or 8),time+1
+                if totals then totals.shifts=(totals.shifts or 0)+1 end
+            elseif innervate==0 and mana<1400 and mana>=62+s.shiftCost and power<=30 and not focus and time<=duration-15 then
+                -- Reserve the mana to re-enter Cat after Innervate.
+                local returnAt=time+1.5
+                mana,spent,innervate=mana-62-s.shiftCost,returnAt,time+20
+                gcd=returnAt+1.5
+                actions[1].ready=max(actions[1].ready,returnAt)
+                if totals then totals.innervates=(totals.innervates or 0)+1 end
+            end
+        end
         local wake,index=duration,nil
         if c1 and c1.ready<wake then index,wake=c1.index,c1.ready end
         if c2 and c2.ready<wake then index,wake=c2.index,c2.ready end
@@ -1284,10 +1363,7 @@ function ns.DamageFight(s,seed,totals)
                 end
             end
         end
-        if shifting and power<=53 and shift<=time then
-            power=min(100,power+shifting)
-            shift=time+(s.shiftCD or 8)
-        elseif not index then break
+        if not index then break
         else
             if rest and wake>lastSpend+5 then power=power+rest*(wake-max(time,lastSpend+5)) end
             if regen>0 then power=power+(wake-time)*regen end
@@ -1308,6 +1384,9 @@ function ns.DamageFight(s,seed,totals)
                 local roll=seed/M
                 if roll>=d.miss then
                     local amount=d.amount
+                    if lacerations and d.laceration then
+                        amount=amount+d.laceration*ns.Lacerations(lacerations,time,d.lacerationHits)
+                    end
                     if roll<d.glanceRoll then amount=amount*.65
                     elseif roll>d.critRoll then amount=amount*d.critFactor end
                     if d.wind and time>=wind then
@@ -1339,14 +1418,14 @@ function ns.DamageFight(s,seed,totals)
                     d=d.queue
                     index=d.index
                 end
-                local low
+                local low,free
                 if not d.passive then
                     low=d.lowCost and power<lowPower
                     local cost=low and d.lowCost or d.cost
                     -- Focus rolls once per completed cast, misses included. The
                     -- free cast can proc a fresh charge. Keep damage RNG independent.
                     if d.focus then
-                        if focus then cost=0 end
+                        if focus then cost,free=0,true end
                         if d.omen then
                             focus=false
                         else
@@ -1360,6 +1439,7 @@ function ns.DamageFight(s,seed,totals)
                     end
                     if time==0 and d.totemCast then cost=0 end
                     if rest and cost>0 then lastSpend=time end
+                    if d==s.reckless then charges,recklessEnd=4,time+8 end
                     if d.stanceCap then power=min(power,d.stanceCap) end
                     power=power-cost
                     if power<0 then power=0 end
@@ -1401,13 +1481,27 @@ function ns.DamageFight(s,seed,totals)
                         if d.execute then amount=amount+power*d.execute power=0 end
                         if d.dot then amount=amount*min(1,(duration-time-d.cast)/d.dot) end
                     end
+                    if d.biteEnergy then
+                        amount=amount*(1+power*d.biteEnergy)
+                        if not d.keepEnergy then power=0 end
+                    end
                     if d.finisher then amount=amount-(5-combo)*d.perPoint end
+                    if lacerations and d.laceration then
+                        amount=amount+d.laceration*ns.Lacerations(lacerations,time,d.lacerationHits)
+                    end
                     local glance=roll<d.glanceRoll
                     local critical=not glance and roll>d.critRoll
                     if cold and d.finisher and combo>=cold then critical,cold=true,nil end
                     if flaw and d.reveals then critical,flaw=true,false end
                     if glance then amount=amount*.65
                     elseif critical then amount=amount*d.critFactor end
+                    if critical and d.wound then
+                        local dealt
+                        nextTick,left,dealt=settle(nextTick,left,tick,time)
+                        bleed=bleed+dealt
+                        if left==0 then nextTick=time+3 end
+                        tick,left=(left*tick+d.wound)/4,4
+                    end
                     if critical and d.refund and (not s.water or waterCharges>0) then
                         power=min(pool,power+d.refund)
                         if s.water then waterCharges=waterCharges-1 end
@@ -1432,7 +1526,9 @@ function ns.DamageFight(s,seed,totals)
                     end
                     landed=amount
                 elseif d.missRefund and roll<d.miss then
-                    power=min(pool,power+d.missRefund)
+                    if not free then power=min(pool,power+d.missRefund) end
+                    -- Missed bleeds do not start a refresh timer.
+                    if d.omen and d.combo and d.dot then d.ready=time end
                 end
                 if builderCost and combo<5 and power<builderCost and (combo<3 or time<duration-10) then
                     local ready=time+(builderCost-power-.00001)/regen
@@ -1441,6 +1537,10 @@ function ns.DamageFight(s,seed,totals)
                 end
             end
             if landed then
+                if charges>0 and d.feedsRage and time<recklessEnd then
+                    charges=charges-1
+                    power=min(pool,power+5)
+                end
                 if d.omen and time+d.cast>=omenReady then
                     focusSeed=focusSeed*16807%M
                     if focusSeed<d.omen*M then
@@ -1493,6 +1593,12 @@ function ns.DamageFight(s,seed,totals)
                 if totals then totals[index]=(totals[index] or 0)+landed/duration end
             end
         end
+    end
+    if s.wounds then
+        local _,_,dealt=settle(nextTick,left,tick,duration)
+        bleed=bleed+dealt
+        sum=sum+bleed
+        if totals then totals[s.wounds]=(totals[s.wounds] or 0)+bleed/duration end
     end
     return sum/duration
 end

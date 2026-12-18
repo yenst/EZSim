@@ -19,6 +19,15 @@ ns.Sources = {
     "Weapon procs", "Gear procs", "Touch of the Grave", "Windfury", "Shadow Oil", "Dragonbreath Chili",
 }
 
+-- The first stack is immediate. Anchor ticks to this activation so a
+-- delayed use or an intervening aura update cannot move the next tick.
+function ns.RampAP(p,expires,time)
+    local ramp=p.ramp
+    local start=expires-p.duration
+    local stacks=1+floor((time-start+1e-9)/ramp.period)
+    return min(stacks,p.duration/ramp.period)*ramp.ap,start+stacks*ramp.period
+end
+
 -- Prepare once per loadout. Mutable arrays belong to this loadout, never the
 -- shared item descriptors. Fights can alternate between two prepared profiles.
 function ns.Prepare(s)
@@ -59,6 +68,7 @@ function ns.Prepare(s)
     s.triggered,s.waiting={},{}
     s.weaponFlat,s.gearFlat=0,0
     for i,p in ipairs(s.procs) do
+        p.ramp=ns.APRamps[p.id]
         local chance=min(1,p.ppm>0 and p.ppm*s.speed/60 or p.chance)
         if p.cd==0 and chance>0 then
             if p.icd==0 and p.duration==0 and p.extra==0 then
@@ -100,6 +110,8 @@ function ns.Fight(s,seed,totals)
         waiting[i]=log(triggerSeed/M)*triggered[i].scale
     end
     local ap,sp,crit,sc,haste = s.ap,s.sp,s.crit-.048,s.spellcrit-.03,1+s.haste
+    local lacerations=s.lacerations
+    if lacerations then ns.ResetLacerations(lacerations,seed) end
     local speed,low,spread = s.speed,s.min,s.max-s.min
     local miss,avoid,resist = s.avoid,s.avoid+s.dodge,s.resist
     local norm,jotc,imp = s.two and 3.3 or 2.4,s.jotc,s.improved
@@ -131,6 +143,9 @@ function ns.Fight(s,seed,totals)
     if s.refundChance>refundSeed then crusader=crusader*(1-s.refundFraction) end
     local mana,lastMana,regen = s.mana-sealCost-crusader-s.judgeCost,0,s.regen
     -- Keep enough mana to refresh a seal after the next ground cast.
+    local lastSwing,focusEnd,focusSeed=-1,0,seed
+    local instantHammer=(s.talents["Champion of the Light"] or 0)>=5
+    local focus=not instantHammer and s.edward
     local hammerReserve=s.hammerCost+(s.twist and s.sealCost or 0)
     local reserve = s.groundCost+s.sealCost
     local groundBonus,vengeanceRank,baseMult=s.ground,s.vengeance,s.general
@@ -162,7 +177,13 @@ function ns.Fight(s,seed,totals)
                     refresh=min(refresh,max(ready[i],useCD))
                 end
                 if time<expires[i] then
-                    ap,sp=ap+p.ap,sp+p.sp
+                    if p.ramp then
+                        local bonus,nextTick=ns.RampAP(p,expires[i],time)
+                        ap=ap+bonus
+                        refresh=min(refresh,nextTick)
+                    else
+                        ap,sp=ap+p.ap,sp+p.sp
+                    end
                     crit,sc,haste=crit+p.crit,sc+p.crit,haste+p.haste
                     refresh=min(refresh,expires[i])
                 end
@@ -190,6 +211,7 @@ function ns.Fight(s,seed,totals)
                 local normal=extra==0
                 local wind=wf>0
                 if normal then
+                    lastSwing=time
                     swing=time+speed/haste
                     if time>=untilStack then stacks=0 end
                     if time>=gcd and (not twist or judge<=time+s.judgeCD-delay) then
@@ -219,6 +241,9 @@ function ns.Fight(s,seed,totals)
                     local weapon=low+spread*seed/M+(ap+(wind and 246 or 0))*speed/14
                     local slot=wind and 14 or 1
                     d[slot]=d[slot]+weapon*factor*mult*s.physical
+                    if lacerations then
+                        d[slot]=d[slot]+ns.Lacerations(lacerations,time,0)*factor*s.physical
+                    end
                     weaponHits,equipHits,racialHits=1,1,1
 
                     local copies,echo=0,stored
@@ -283,9 +308,12 @@ function ns.Fight(s,seed,totals)
                     damage=(((command and judgeCommand or judgeRight)+coefficient*sp)*holy*imp*s.judgeMult+coefficient*jotc)
                 else
                     gcd=time+1.5/haste
+                    -- The APL waits for the 200 ms post-swing window unless
+                    -- Focus makes Hammer instant. Both use a one-second GCD.
+                    if time>=hammer and not instantHammer and time>=focusEnd and time-lastSwing>=.2 then hammer=swing end
                     if time>=hammer then
                         hammer,gcd=time+6,time+1
-                        if mana>=hammerReserve then mana=mana-s.hammerCost kind=8 end
+                        if mana>=hammerReserve then mana,kind,focusEnd=mana-s.hammerCost,8,0 end
                         chance=crit-s.rangedPenalty
                         damage=(hammerBase+coefficient*sp)*holy+coefficient*jotc
                     elseif time>=strike then
@@ -308,7 +336,7 @@ function ns.Fight(s,seed,totals)
                             kind,fail,chance=9,resist,sc
                         end
                         damage=(exoBase+coefficient*sp)*holy+coefficient*jotc
-                    else
+                    elseif time>=ground then
                         ground=time+8
                         if mana>=s.groundCost and mana>=reserve then
                             if s.castProc then d[12]=d[12]+s.castProc end
@@ -319,6 +347,8 @@ function ns.Fight(s,seed,totals)
                             pulseSP,pulseMult,pulseCrit=sp,mult,sc
                             d[7]=d[7]+pulseDamage*pulses
                         end
+                    else
+                        gcd=time
                     end
                     cast=min(strike,ground,hammer,exo,shock)
                     if cast<gcd then cast=gcd end
@@ -365,6 +395,13 @@ function ns.Fight(s,seed,totals)
                 end
             end
             if weaponHits>0 then
+                if focus then
+                    for i=1,weaponHits do
+                        focusSeed=focusSeed*16807%M
+                        if focusSeed<focus.ppm*speed*M/60 then focusEnd=time+focus.duration end
+                    end
+                end
+                if lacerations then ns.Lacerations(lacerations,time,weaponHits) end
                 -- Independent rolls in hit space. Both imbue and food spells
                 -- have 10s cooldowns and cannot trigger further attacks.
                 if time>=oil then

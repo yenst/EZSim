@@ -128,6 +128,13 @@ function ns.Snapshot(forceLive)
             c.bookHeroic=known and known(25286) or false
         end
     end
+    if class=="DRUID" then
+        if saved then c.bookBite=saved.bookBite
+        else
+            local known=C_SpellBook and C_SpellBook.IsSpellKnown or IsSpellKnown
+            c.bookBite=known and known(31018) or false
+        end
+    end
     if class=="ROGUE" then
         c.useSlice=ns.db.useSlice==true
         if saved then c.bookEvis=saved.bookEvis
