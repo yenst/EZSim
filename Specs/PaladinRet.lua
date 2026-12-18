@@ -50,6 +50,7 @@ end
 -- Level 60, behind a level 63 boss. Timers advance to the next event in
 -- seconds. Independent gear rolls keep a new proc from shifting every swing.
 function ns.Fight(s,seed,totals)
+    if s.sources then return ns.DamageFight(s,seed,totals) end
     local d, procs, ready, expires, odds = s.damage,s.procs,s.procReady,s.procEnd,s.odds
     local n = #procs
     for i=1,#d do d[i]=0 end

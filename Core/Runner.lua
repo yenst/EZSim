@@ -11,7 +11,7 @@ end
 -- Cache each baseline fight once per job, including for paired extensions.
 function ns.Run(c,mode,list,cap,progress)
     local base = ns.Build(c)
-    local result = {mode=mode,rows={},breakdown={},partial=c.omitted~=nil}
+    local result = {model=c.model,mode=mode,rows={},breakdown={},partial=c.omitted~=nil}
     local totals, baseline = {}, {}
     local function sample(s,limit)
         local mean,m2,ci = 0,0,0
@@ -44,7 +44,7 @@ function ns.Run(c,mode,list,cap,progress)
     if mode=="equipped" then
         result.profile,result.baseline=c,baseline
     end
-    for i,name in ipairs(ns.Sources) do
+    for i,name in ipairs(base.sources or ns.Sources) do
         if (totals[i] or 0)>0 then result.breakdown[name]=totals[i]/n end
     end
     for i,row in ipairs(list) do

@@ -3,6 +3,12 @@ local Theme=ns.Theme
 local PAGE=6
 
 local icons={
+    Balance="Spell_Nature_StarFall", ["Feral Cat"]="Ability_Druid_CatForm",
+    ["Feral Bear"]="Ability_Racial_BearForm", Hunter="ClassIcon_Hunter",
+    Mage="ClassIcon_Mage", ["DPS Priest"]="Spell_Shadow_ShadowWordPain",
+    Rogue="ClassIcon_Rogue", Elemental="Spell_Nature_Lightning",
+    Enhancement="Spell_Nature_LightningShield", Warlock="ClassIcon_Warlock",
+    ["DPS Warrior"]="Ability_Warrior_InnerRage", ["Prot Warrior"]="Ability_Warrior_DefensiveStance",
     Holy="Spell_Holy_HolyBolt",
     Protection="Ability_Paladin_ShieldOfTheTemplar",
     Retribution="Spell_Holy_AuraOfLight",
@@ -16,17 +22,8 @@ end
 -- A saved build's dominant talent tree can differ from the simulation model.
 function ns.ProfileSpec(profile)
     if not profile then return end
-    local points={}
-    for talent,rank in pairs(profile.talents) do
-        local tree=ns.TalentTrees[talent]
-        if tree then points[tree]=(points[tree] or 0)+rank end
-    end
-    local best,highest=nil,0
-    for tree,total in pairs(points) do
-        if total>highest then best,highest=tree,total
-        elseif total==highest then best=nil end
-    end
-    return best
+    if profile.class and profile.class~="PALADIN" then return profile.model end
+    return ns.DominantTree("PALADIN",profile.talents)
 end
 
 -- Floating menu, independent of the General form's layout.

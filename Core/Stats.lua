@@ -105,6 +105,9 @@ function ns.Build(c, slot, replacement, omit)
             for stat,value in pairs(omit) do a[stat]=a[stat]-value end
         end
     end
+    if c.model and c.model~="Retribution" then
+        return ns.PrepareDamage(s,c,a,slot,replacement,omit)
+    end
     if race=="Scourge" or race=="Undead" then
         a[0],a[1],a[2],a[3]=a[0]-1,a[1]-2,a[2]+1,a[3]-2
     end

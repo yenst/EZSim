@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: |cfff0b846EZSim|r
-## Notes: On-demand Retribution Paladin gear estimates (alpha)
-## Version: 0.8.2
+## Notes: On-demand level 60 DPS gear estimates (alpha)
+## Version: 0.9.0
 ## Author: yenst
 ## SavedVariables: EZSimAccount
 ## SavedVariablesPerCharacter: EZSimDB
@@ -17,12 +17,17 @@ Data/Enchants.lua
 Data/Spells.lua
 Data/Talents.lua
 Data/TalentTrees.lua
+Data/Classes.lua
+Data/RaceStats.lua
+Data/Ranks.lua
 Data/Conditions.lua
 Data/Procs.lua
 Data/OnUse.lua
 Data/Sets.lua
 Data/CustomEffects.lua
+Specs/Models.lua
 Specs/PaladinRet.lua
+Specs/Damage.lua
 Core/Stats.lua
 Core/Runner.lua
 Scanner.lua

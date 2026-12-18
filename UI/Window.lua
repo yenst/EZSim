@@ -445,7 +445,7 @@ local spellIDs = {
 }
 
 local function abilityIcon(name, spell)
-    local id = spell or spellIDs[name]
+    local id = spell or spellIDs[name] or ns.DamageIcons[name]
     local texture = C_Spell and C_Spell.GetSpellTexture or GetSpellTexture
     if id and texture then
         local icon=texture(id)
@@ -626,6 +626,7 @@ local function renderResults()
     end
     local label=(r.mode=="bags" or state.view=="bags") and "Bag scan" or r.mode=="compare" and "Comparison"
         or state.view=="buffs" and "Buff gains" or state.view=="consumes" and "Consumable gains" or "Damage"
+    if r.model and r.model~="Retribution" then label=label.."  ·  Experimental" end
     ui.hMode:SetText(state.stale and ("Previous  ·  "..r.source.."  ·  "..r.preset) or label)
     ui.resultInfo.tip=label.."  ·  "..r.source
     ui.resultInfo.reason=r.setup
@@ -640,7 +641,16 @@ end
 
 local function renderTitle()
     if not ui then return end
-    local suffix = ns.SpecIcon("Retribution").."Retribution"
+    local suffix = ""
+    ui.model:SetShown(not state.minimized)
+    if not state.minimized then
+        local class,choice,index=ns.CurrentModel()
+        local model=not state.general and state.result and not state.running and state.result.model or choice
+        local cycle=state.general and ns.Models[class] and #ns.Models[class]>1
+        ui.model.label:SetText(ns.SpecIcon(model)..(model or "Select profile"))
+        ui.model.arrow:SetShown(cycle==true)
+        ui.model.reason=(cycle and ("Click to switch to "..ns.Models[class][index%#ns.Models[class]+1]..".\n") or "")..(model=="Retribution" and "DPS only." or "Experimental DPS estimate. Accuracy unverified.")
+    end
     ui.tabs:SetShown(not state.minimized)
     if state.minimized then
         if state.running then
@@ -902,6 +912,21 @@ local function createWindow()
     local title = text(bar, 13, Theme.accent)
     title:SetPoint("LEFT",ui.logo,"RIGHT",7,0)
     ui.title = title
+    local model=CreateFrame("Button",nil,bar)
+    model:SetPoint("LEFT",ui.logo,"RIGHT",54,0)
+    model:SetSize(125,22)
+    model.label=text(model,11,Theme.muted)
+    model.label:SetPoint("LEFT")
+    model.arrow=glyph(model,"down",11,Theme.muted)
+    model.arrow:SetPoint("LEFT",model.label,"RIGHT",4,0)
+    model.tip="Damage model"
+    model:SetScript("OnEnter",showButtonTip)
+    model:SetScript("OnLeave",rowOnLeave)
+    model:SetScript("OnClick",function(self)
+        if state.general and not state.running then ns.NextModel() end
+        if GameTooltip:IsOwned(self) then showButtonTip(self) end
+    end)
+    ui.model=model
 
     local tabs=CreateFrame("Frame",nil,bar)
     tabs:SetSize(188,22)
@@ -1244,6 +1269,7 @@ function ns.Finish(result, err)
                 if result.plan[report[1]] then state.view=report[1] break end
             end
         end
+        result.model=result.model or select(2,ns.CurrentModel())
         result.source=ns.ProfileLabel(ns.db.activeProfile)
         result.preset=PRESET_LABELS[ns.db.preset]
         result.setup=result.preset.."  ·  "..(ns.db.consumables and "Consumables on" or "Consumables off")

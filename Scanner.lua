@@ -1,8 +1,8 @@
 local _, ns = ...
 local slots = {{1},{2},{3},{15},{5},{9},{10},{6},{7},{8},{11,12},{13,14},{16},{18}}
-local offhand = {17}
+local offhand,dual = {17},{16,17}
 local names = {"Head","Neck","Shoulders","","Chest","Waist","Legs","Feet","Wrists","Hands",
-    "Ring 1","Ring 2","Trinket 1","Trinket 2","Back","Main hand","Off hand","Libram"}
+    "Ring 1","Ring 2","Trinket 1","Trinket 2","Back","Main hand","Off hand","Ranged / Relic"}
 
 function ns.Parse(link)
     if type(link)~="string" then return end
@@ -22,7 +22,7 @@ local function activeConfig()
     end
 end
 
-local function readTalents(ranks)
+local function readTalents(ranks,class)
     local api = C_Traits
     if api and api.GetConfigInfo and api.GetTreeNodes and api.GetNodeInfo and api.GetEntryInfo then
         local id = activeConfig()
@@ -37,7 +37,7 @@ local function readTalents(ranks)
                 local rank = node and (node.currentRank or node.ranksPurchased) or 0
                 if rank>0 and node.activeEntry then
                     local entry = api.GetEntryInfo(id,node.activeEntry.entryID)
-                    local name = entry and ns.Talents[entry.definitionID]
+                    local name = entry and ns.Classes[class].names[entry.definitionID]
                     if name then ranks[name]=rank end
                 end
                 if i%8==0 then ns.Checkpoint() end
@@ -56,11 +56,21 @@ local function readTalents(ranks)
     end
 end
 
+function ns.CurrentModel(forceLive)
+    local saved=not forceLive and ns.profiles[ns.db.activeProfile]
+    local class=saved and (saved.class or "PALADIN") or select(2,UnitClass("player"))
+    local choices=ns.db.profileModels or {}
+    local choice
+    if saved then choice=choices[ns.db.activeProfile] or saved.model
+    else choice=ns.db.liveModel end
+    return class,ns.ModelFor(class,choice)
+end
+
 function ns.Snapshot(forceLive)
     local saved=not forceLive and ns.profiles[ns.db.activeProfile]
-    assert(saved or (select(2,UnitClass("player"))=="PALADIN" and UnitLevel("player")==60),
-        "EZSim supports level 60 Paladins.")
-    local c = {gear={},talents={},race=saved and saved.race or select(2,UnitRace("player")),
+    local class,model=ns.CurrentModel(forceLive)
+    assert(model and (saved or UnitLevel("player")==60),"Select a supported level 60 loadout.")
+    local c = {class=class,model=model,gear={},talents={},race=saved and saved.race or select(2,UnitRace("player")),
         preset=ns.db.preset,mob=ns.db.mob,family=ns.db.family,areas=ns.db.areas,consumables=ns.db.consumables}
     for i=1,18 do
         if i~=4 then
@@ -82,7 +92,7 @@ function ns.Snapshot(forceLive)
     if saved then
         for name,rank in pairs(saved.talents) do c.talents[name]=rank end
     else
-        readTalents(c.talents)
+        readTalents(c.talents,class)
     end
     return c
 end
@@ -93,8 +103,13 @@ function ns.Candidates(c,link)
         local g = ns.Parse(raw)
         local item = g and ns.Items[g.id]
         if not item or seen[g.key] then return end
+        local class=c.class or "PALADIN"
+        if item[10] and math.floor(item[10]/ns.Classes[class].bit)%2==0 then return end
         seen[g.key]=true
         local targets = item[5]==3 and offhand or slots[item[1]]
+        if item[5]==2 and (class=="ROGUE" or class=="WARRIOR" or class=="HUNTER") then targets=dual end
+        if item[1]==13 and item[5]~=3 and item[6]<=0 then return end
+        if class=="HUNTER" and item[1]==14 and (item[11]>3 or item[6]<=0) then return end
         for _,slot in ipairs(targets) do
             local old = c.gear[slot]
             local other = #targets==2 and c.gear[targets[1]+targets[2]-slot]
@@ -112,7 +127,7 @@ function ns.Candidates(c,link)
     end
     if link then
         consider(link)
-        assert(#list>0,"Use a supported Paladin item link that fits your loadout.")
+        assert(#list>0,"Use a supported item link that fits your loadout.")
     else
         local bags = C_Container or _G
         for bag=0,NUM_BAG_SLOTS or 4 do

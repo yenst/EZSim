@@ -2,9 +2,23 @@
 
 # EZSim
 
-An experimental, on-demand gear simulator for level 60 Retribution Paladins on WoW Forever (interface 16001). Runs locally in Lua 5.1.
+An experimental, on-demand gear simulator for level 60 characters on WoW Forever (interface 16001). Runs locally in Lua 5.1.
 
-**Accuracy warning** — Only two of eight tested profiles currently meet the 2% WoWSims target. Full-raid estimates came in roughly 3–5% low and unbuffed Holy Shock roughly 16–20% high. Treat gear rankings as provisional. The 95% interval describes random sampling noise only. Model errors can be larger.
+**Accuracy warning** — All 13 new models fall outside 2% of their upstream unbuffed examples. Only two of eight tested Retribution profiles currently meet the 2% WoWSims target. Full-raid estimates came in roughly 3–5% low and unbuffed Holy Shock roughly 16–20% high. Treat gear rankings as provisional. The 95% interval describes random sampling noise only. Model errors can be larger.
+
+## Damage models
+
+EZSim covers the 14 Alpha simulations in [WoWSims Forever](https://github.com/wowsims/forever/tree/452df3a/ui/sim/player/specs). All report single-target DPS only. The four healer gear planners have no damage rotation to port.
+
+- Paladin — Retribution, Protection
+- Druid — Balance, Feral Cat, Feral Bear
+- Shaman — Elemental, Enhancement
+- Warrior — DPS Warrior, Prot Warrior
+- Hunter, Mage, DPS Priest, Rogue and Warlock each have one model.
+
+On **General**, click the spec name beside EZSim to cycle through the selected character’s damage models. The first listed model is the default. Choose manually when switching roles. Live and each saved loadout remember separate choices per character. Saving captures the Live model with the gear and talents. Older Paladin profiles default to Retribution.
+
+The new models use simplified Lua rotations and selected talent and spell effects. They omit many upstream priorities, cooldowns and interactions. Pets and proc uptime are estimates. All classes share the same consumables. Hunters require a bow, gun or crossbow. Bear and Protection Warrior include estimated rage from boss attacks. No threat or survival metrics are simulated. Avoid using these experimental rankings to make loot decisions.
 
 ## In game
 
@@ -33,7 +47,7 @@ Open the **Loadout** dropdown on **General** to switch between **Live** and your
 
 Log into each character once to import its existing profiles. An older single snapshot migrates to **Profile 1**. To add an alt without saved profiles, save its loadout while playing that alt. These are snapshots and stay unchanged until you replace them.
 
-Use a profile for drop comparisons, bag scans, damage or gain simulations while playing another spec or character. The simulation uses the saved character’s race, equipment and talents. Bag scans check the logged-in character’s bags. Buffs, consumables and encounter settings stay adjustable. Profiles can store different Paladin builds. The simulator still uses the Retribution damage model for all of them.
+Use a profile for drop comparisons, bag scans, damage or gain simulations while playing another spec or character. The simulation uses the saved character’s race, equipment and talents. Bag scans check the logged-in character’s bags. Buffs, consumables and encounter settings stay adjustable.
 
 ## Encounter settings
 
@@ -69,10 +83,11 @@ From the repository root, use Lua 5.1 and Python 3.
 python3 tools/harvest.py /path/to/wowsims/forever
 lua5.1 tests/run_all.lua
 lua5.1 tests/test_parity.lua
+lua5.1 tests/model_comparison.lua
 lua5.1 tests/test_perf.lua --strict
 python3 tools/package.py
 ```
 
-The general suite covers the engine, mocked client, scheduler and timing reports. The separate parity gate checks eight upstream presets. The strict throughput gate requires 100 fights in 15 ms. Both gates currently have known misses. Packaging validates runtime syntax, the binding XML and ZIP contents. It does not certify parity.
+The general suite covers the engine, mocked client, scheduler and timing reports. The separate parity gate checks eight Retribution presets. The model comparison prints differences from 13 upstream NoBuffs examples with different rotation assumptions and times each model independently. The strict throughput gate requires 100 fights in 15 ms. Both gates currently have known misses. Packaging validates runtime syntax, the binding XML and ZIP contents. It does not certify parity.
 
 Data and reference fixtures derive from [WoWSims Forever](https://github.com/wowsims/forever) under the [upstream MIT license](LICENSE-WoWSims). Data/Meta.lua pins the revision and hashes of custom effect sources. Review changes reported by the harvester against Data/CustomEffects.lua.

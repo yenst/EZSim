@@ -1,5 +1,5 @@
 local _, ns = ...
--- Slot, set, weapon type, hand, speed, min, max, unique, then stat/value pairs.
+-- Slot, set, weapon type, hand, speed, min, max, unique, class mask, ranged type, then stat/value pairs.
 -- Only decode a record when it first appears in a snapshot or comparison.
 ns.Items = setmetatable({}, {__index=function(cache,id)
     local packed=ns.Packed[id]
@@ -8,7 +8,7 @@ ns.Items = setmetatable({}, {__index=function(cache,id)
     local i=0
     for value in packed:gmatch("[^,]+") do
         i=i+1
-        if i<=8 then item[i]=tonumber(value)
+        if i<=10 then item[i]=tonumber(value)
         elseif i%2==1 then key=tonumber(value)
         else stats[key]=tonumber(value) end
     end

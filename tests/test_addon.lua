@@ -183,6 +183,10 @@ for label,detail in pairs({Raid="3,360 armor",Party="185 attack power",Self="wit
     end
     assert(found and ns.db.preset=="raid" and ns.db.consumables)
 end
+click("Damage model")
+assert(ns.Snapshot().model=="Protection" and ns.db.liveModel=="Protection")
+click("Damage model")
+assert(ns.Snapshot().model=="Retribution")
 checkIcon("Consumables","flask")
 checkIcon("Encounter","skull")
 assert(ns.Snapshot().mob==8 and EZSimDB.undead==nil)
@@ -512,4 +516,33 @@ assert(not ns.profiles[altID] and named("Alt raid").owner=="player-1")
 EZSimDB=altDB
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 assert(not altDB.activeProfile and altDB.preset=="self")
-print("Manifest, UI, cross-character profiles, combat, cache and hover binding passed")
+-- A different class saves its live build and the Paladin reopens it.
+function UnitClass() return "Druid","DRUID" end
+local entryID
+for id,name in pairs(ns.Classes.DRUID.names) do
+    if name=="Shifting Power" then entryID=id end
+end
+C_Traits.GetEntryInfo=function() return {definitionID=entryID} end
+equipped[16]="item:19323"
+assert(ns.Snapshot().model=="Balance")
+ns.NextModel()
+assert(ns.Snapshot().model=="Feral Cat")
+assert(ns.EditProfile("save","Cat"))
+local catID=ns.db.activeProfile
+assert(selected().class=="DRUID" and selected().model=="Feral Cat")
+UnitClass,UnitGUID,UnitName,UnitRace=class,mainGUID,mainName,mainRace
+EZSimDB=mainDB
+events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
+assert(ns.SelectProfile(catID))
+local cat=ns.Snapshot()
+assert(cat.class=="DRUID" and cat.model=="Feral Cat" and cat.talents["Shifting Power"]==1)
+assert(ns.Build(cat).sources[1]=="White")
+SlashCmdList.EZSIM("item:13098")
+drain()
+assert(ns.Cached("item:13098"))
+click("General")
+click("Damage model")
+assert(not ns.Cached("item:13098") and ns.Snapshot().model=="Feral Bear")
+assert(selected().model=="Feral Cat")
+assert(ns.SelectProfile(nil) and ns.Snapshot().model=="Retribution")
+print("Manifest, UI, cross-class profiles, combat, cache and hover binding passed")

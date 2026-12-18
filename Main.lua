@@ -180,7 +180,7 @@ function ns.EditProfile(action,raw)
     local ok,c=pcall(ns.Snapshot,true)
     if not ok then return nil,tostring(c):gsub("^.-:%d+: ","") end
     if not c.gear[16] or not next(c.talents) then return nil,"Equip a weapon and load talents" end
-    local saved={links={},talents=c.talents,name=name,owner=ns.owner,character=ns.character,race=c.race}
+    local saved={class=c.class,model=c.model,links={},talents=c.talents,name=name,owner=ns.owner,character=ns.character,race=c.race}
     for slot,item in pairs(c.gear) do saved.links[slot]=item.link end
     if c.omitted then
         for slot in pairs(c.omitted) do saved.links[slot]=GetInventoryItemLink("player",slot) end
@@ -188,9 +188,23 @@ function ns.EditProfile(action,raw)
     end
     local id=existing or allocateID()
     ns.profiles[id]=saved
+    if ns.db.profileModels then ns.db.profileModels[id]=nil end
     ns.db.activeProfile=id
     invalidate()
     return true
+end
+
+function ns.NextModel()
+    if running then return end
+    local class,_,index=ns.CurrentModel()
+    local models=ns.Models[class]
+    if not models or #models<2 then return end
+    local name=models[index%#models+1]
+    if ns.db.activeProfile then
+        ns.db.profileModels=ns.db.profileModels or {}
+        ns.db.profileModels[ns.db.activeProfile]=name
+    else ns.db.liveModel=name end
+    invalidate()
 end
 
 function ns.Configure(preset,consumables)

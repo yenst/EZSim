@@ -29,7 +29,7 @@ def emit(name, data, path=None):
 def stats(values):
     if isinstance(values,list):
         values = dict(enumerate(values))
-    return {int(k):v for k,v in values.items() if v and int(k) in (0,1,2,3,5,9,14,17,18,19,20,21,29,30,31,37)}
+    return {int(k):v for k,v in values.items() if v and int(k) in (0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,24,20,21,29,30,31,37)}
 
 
 def attributes(record, values):
@@ -46,12 +46,18 @@ def field(line,key):
 
 
 effects, spells, conditions = {}, {}, {}
+headers, costs, percentages = {}, {}, {}
+
 for line in (root/'sim/core/spelldata/spells_auto_gen.go').open():
     if line.startswith('\t{ID:'):
         sid = int(field(line,'ID'))
         effects[sid] = []
+        headers[sid] = line
         if 'Versus' in line or 'AreaBonusTypes:' in line:
             conditions[sid] = line
+    elif 'Powers: []Power' in line:
+        costs[sid] = field(line,'Cost')
+        percentages[sid] = field(line,'CostPct')
     elif line.startswith('\t\t\t{ID:') and 'SpellID:' in line:
         effects[sid].append(line)
         if sid in (10333,20293,20286,20920,20924,10314,24239,20271,25902,20966,20303):
@@ -101,13 +107,35 @@ def conditional_proc(effect, damage):
 
 conditional = {}
 items, sets, procs, uses = {}, {}, {}, {}
+# Generate eligibility once so bag scans only test one bit per item.
+proto=(root/'proto/common.proto').read_text()
+caps=(root/'ui/sim/player/classes/capabilities_auto_gen.ts').read_text()
+def enum(kind):
+    block=proto.split('enum '+kind+' {')[1].split('}')[0]
+    return {name:int(value) for name,value in re.findall(kind+r'(\w+) = (\d+)',block)}
+def capabilities(key):
+    block=caps.split('export const CLASS_'+key+':')[1].split('};')[0]
+    return dict(re.findall(r'Class\.Class(\w+)\]: (.*)',block))
+armor=capabilities('ARMOR_TYPES')
+weapons=capabilities('WEAPON_TYPES')
+ranged=capabilities('RANGED_WEAPON_TYPES')
+classes={}
+for cls,line in armor.items():
+    allowed={enum('WeaponType')[k]:v=='true' for k,v in re.findall(r'WeaponType\.WeaponType(\w+), canUseTwoHand: (\w+)',weapons[cls])}
+    projectiles={enum('RangedWeaponType')[k] for k in re.findall(r'RangedWeaponType\.RangedWeaponType(\w+)',ranged[cls])}
+    types={enum('ArmorType')[k] for k in re.findall(r'ArmorType\.ArmorType(\w+)',line)}
+    classes[cls.upper()]=(enum('Class')[cls],types|{0},allowed,projectiles)
 for i in db['items']:
     slot = i.get('type',0)
-    if not slot or 2 not in i.get('classAllowlist',[2]) or i.get('reqLvl',0)>60:
+    if not slot or slot>14 or i.get('reqLvl',0)>60:
         continue
-    if slot==13 and i.get('weaponType') not in (1,4,5,6,7,9):
-        continue
-    if slot==14 and i.get('rangedWeaponType')!=7:
+    mask = sum(1 << cid for cid,armor,weapons,ranged in classes.values()
+               if (not i.get('classAllowlist') or cid in i['classAllowlist'])
+               and i.get('armorType',0) in armor
+               and (slot!=13 or i.get('weaponType') in weapons)
+               and (i.get('handType')!=4 or weapons.get(i.get('weaponType')))
+               and (slot!=14 or i.get('rangedWeaponType') in ranged))
+    if not mask:
         continue
     opt = i.get('scalingOptions',{}).get('0',{})
     if slot!=14 and opt.get('ilvl',0)<45 and i['id'] not in (9449,10758):
@@ -117,7 +145,7 @@ for i in db['items']:
         sets[group] = [i['setName'],{}]
     items[key] = [slot,group,attributes(i,opt.get('stats',{})),i.get('weaponType',0),
                   i.get('handType',0),i.get('weaponSpeed',0),opt.get('weaponDamageMin',0),
-                  opt.get('weaponDamageMax',0),int(i.get('unique',False))]
+                  opt.get('weaponDamageMax',0),int(i.get('unique',False)),mask,i.get('rangedWeaponType',0)]
     for field_name,kind in [('mobTypeStats','mob'),('areaStats','area')]:
         for entry in opt.get(field_name,[]):
             values = stats(entry.get('stats',{}))
@@ -168,6 +196,43 @@ emit('Spells',spells)
 trees = json.loads((root/'ui/sim/talents/trees/paladin.json').read_text())
 emit('TalentTrees', {t['fancyName']: tree['name'] for tree in trees for t in tree['talents']})
 emit('Talents', {t['definitionId']: t['fancyName'] for tree in trees for t in tree['talents']})
+base = (root/'sim/core/base_stats.go').read_text()
+extra = (root/'sim/core/base_stats_auto_gen.go').read_text()
+def rows(source,kind):
+    return {k.upper(): {n:float(v) for n,v in re.findall(r'stats\.(\w+):\s+([-\d.]+)',body)}
+            for k,body in re.findall(r'proto.'+kind+'_'+kind+r'(\w+):\s*\{([^}]*)\}',source)}
+attrs, crit = rows(base,'Class'), rows(extra,'Class')
+# Rank-specific values differ from the spell store's displayed base points.
+store=(root/'sim/core/spelldata/spells_auto_gen.go').read_text()
+curves={int(k):json.loads(v.replace('{','[').replace('}',']'))
+        for k,v in re.findall(r'^\s*(\d+):\s+({{.*?}})',store.split('var generatedCurves =')[1].split('\n}')[0],re.M)}
+catalog={}
+for name,(cid,*_) in classes.items():
+    trees=json.loads((root/f'ui/sim/talents/trees/{name.lower()}.json').read_text())
+    data={**attrs[name],**crit[name],'bit':1<<cid}
+    for key in ('CritPerAgiMaxLevel','CritPerIntMaxLevel'):
+        block=extra.split('var '+key)[1].split('}')[0]
+        data[key]=float(re.search('Class_Class'+name+r':\s+([.\d]+)',block,re.I)[1])/100
+    data['curves']={t['fancyName']:curves[t['spellId']] for tree in trees for t in tree['talents'] if t['spellId'] in curves}
+    if name!='PALADIN':
+        data['names']={t['definitionId']:t['fancyName'] for tree in trees for t in tree['talents']}
+        data['trees']={t['fancyName']:tree['name'] for tree in trees for t in tree['talents']}
+    catalog[name]=data
+emit('Classes',catalog)
+emit('RaceStats',rows(base,'Race'))
+ranks={}
+for sid in (603,11713,18881,1316697,11661,11780,408511,10057,10058,1277328,1239700,18809,10436,10392,20662,9904,9896,1235827,1238070,1322605,9912,25298,9830,31018,9881,9908,15208,10605,10414,17364,10947,18807,10894,1309636,
+            25304,25306,25346,25345,25307,25311,25309,1293813,20904,14287,2643,25295,11294,31016,
+            25300,1241584,23894,21553,1680,23925,25288,25286,1239570,20414,20418,20423,10333,20924,20286,10314):
+    h=headers[sid]
+    vals=[]
+    for e in effects[sid]:
+        level=min(60,field(e,'MaxLevel') or 60)
+        amount=field(e,'BasePoints')+max(0,level-field(e,'BaseLevel'))*field(e,'PPL')
+        vals.append([round(amount,4),round(field(e,'SPCoef'),5),field(e,'PeriodMs')/1000,round(field(e,'APCoef'),5),field(e,'PointsPerResource')])
+    ranks[sid]=[re.search('Name: "([^"]+)',h)[1],costs.get(sid,0) or -percentages.get(sid,0),max(0,field(h,'CastTimeMs'))/1000,
+                field(h,'DurationMs')/1000,*vals]
+emit('Ranks',ranks)
 results = (root/'sim/paladin/retribution/TestRetribution.results').read_text()
 emit('Golden',{k:float(v) for k,v in re.findall(r'key: "TestRetribution-Settings-([^"]+LongSingleTarget)"\s+value: \{\s+dps: ([\d.]+)',results)},'tests/golden_presets.lua')
 meta = {'sha':sha}
@@ -188,3 +253,66 @@ for spec in ('unsealed_wrath','holy_shock'):
     fixtures[spec] = {slot:[item['id'],item.get('enchant',0)]
                       for slot,item in zip([1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17,18],gear) if item}
 emit('Fixtures',fixtures,'tests/fixtures.lua')
+
+# Representative upstream loadouts for exercising each additional damage model.
+names=json.loads((root/'sim/siml/names.json').read_text())
+slots=dict(zip('head neck shoulder back chest wrist hands waist legs feet finger1 finger2 trinket1 trinket2 main_hand off_hand ranged'.split(),
+               (1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17,18)))
+# Match the race, gear and talent set of one long fight per model.
+# Rotations, consumables, target behavior and movement can still differ.
+references={
+    'Balance':('TestBalance','NightElf-default-Standard-default'),
+    'Feral Cat':('TestFeralCat','NightElf-cat-DefaultTalents-Standard-adaptive'),
+    'Feral Bear':('TestFeralBear','NightElf-bear-DefaultTalents-Standard-adaptive'),
+    'Hunter':('TestHunter','Orc-prebis_weave-DefaultTalents-Default-default'),
+    'Mage':('TestFire','Gnome-preraid-Default-deepFire'),
+    'Protection':('TestProtection','Human-default-Protection-default'),
+    'DPS Priest':('TestShadowPriest','Dwarf-default-Shadow-default'),
+    'Rogue':('TestRogue','Human-muti-Combat SS-Rogue-default'),
+    'Elemental':('TestElemental','Dwarf-default-Standard-default'),
+    'Enhancement':('TestEnhancement','Orc-default-Windfury-default'),
+    'Warlock':('TestAffliction','Human-sm_ruin-Affliction-sm_ruin'),
+    'DPS Warrior':('TestDpsWarrior','Human-p1_fury-DefaultTalents-Fury-fury'),
+    'Prot Warrior':('TestProtectionWarrior','Human-p1_bis-DefaultTalents-Protection-default'),
+}
+builds={}
+for model,folder,gear,talents in [
+    ('Balance','druid/balance','',''),
+    ('Feral Cat','druid/feralcat','cat','050021-53200032123012125001-055'),
+    ('Feral Bear','druid/feralbear','bear','-50230332123110125511-055'),
+    ('Hunter','hunter/dps','prebis_weave','-3053552511523051-5'),
+    ('Mage','mage/dps','preraid','0502052001001-55500001230133031-003'),
+    ('Protection','paladin/protection','default','050050002-05302102213301531-502'),
+    ('DPS Priest','priest/dps','',''),
+    ('Rogue','rogue/dps','muti/muti','00530320201-3200132202012321551'),
+    ('Elemental','shaman/elemental','',''),
+    ('Enhancement','shaman/enhancement','',''),
+    ('Warlock','warlock/dps','sm_ruin','2550002013520105--0550205003'),
+    ('DPS Warrior','warrior/dps','p1_fury','30303213102-050530035122100231'),
+    ('Prot Warrior','warrior/protection','p1_bis','05-05050005-150531120300001351'),
+]:
+    directory=root/'ui/specs'/folder
+    default=directory/'defaults.siml'
+    if not talents:
+        talents=re.search(r'talents "(.*?)"',default.read_text())[1]
+    path=directory/'gear_sets'/(gear+'.gear.json')
+    if path.exists():
+        equipment={slot:[x['id'],x.get('enchant',0)] for slot,x in zip(slots.values(),json.loads(path.read_text())['items']) if x}
+    else:
+        text=(directory/'gear_sets'/(gear+'.gear.siml')).read_text() if gear else default.read_text().split('gear:\n')[1].split('\n\n')[0]
+        equipment={}
+        for line in text.splitlines():
+            parts=line.split()
+            if parts and parts[0] in slots:
+                enchant=names['enchants'][parts[-1]]['effectId'] if '+' in parts else 0
+                equipment[slots[parts[0]]]=[names['items'][parts[1]],enchant]
+    cls=folder.split('/')[0]
+    trees=json.loads((root/f'ui/sim/talents/trees/{cls}.json').read_text())
+    points={t['fancyName']:int(n) for tree,levels in zip(trees,talents.split('-'))
+            for t,n in zip(tree['talents'],levels) if n!='0'}
+    suite,key=references[model]
+    reference=next((root/'sim'/cls).rglob(suite+'.results')).read_text()
+    pattern=r'key: "'+re.escape(suite+'-Settings-'+key)+r'-NoBuffs-[.0-9]+yards-LongSingleTarget"\s+value: \{\s+dps: ([\d.]+)'
+    dps=float(re.search(pattern,reference)[1])
+    builds[model]=dict(race=key.split('-')[0],reference=dps,gear=equipment,talents=points,model=model,**{'class':cls.upper()})
+emit('Builds',builds,'tests/builds.lua')
