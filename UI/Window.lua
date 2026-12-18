@@ -31,7 +31,6 @@ local WINDOW_NAME = "EZSimWindow"
 local WIDTH, HEIGHT = 472, 434
 local PAD = 12
 local TITLE_BAR = 30
-local ACTION_GAP = 34
 local ROW_HEIGHT = 24
 local BAR_HEIGHT = 20
 local BAR_GAP = 2
@@ -166,10 +165,21 @@ local function paintButton(btn)
     btn.rule:SetShown(btn.selected and not btn.primary)
 end
 
-local function button(parent, label, width, height, onClick, icon)
+local function showButtonTip(btn)
+    if not btn.tip then return end
+    GameTooltip:SetOwner(btn,"ANCHOR_TOP")
+    local suffix = btn.toggle and (btn.selected and "  ·  On" or "  ·  Off") or ""
+    GameTooltip:SetText(btn.tip..suffix)
+    if btn.reason then GameTooltip:AddLine(btn.reason,1,1,1) end
+    GameTooltip:Show()
+end
+
+local function button(parent, label, width, height, onClick, icon, tip)
     local btn = CreateFrame("Button", nil, parent)
     btn:SetSize(width, height)
     btn.primary = icon=="run"
+    btn.tip=tip
+    btn.toggle=label==""
     local skin = Theme.skin
     if skin and skin.Button then
         skin.Button(btn)
@@ -188,7 +198,9 @@ local function button(parent, label, width, height, onClick, icon)
         btn.icon=glyph(btn,icon,14)
     end
     btn.label = text(btn, 11, Theme.text, "CENTER")
-    if icon then
+    if btn.toggle then
+        btn.icon:SetPoint("CENTER",0,1)
+    elseif icon then
         btn.label:SetPoint("CENTER",10,0)
         btn.icon:SetPoint("RIGHT",btn.label,"LEFT",-6,0)
     else
@@ -208,45 +220,20 @@ local function button(parent, label, width, height, onClick, icon)
     btn:SetScript("OnEnter", function(self)
         self.hover = true
         paintButton(self)
+        showButtonTip(self)
     end)
     btn:SetScript("OnLeave", function(self)
         self.hover = false
         paintButton(self)
+        if self.tip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
     end)
     btn:SetScript("OnClick", function(self)
         if not self.disabled then
             onClick(self)
+            if self.hover and self.toggle then showButtonTip(self) end
         end
     end)
     paintButton(btn)
-    return btn
-end
-
--- Minimal flat checkbox.
-local function check(parent, label, onClick)
-    local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(120, 22)
-    local box = boxed(btn, Theme.input, Theme.borderControl)
-    box:SetSize(15, 15)
-    local mark = glyph(box,"check",13,Theme.accent)
-    mark:SetPoint("CENTER")
-    mark:Hide()
-    local fs = text(btn, 11, Theme.text)
-    fs:SetPoint("RIGHT",btn,"RIGHT",0,0)
-    box:SetPoint("RIGHT",fs,"LEFT",-6,0)
-    fs:SetText(label)
-    btn.label = fs
-    function btn:SetChecked(on)
-        mark:SetVertexColor(unpack(Theme.accent))
-        mark:SetShown(on == true)
-    end
-    btn:SetScript("OnEnter", function()
-        box.edge:SetColorTexture(unpack(Theme.accent))
-    end)
-    btn:SetScript("OnLeave", function()
-        box.edge:SetColorTexture(unpack(Theme.borderControl))
-    end)
-    btn:SetScript("OnClick", onClick)
     return btn
 end
 
@@ -272,13 +259,17 @@ local function renderOptions()
     local preset, undead, consumables = currentConfig()
     for key, btn in pairs(ui.presetBtns) do
         btn:SetSelected(key == preset)
+        btn:SetDisabled(state.running)
     end
-    ui.undead:SetChecked(undead)
-    ui.consumables:SetChecked(consumables)
+    ui.undead:SetSelected(undead)
+    ui.consumables:SetSelected(consumables)
+    ui.undead:SetDisabled(state.running)
+    ui.consumables:SetDisabled(state.running)
+    ui.gains.buffs.reason=preset=="self" and "Select Raid or Party." or nil
+    ui.gains.consumes.reason=not consumables and "Enable the flask below." or nil
     local equipped=state.result and state.result.mode=="equipped" and not state.err
     for key,btn in pairs(ui.gains) do
-        btn:SetDisabled(state.running or (key=="buffs" and preset=="self")
-            or (key=="consumes" and not consumables))
+        btn:SetDisabled(state.running or btn.reason~=nil)
         btn:SetSelected(state.pendingMode==key or (not state.running and equipped and state.view==key))
     end
 end
@@ -572,7 +563,7 @@ local function render()
             end
             h=94+34+SECTION_TITLE+content+PAD+2
         end
-        ui.frame:SetHeight(TITLE_BAR+ACTION_GAP+h)
+        ui.frame:SetHeight(TITLE_BAR+h)
     end
     if not ui or not ui.frame:IsShown() or state.minimized then
         return
@@ -753,13 +744,13 @@ local function createWindow()
     ui.body = body
 
     -- Action row
-    ui.btnEquipped = button(body, "Sim Equipped", 127, 28, function()
+    ui.btnEquipped = button(body, "Sim", 94, 28, function()
         startRun("equipped")
-    end, "run")
+    end, "run", "Sim Equipped")
     ui.btnEquipped:SetPoint("TOPLEFT", PAD, -12)
 
     ui.gains={}
-    local function gainButton(key,label,anchor,width)
+    local function gainButton(key,label,anchor,width,icon,tip)
         local btn=button(body,label,width,28,function()
             local r=state.result
             if r and r.mode=="equipped" and r[key] then
@@ -769,23 +760,46 @@ local function createWindow()
             else
                 startRun(key)
             end
-        end)
+        end,icon,tip)
         btn:SetPoint("LEFT",anchor,"RIGHT",6,0)
         ui.gains[key]=btn
         return btn
     end
-    local buffsButton=gainButton("buffs","Buff gains",ui.btnEquipped,132)
-    gainButton("consumes","Consumable gains",buffsButton,177)
+    local buffsButton=gainButton("buffs","Buffs",ui.btnEquipped,102,"buffs","Buff gains")
+    local consumesButton=gainButton("consumes","Consumes",buffsButton,134,"potion","Consumable gains")
 
-    ui.btnBags = button(body, "Scan Bags", 127, 28, function()
+    ui.btnBags = button(body, "Bags", 100, 28, function()
         startRun("bags")
-    end, "bag")
-    ui.btnBags:SetPoint("TOPLEFT", PAD, -12-ACTION_GAP)
+    end, "bag", "Scan Bags")
+    ui.btnBags:SetPoint("LEFT", consumesButton, "RIGHT", 6, 0)
+
+    -- Presets, consumables, target and item comparison share the second row.
+    local anchor
+    for _, key in ipairs(PRESETS) do
+        local btn = button(body, PRESET_LABELS[key], 47, 24, function()
+            local _, undead, consumables = currentConfig()
+            setConfig(key, undead, consumables)
+        end)
+        if anchor then btn:SetPoint("LEFT",anchor,"RIGHT",2,0)
+        else btn:SetPoint("TOPLEFT",PAD,-48) end
+        ui.presetBtns[key] = btn
+        anchor = btn
+    end
+    ui.consumables = button(body,"",32,24,function()
+        local preset, undead, consumables = currentConfig()
+        setConfig(preset, undead, not consumables)
+    end,"flask","Consumables")
+    ui.consumables:SetPoint("LEFT",anchor,"RIGHT",8,0)
+    ui.undead = button(body,"",32,24,function()
+        local preset, undead, consumables = currentConfig()
+        setConfig(preset, not undead, consumables)
+    end,"skull","Undead / Demon")
+    ui.undead:SetPoint("LEFT",ui.consumables,"RIGHT",4,0)
 
     local compare = boxed(body, Theme.input, Theme.borderControl)
-    compare:SetPoint("TOPLEFT", ui.btnBags, "TOPRIGHT", 8, 0)
-    compare:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, -12-ACTION_GAP)
-    compare:SetHeight(28)
+    compare:SetPoint("TOPLEFT", ui.undead, "TOPRIGHT", 8, 0)
+    compare:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, -48)
+    compare:SetHeight(24)
     glyph(compare,"compare",14,Theme.muted):SetPoint("LEFT",9,0)
 
     compare:EnableMouse(true)
@@ -816,53 +830,25 @@ local function createWindow()
     box:SetScript("OnMouseDown", dropCursorItem)
     ui.compareBox = box
 
-    -- Options row
-    local buffs = text(body, 11, Theme.muted)
-    buffs:SetPoint("TOPLEFT", PAD, -56-ACTION_GAP)
-    buffs:SetText("Buffs")
-
-    local anchor = buffs
-    for _, key in ipairs(PRESETS) do
-        local btn = button(body, PRESET_LABELS[key], 47, 22, function()
-            local _, undead, consumables = currentConfig()
-            setConfig(key, undead, consumables)
-        end)
-        btn:SetPoint("LEFT", anchor, "RIGHT", anchor == buffs and 12 or 2, 0)
-        ui.presetBtns[key] = btn
-        anchor = btn
-    end
-
-    ui.undead = check(body, "Undead / Demon", function()
-        local preset, undead, consumables = currentConfig()
-        setConfig(preset, not undead, consumables)
-    end)
-    ui.undead:SetPoint("TOPRIGHT",body,"TOPRIGHT",-PAD,-50-ACTION_GAP)
-    ui.consumables = check(body, "Consumables", function()
-        local preset, undead, consumables = currentConfig()
-        setConfig(preset, undead, not consumables)
-    end)
-    ui.consumables:SetWidth(110)
-    ui.consumables:SetPoint("TOPRIGHT",ui.undead,"TOPLEFT",-8,0)
-
     local divider = body:CreateTexture(nil, "ARTWORK")
     ui.divider=divider
     divider:SetColorTexture(unpack(Theme.hairline))
     divider:SetHeight(1)
-    divider:SetPoint("TOPLEFT", PAD, -82-ACTION_GAP)
-    divider:SetPoint("TOPRIGHT", -PAD, -82-ACTION_GAP)
+    divider:SetPoint("TOPLEFT", PAD, -82)
+    divider:SetPoint("TOPRIGHT", -PAD, -82)
 
     -- Status row: idle hint / error, or progress bar + cancel
     ui.status = text(body, 11, Theme.muted)
-    ui.status:SetPoint("TOPLEFT", PAD, -94-ACTION_GAP)
+    ui.status:SetPoint("TOPLEFT", PAD, -94)
     ui.status:SetWidth(WIDTH-2*PAD)
     ui.status:SetWordWrap(true)
 
-    ui.cancel = button(body, "Cancel", 62, 18, cancelRun)
-    ui.cancel:SetPoint("TOPRIGHT", -PAD, -92-ACTION_GAP)
+    ui.cancel = button(body, "Cancel", 78, 18, cancelRun, "stop")
+    ui.cancel:SetPoint("TOPRIGHT", -PAD, -92)
     ui.cancel:Hide()
 
     local progress = boxed(body, Theme.input, Theme.borderControl)
-    progress:SetPoint("TOPLEFT", PAD, -92-ACTION_GAP)
+    progress:SetPoint("TOPLEFT", PAD, -92)
     progress:SetPoint("TOPRIGHT", ui.cancel, "TOPLEFT", -8, 0)
     progress:SetHeight(18)
     progress.fill = progress:CreateTexture(nil, "ARTWORK")
@@ -876,7 +862,7 @@ local function createWindow()
 
     -- Results area
     local results = CreateFrame("Frame", nil, body)
-    results:SetPoint("TOPLEFT", PAD, -94-ACTION_GAP)
+    results:SetPoint("TOPLEFT", PAD, -94)
     results:SetPoint("BOTTOMRIGHT", -PAD, PAD)
     results:EnableMouseWheel(true)
     results:SetScript("OnMouseWheel", function(_, delta)
@@ -893,10 +879,10 @@ local function createWindow()
     ui.hMode = text(results, 11, Theme.muted, "RIGHT")
     ui.hMode:SetPoint("TOPRIGHT", 0, -4)
 
-    ui.damage=button(results,"Damage",76,22,function()
+    ui.damage=button(results,"Damage",90,22,function()
         state.view="damage"
         render()
-    end)
+    end,"damage")
     ui.damage:SetPoint("TOPLEFT",0,-34)
     ui.barsTitle = text(results, 11, Theme.accent,"RIGHT")
     ui.barsTitle:SetPoint("TOPRIGHT",0,-39)

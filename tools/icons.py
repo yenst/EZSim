@@ -9,6 +9,12 @@ glyphs = {
     'close': '<path d="M5 5l14 14M5 19L19 5"/>',
     'minus': '<path d="M4 12h16"/>',
     'plus': '<path d="M4 12h16M12 4v16"/>',
+    'buffs': '<path d="M3 11L12 3L21 11M3 20L12 12L21 20" stroke-width="2.8"/>',
+    'potion': '<path d="M8 2h8M9 2v5a7.6 7.6 0 1 0 6 0V2M5 13q3-2 7 0t7 0"/><circle cx="10" cy="17" r="1.3" stroke="none" fill="white"/>',
+    'flask': '<path d="M8 2h8M9 2v7L3 19q-1 2 2 2h14q3 0 2-2L15 9V2M7 13h10"/>',
+    'skull': '<path d="M7 21v-4a5 5 0 0 1-4-5v-1a9 9 0 0 1 18 0v1a5 5 0 0 1-4 5v4ZM12 18v3"/><path fill="white" stroke="none" d="M6 10l5 1q0 4-4 3-2-1-1-4M18 10l-5 1q0 4 4 3 2-1 1-4"/>',
+    'damage': '<path d="M4 20V12M12 20V4M20 20V9" stroke-width="4"/>',
+    'stop': '<rect x="5" y="5" width="14" height="14" rx="2" fill="white" stroke="none"/>',
     'check': '<path d="M3 12l6 6L21 5" stroke-width="3"/>',
 }
 out = Path('Media')

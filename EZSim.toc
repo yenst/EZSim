@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: |cfff0b846EZSim|r
 ## Notes: On-demand Retribution Paladin gear estimates (alpha)
-## Version: 0.3.1
+## Version: 0.3.2
 ## Author: yenst
 ## SavedVariablesPerCharacter: EZSimDB
 ## AddonCompartmentFunc: EZSimToggle

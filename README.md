@@ -8,14 +8,14 @@ An experimental, on-demand gear simulator for level 60 Retribution Paladins on W
 
 ## In game
 
-Open **/ezsim** or the addon compartment. Choose **Raid**, **Party** or **Self** for buffs and target debuffs. Toggle **Consumables** independently for the fixed food, flask and other stat bonuses listed in `Data/CustomEffects.lua`. For raid buffs alone, choose Raid and uncheck Consumables. For consumables alone, choose Self and check Consumables.
+Open **/ezsim** or the addon compartment. Choose **Raid**, **Party** or **Self** for buffs and target debuffs. Use the skull to toggle **Undead / Demon** and the flask to toggle **Consumables** independently for the fixed food, flask and other stat bonuses listed in `Data/CustomEffects.lua`. For raid buffs alone, choose Raid and uncheck Consumables. For consumables alone, choose Self and check Consumables.
 
 Settings are saved per character. On first load, Consumables starts on for Raid and off for Party or Self. Changing presets after that keeps your choice. Changing any simulation setting clears previous results and cached comparisons.
 
-- **Sim Equipped** runs 500 fights of 180 seconds and shows damage by source.
-- Select **Buff gains** or **Consumable gains** directly from the top row. EZSim includes the equipped baseline automatically and reuses it across both analyses. Select **Damage** to view the baseline. Completed analyses reopen instantly until the result changes. Raid has 13 effects, Party has three groups and Self has no external buffs. Consumables covers 11 static bonuses.
+- **Sim** runs 500 fights of 180 seconds and shows damage by source.
+- Select **Buffs** or **Consumes** directly from the top row. EZSim includes the equipped baseline automatically and reuses it across both analyses. Select **Damage** to view the baseline. Completed analyses reopen instantly until the result changes. Raid has 13 effects, Party has three groups and Self has no external buffs. Consumables covers 11 static bonuses.
 - Each row shows the DPS change from including one effect while keeping everything else active. The number beside Damage compares the whole category on and off. Effects interact, so the rows and category totals can overlap. The ± values estimate 95% confidence intervals from paired fights.
-- **Scan Bags** tests single swaps, including both ring and trinket positions. Hover rows for set changes. Gold deltas overlap zero at the displayed confidence level.
+- **Bags** tests single swaps, including both ring and trinket positions. Hover rows for set changes. Gold deltas overlap zero at the displayed confidence level.
 - Drop or paste an item, Shift-click it with the panel open, or use **/ezsim** followed by its link.
 - Click **–** to keep a small status strip. Click **+** or use **/ezsim** to restore. Closing the window also leaves the job running. Combat pauses it. Gear and talent changes cancel stale work.
 - Assign **Quick-sim hovered item** in Key Bindings for an explicit 100-fight comparison. Normal hover reads cached results only.
@@ -24,7 +24,7 @@ The scan runs in the game thread. The scheduler targets 6.5% of the previous fra
 
 ## Appearance
 
-EZSim uses the EllesmereUI skin when enabled, including its font, window, buttons and accent. Standalone mode uses charcoal panels and gold highlights. The snow leopard icon and seven control glyphs can be rebuilt with `python3 tools/icons.py` using librsvg and ImageMagick 7. Ability and item thumbnails come from the game client.
+EZSim uses the EllesmereUI skin when enabled, including its font, window, buttons and accent. Standalone mode uses charcoal panels and gold highlights. The snow leopard icon and control glyphs can be rebuilt with `python3 tools/icons.py` using librsvg and ImageMagick 7. Ability and item thumbnails come from the game client.
 
 ## Install
 
