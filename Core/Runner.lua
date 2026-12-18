@@ -41,6 +41,7 @@ function ns.Run(c,mode,list,cap,progress)
     end
     local n=mode=="equipped" and cap or 100
     result.dps,result.ci=sample(nil,n)
+    if base.sliceHaste then result.sliceUptime=100*(totals.slice or 0)/n end
     if mode=="equipped" then
         result.profile,result.baseline=c,baseline
     end

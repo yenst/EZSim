@@ -671,6 +671,7 @@ local function renderResults()
         or state.view=="buffs" and "Buff gains" or state.view=="consumes" and "Consumable gains" or "Damage"
     if r.snapshot and r.snapshot.level then label="Level "..r.snapshot.level.."  ·  Estimate"
     elseif r.model and r.model~="Retribution" then label=label.."  ·  Experimental" end
+    if r.sliceUptime then label=format("Slice and Dice  ·  %.0f%%",r.sliceUptime) end
     ui.hMode:SetText(state.stale and ("Previous  ·  "..r.source.."  ·  "..r.preset) or label)
     ui.resultInfo.tip=label.."  ·  "..r.source
     ui.resultInfo.reason=r.setup
@@ -696,10 +697,20 @@ local function renderTitle()
         local live=ns.Leveling()
         if live and state.general and class=="DRUID" then model=ns.LiveDruidModel() end
         local cycle=state.general and (not live or class=="SHAMAN") and ns.Models[class] and #ns.Models[class]>1
-        ui.model.label:SetText(ns.SpecIcon(model)..(model or "Select profile"))
-        ui.model.cycle=cycle
-        ui.model.arrow:SetShown(cycle==true)
-        ui.model.reason=(cycle and ("Click to switch to "..ns.Models[class][index%#ns.Models[class]+1]..".\n") or "")..(model=="Retribution" and "DPS only." or "Experimental DPS estimate. Accuracy unverified.")
+        if state.general and class=="ROGUE" then
+            local enabled=ns.UseSlice()
+            ui.model.label:SetText(ns.SpecIcon(model)..(enabled and "Rogue · SnD" or "Rogue · Evis"))
+            ui.model.arrow:Show()
+            ui.model.cycle=true
+            ui.model.reason=enabled and "Maintain Slice and Dice when trained. Click for Eviscerate only."
+                or "Spend combo points on Eviscerate. Click to maintain Slice and Dice."
+            if not live then ui.model.reason=ui.model.reason.."\nLevel 60 reference uses Eviscerate only." end
+        else
+            ui.model.label:SetText(ns.SpecIcon(model)..(model or "Select profile"))
+            ui.model.cycle=cycle
+            ui.model.arrow:SetShown(cycle==true)
+            ui.model.reason=(cycle and ("Click to switch to "..ns.Models[class][index%#ns.Models[class]+1]..".\n") or "")..(model=="Retribution" and "DPS only." or "Experimental DPS estimate. Accuracy unverified.")
+        end
     end
     ui.tabs:SetShown(not state.minimized)
     if state.minimized then
@@ -1365,6 +1376,9 @@ function ns.Finish(result, err)
         if result.snapshot and result.snapshot.level then
             result.preset="Level "..result.snapshot.level
             result.setup="20s against a same-level enemy. Current stats and selected trained attacks. Pets and procs excluded."
+        end
+        if result.sliceUptime then
+            result.setup=result.setup..format("\nSlice and Dice uptime %.1f%%. Haste is included in both swing totals.",result.sliceUptime)
         end
         state.result,state.scroll=result,0
     elseif not state.err and not state.result then

@@ -10,7 +10,15 @@ An experimental, on-demand DPS estimator for leveling characters and gear simula
 
 At levels 1–59 select **Live** and press **Run sim**. The compact view estimates a 20-second pull against a same-level enemy. **Resim** reads your character again. Use the same buffs and form when comparing scores before and after equipping an item. Druids use their current form. Shamans can switch between Elemental and Enhancement in the header.
 
-The score uses current weapon damage and speed, crit, available school bonuses, selected talents and trained ranks of a limited set of attacks. It assumes full starting mana, approximate resource use, hit chances and physical mitigation. Temporary stat buffs can affect the entire estimate. Pets, item procs and many rotational abilities are excluded. This is a deterministic estimate with no confidence interval or verified accuracy target.
+The score uses current weapon damage and speed, crit, available school bonuses, selected talents and trained ranks of a limited set of attacks. It assumes full starting mana, approximate resource use, hit chances and physical mitigation. Temporary stat buffs can affect the entire estimate. Pets, item procs and many rotational abilities are excluded. Each run samples 500 short fights. The confidence interval measures random variation. Leveling accuracy has not been validated against combat logs.
+
+All leveling classes use the shared combat event loop. Rogues and Feral Cats use the same rotation functions as their level 60 models, and Hunter shares shot scaling. Other leveling priorities remain simplified. Backstab and Shred assume access to the target’s back.
+
+### Rogue finishers
+
+Click the Rogue label on General to switch between **SnD** and **Evis**. The first maintains Slice and Dice when trained. It spends available points when the buff has expired and more than six seconds remain. Remaining points can go to Eviscerate. The second saves all points for Eviscerate. Results show Slice and Dice uptime, with its haste included in both weapons’ damage. A short pull may end before a second finisher.
+
+Leveling defaults to SnD. Level 60 defaults to Evis, matching the pinned test rotation. The two preferences are remembered separately per character. The 5% reference check covers only the default level 60 setting. Poisons are not modeled.
 
 Saving builds, comparing drops, scanning bags and testing buffs require level 60 loadouts. You can still select a saved level 60 profile on a lower-level character.
 

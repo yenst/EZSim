@@ -198,6 +198,11 @@ end
 function ns.NextModel()
     if running then return end
     local class,_,index=ns.CurrentModel()
+    if class=="ROGUE" then
+        ns.db[ns.Leveling() and "levelingSlice" or "useSlice"]=not ns.UseSlice()
+        invalidate()
+        return
+    end
     local models=ns.Models[class]
     if not models or #models<2 then return end
     local name=models[index%#models+1]
@@ -261,7 +266,7 @@ function ns.Start(mode,link,plan,replay,historical)
     ns.Schedule(function()
         if not replay and ns.Leveling() then
             assert(mode=="plan" or mode=="equipped","Item comparisons require a level 60 loadout.")
-            return ns.LevelingEstimate(ns.LiveLeveling())
+            return ns.LevelingEstimate(ns.LiveLeveling(),progress)
         end
         local c
         if replay then

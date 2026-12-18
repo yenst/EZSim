@@ -14,6 +14,8 @@ EZSim runs entirely in game on **WoW Forever**. Gear comparisons and full report
 
 At levels 1–59, open `/ezs`, select **Live** and press **Run sim** for a rough DPS estimate against a same-level enemy over 20 seconds. **Resim** reads your stats and trained attacks again. The estimate covers selected abilities and excludes pets and item procs.
 
+**Playing a Rogue?** Click the Rogue label on General to switch between maintaining Slice and Dice (**SnD**) and spending points on Eviscerate alone (**Evis**). Results show Slice and Dice uptime when modeled.
+
 ### Run your first level 60 sim
 
 Click the **owl icon** on the minimap or type `/ezs` or `/ezsim` to open or close EZSim. If you use a minimap button collector, look for the owl in its menu.

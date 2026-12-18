@@ -624,7 +624,25 @@ click("Resim")
 drain()
 assert(visibleText("Righteousness") and ns.db.reports.bags and not ns.db.reports.damage)
 click("General")
+function UnitClass() return "Rogue","ROGUE" end
+function UnitLevel() return 21 end
+function IsSpellKnown(id) return id==5171 or id==1758 or id==6761 end
+ns.ResetView()
+assert(ns.UseSlice())
+click("Damage model")
+assert(not ns.UseSlice())
+click("Damage model")
+click("Run sim")
+drain()
+local uptime
+for _,w in ipairs(widgets) do
+    if w.shown and w.content and tostring(w.content):find("Slice and Dice  ·  %d+%%") then uptime=true end
+end
+assert(uptime)
+click("General")
+UnitClass=class
 UnitLevel=playerLevel
+assert(not ns.UseSlice())
 events.scripts.OnEvent(events,"PLAYER_LEVEL_UP",60)
 assert(EZSimWindow.height==240)
 UnitPowerMax,UnitDamage,UnitAttackSpeed,GetCritChance,IsSpellKnown=nil,nil,nil,nil,nil

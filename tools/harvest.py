@@ -242,29 +242,48 @@ families = {
     'MAGE': ['Fireball','Frostbolt'],
     'WARLOCK': ['Shadow Bolt','Corruption'],
     'PRIEST': ['Smite','Mind Blast','Shadow Word: Pain'],
-    'DRUID': ['Wrath','Starfire','Claw','Maul'],
+    'DRUID': ['Wrath','Starfire','Claw','Maul','Rake','Rip','Shred','Ferocious Bite'],
     'SHAMAN': ['Lightning Bolt','Earth Shock'],
     'PALADIN': ['Holy Strike','Seal of Righteousness','Judgement of Righteousness',
                 'Seal of Command','Judgement of Command'],
     'WARRIOR': ['Heroic Strike'],
-    'ROGUE': ['Sinister Strike'],
+    'ROGUE': ['Sinister Strike','Eviscerate','Slice and Dice','Shank','Mutilate','Backstab'],
     'HUNTER': ['Arcane Shot','Serpent Sting','Raptor Strike'],
 }
+# Restrict ambiguous names to the player spell ladders in the simulator.
+ladders={}
+for cls,names in [('ROGUE',families['ROGUE']),('DRUID',families['DRUID'][2:])]:
+    source=(root/'sim'/cls.lower()/'spell_data_auto_gen.go').read_text()
+    for ability in names:
+        ids=re.search(r'\b'+ability.title().replace(' ','')+r':\s+spelldata\.Ranked\(([^)]+)\)',source)[1]
+        ladders[ability]=set(map(int,ids.split(',')))
 for sid,h in headers.items():
-    if sid>31016 or sid in (13482,14119): continue
     match=re.search(r'Name: "([^"]+)", Rank: "Rank (\d+)"',h)
     if not match: continue
     name,rank=match.groups()
     for cls,names in families.items():
         if name not in names: continue
+        if name in ladders:
+            if sid not in ladders[name]: continue
+        elif sid>31016 or sid in (13482,14119): continue
         school=int(field(h,'School')).bit_length()
-        if name=='Claw' and sid not in (1082,3029,5201,9849,9850): continue
-        e=effects[sid][1 if name=='Frostbolt' else 0]
+        e=effects[sid][1 if name in ('Frostbolt','Slice and Dice') else 0]
         if name=='Judgement of Command' and 'E_SCHOOL_DAMAGE' not in e: continue
         row=[int(rank),sid,int(field(h,'SpellLevel')),school,field(e,'BasePoints'),
              round(field(e,'PPL'),4),field(e,'BaseLevel'),field(e,'MaxLevel'),
              round(field(e,'SPCoef'),5),max(0,field(h,'CastTimeMs'))/1000,
              field(e,'PeriodMs')/1000,field(h,'DurationMs')/1000,costs.get(sid,0)]
+        if cls=='ROGUE':
+            extra=field(e,'PointsPerResource')
+            if name=='Shank': extra=field(effects[sid][1],'BasePoints')
+            if name=='Mutilate':
+                extra=sum(field(effects[int(field(trigger,'TriggerID'))][0],'BasePoints')
+                          for trigger in effects[sid] if 'TriggerID:' in trigger)
+            row.append(extra)
+        if cls=='DRUID' and name in ladders:
+            extra=field(e,'PointsPerResource')
+            if name in ('Rake','Claw','Shred'): extra=field(effects[sid][1],'BasePoints')
+            row.extend([extra,field(e,'APCoef')])
         leveling.setdefault(cls,{}).setdefault(name,[]).append(row)
 for group in leveling.values():
     for rows in group.values(): rows.sort(reverse=True)

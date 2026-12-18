@@ -39,9 +39,45 @@ assert(estimate().dps>second.dps)
 bonus=0
 class="WARRIOR"
 local auto=estimate()
-assert(math.abs(auto.dps-6.75)<1e-6 and not auto.breakdown["Heroic Strike"])
+assert(math.abs(auto.dps-6.75)<3*auto.ci and not auto.breakdown["Heroic Strike"])
 crit=20
-assert(math.abs(estimate().dps-8.1)<1e-6)
+local boosted=estimate()
+assert(math.abs(boosted.dps-8.1)<3*boosted.ci and boosted.dps>auto.dps)
+class,level="ROGUE",21
+known={[1758]=true,[6761]=true,[5171]=true,[1329283]=true}
+env.UnitAttackSpeed=function() return 2,1.5 end
+env.UnitDamage=function() return 10,30,6,12 end
+env.UnitAttackPower=function() return 150,20,-10 end
+local slice=estimate()
+assert(slice.snapshot.ap==160 and slice.snapshot.spells.Eviscerate.extra==21)
+assert(slice.sliceUptime>0 and slice.sliceUptime<=95 and not slice.breakdown.Shank)
+assert(slice.breakdown["Sinister Strike"])
+assert(not slice.breakdown["Slice and Dice"])
+env.C_UnitAuras={GetPlayerAuraBySpellID=function(id) return id==5171 end}
+env.UnitAttackSpeed=function() return 2/1.2,1.5/1.2 end
+assert(math.abs(estimate().dps-slice.dps)<.001,"live haste counted twice")
+env.C_UnitAuras=nil
+env.UnitAttackSpeed=function() return 2,1.5 end
+ns.db.levelingSlice=false
+local plain=estimate()
+assert(not plain.sliceUptime and plain.breakdown.Eviscerate>(slice.breakdown.Eviscerate or 0))
+assert(plain.breakdown.White<slice.breakdown.White and plain.breakdown["Off hand"]<slice.breakdown["Off hand"])
+ns.db.levelingSlice=nil
+known[5171]=nil
+assert(estimate().dps==plain.dps)
+known[5171]=true
+level=24
+local shank=estimate()
+assert(shank.breakdown.Shank and shank.snapshot.spells.Shank.extra==15)
+local c=shank.snapshot
+c.dagger=true
+c.spells.Backstab={base=10,cost=60}
+assert(ns.LevelingEstimate(c).breakdown.Backstab)
+c.offDagger=true
+c.spells.Mutilate={cost=60,extra=88}
+assert(ns.LevelingEstimate(c).breakdown.Mutilate)
+env.UnitAttackSpeed=function() return 2 end
+env.UnitDamage=function() return 10,30 end
 env.IsSpellKnown=nil
 env.C_SpellBook={IsSpellKnown=trainAll}
 for name in pairs(ns.Models) do
@@ -54,7 +90,13 @@ for name in pairs(ns.Models) do
 end
 class="DRUID"
 form=1
+local cat=estimate()
+assert(cat.breakdown.Shred and cat.breakdown.Rake and cat.breakdown.Rip)
+level=20
+env.C_SpellBook.IsSpellKnown=function(id) return id~=5221 end
 assert(estimate().breakdown.Claw)
+env.C_SpellBook.IsSpellKnown=trainAll
+level=59
 form=5
 assert(estimate().breakdown.Maul)
 class="PALADIN"

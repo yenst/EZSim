@@ -72,12 +72,18 @@ function ns.CurrentModel(forceLive)
     return class,ns.ModelFor(class,choice)
 end
 
+function ns.UseSlice()
+    if ns.Leveling() then return ns.db.levelingSlice~=false end
+    return ns.db.useSlice==true
+end
+
 function ns.Snapshot(forceLive)
     local saved=not forceLive and ns.profiles[ns.db.activeProfile]
     local class,model=ns.CurrentModel(forceLive)
     assert(model and (saved or UnitLevel("player")==60),"Select a supported level 60 loadout.")
     local c = {class=class,model=model,gear={},talents={},race=saved and saved.race or select(2,UnitRace("player")),
         preset=ns.db.preset,mob=ns.db.mob,family=ns.db.family,areas=ns.db.areas,consumables=ns.db.consumables}
+    if class=="ROGUE" then c.useSlice=ns.UseSlice() end
     for i=1,18 do
         if i~=4 then
             local link
@@ -185,7 +191,31 @@ function ns.LiveLeveling()
     if offSpeed and offSpeed>0 and offHigh and offHigh>0 then
         c.offSpeed,c.off=offSpeed,((offLow or 0)+offHigh)/2
     end
+    if class=="ROGUE" then
+        local function dagger(slot)
+            local link=GetInventoryItemLink and GetInventoryItemLink("player",slot)
+            local item=link and ns.Parse(link)
+            local data=item and ns.Items[item.id]
+            if data then return data[4]==2 end
+            local instant=C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+            return link and instant and select(7,instant(link))==15
+        end
+        c.dagger,c.offDagger=dagger(16),dagger(17)
+        c.useSlice=ns.UseSlice()
+        local energy=UnitPowerMax("player",3)
+        if energy and energy>=100 and energy<200 then c.energy=energy end
+    end
+    if class=="ROGUE" or cat then
+        if UnitAttackPower then
+            local ap,pos,neg=UnitAttackPower("player")
+            c.ap=ap+pos+neg
+        end
+    end
     if class=="HUNTER" and UnitRangedDamage then
+        if UnitRangedAttackPower then
+            local ap,pos,neg=UnitRangedAttackPower("player")
+            c.ap=ap+pos+neg
+        end
         local interval,lo,hi=UnitRangedDamage("player")
         if interval and interval>0 and lo and hi and hi>0 then
             c.speed,c.ranged=interval,(lo+hi)/2
@@ -193,9 +223,9 @@ function ns.LiveLeveling()
         end
     end
     -- Rank, ID, required level, school, points, per level, base/max level,
-    -- coefficient, cast seconds, tick period, duration and resource cost.
+    -- coefficient, cast seconds, tick period, duration, cost, extra effect and AP coefficient.
     local function learn(name,row)
-        local _,id,_,school,points,growth,base,cap,coef,cast,period,duration,cost=unpack(row)
+        local _,id,_,school,points,growth,base,cap,coef,cast,period=unpack(row)
         local value=points+growth*math.max(0,math.min(level,cap>0 and cap or level)-base)
         local bonus,crit=0,c.crit
         if school>1 then
@@ -207,13 +237,27 @@ function ns.LiveLeveling()
             local info=C_Spell.GetSpellInfo(id)
             if info and info.castTime and info.castTime>=0 then cast=info.castTime/1000 end
         end
-        c.spells[name]={id=id,base=value,bonus=bonus,damage=value+bonus,cast=cast,
-            period=period,duration=duration,cost=cost,crit=crit,rank=row[1]}
+        local a=ns.RankData(row)
+        a.id,a.base,a.bonus,a.damage=id,value,bonus,value+bonus
+        a.cast,a.period,a.crit,a.rank=cast,period,crit,row[1]
+        c.spells[name]=a
     end
     for name,rows in pairs(group) do
         if not name:match("^Judgement") then
             for _,row in ipairs(rows) do
                 if row[3]<=level and trained(row[2]) then learn(name,row) break end
+            end
+        end
+    end
+    -- The sheet already reflects any active Slice. Reconstruct the unbuffed
+    -- intervals before the rotation applies haste to both swing clocks.
+    if class=="ROGUE" and C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
+        for _,rank in ipairs(group["Slice and Dice"]) do
+            if C_UnitAuras.GetPlayerAuraBySpellID(rank[2]) then
+                local haste=1+rank[5]/100
+                c.speed=c.speed*haste
+                if c.offSpeed then c.offSpeed=c.offSpeed*haste end
+                break
             end
         end
     end

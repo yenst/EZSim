@@ -26,6 +26,11 @@ for class,models in pairs(ns.Models) do
                 assert(not pcall(ns.Candidates,c,"item:19323"),"Mage cannot equip 2H mace")
                 assert(not pcall(ns.Candidates,c,"item:12620"),"Mage cannot equip plate")
             elseif class=="ROGUE" then
+                assert(not r.sliceUptime)
+                c.useSlice=true
+                local slice=ns.Run(c,"equipped",{},100,noop)
+                assert(slice.sliceUptime>0 and slice.sliceUptime<=100 and slice.breakdown.Eviscerate)
+                c.useSlice=nil
                 assert(#swaps==2 and not pcall(ns.Candidates,c,"item:19323"))
             end
             if model=="Protection" then

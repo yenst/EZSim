@@ -1,124 +1,111 @@
 local _,ns=...
-local min,max,floor=math.min,math.max,math.floor
+local min,max=math.min,math.max
 
--- Expected damage over a short same-level pull. The sheet already includes
--- equipment, attributes and active stat modifiers. Never feed these into Build.
-function ns.LevelingEstimate(c)
-    local duration=20
-    local r={mode="equipped",model=c.model,plan={damage=true},rows={},breakdown={},dps=0,snapshot=c}
-    local function add(name,damage)
-        if damage<=0 then return end
-        local dps=damage/duration
-        r.breakdown[name]=(r.breakdown[name] or 0)+dps
-        r.dps=r.dps+dps
+-- Adapt sheet stats and learned ranks to the same event queue as level 60.
+-- A short same-level pull starts with full mana/energy and no raid presets.
+function ns.PrepareLeveling(c)
+    local spells,class=c.spells,c.class
+    local energy=class=="ROGUE" or c.cat
+    local rage=class=="WARRIOR" or c.bear
+    local pool=energy and (c.energy or 100) or rage and 100 or c.mana
+    local s={actions={},sources={},pool=pool,start=rage and 0 or pool,regen=energy and 10 or 0}
+    local function talent(name,i)
+        local curve=ns.Classes[class].curves[name]
+        local values=curve and curve[i or 1]
+        return values and values[c.talents[name]] or 0
     end
-    local spells=c.spells
-    -- Only apply selected ability modifiers which do not appear in sheet stats.
-    local function talent(name)
-        local curve=ns.Classes[c.class].curves[name]
-        return curve and curve[1][c.talents[name]] or 0
+    local function pct(name) return talent(name)/100 end
+    local function attack(name,value,cd,cost,cast,magic)
+        local i=#s.actions+1
+        local d={amount=value*(magic and 1 or .75),miss=magic and .04 or .10,
+            crit=c.crit,bonus=magic and .5 or 1,cd=cd,cost=cost,
+            lock=max(energy and 1 or 1.5,cast or 0),cast=cast or 0}
+        s.sources[i],s.actions[i]=name,d
+        return d
     end
-    local function multiplier(name)
-        if c.class=="WARLOCK" then return 1+talent("Shadow Mastery")/100 end
-        if c.class=="SHAMAN" then return 1+talent("Concussion")/100 end
-        if name=="Mind Blast" or name=="Shadow Word: Pain" then return 1+talent("Darkness")/100 end
-        if name=="Judgement" or name=="Righteousness" or name=="Command" then return 1+talent("Improved Seals")/100 end
-        return 1
-    end
-    local function hit(s)
-        return s.damage*.96*(1+.5*s.crit)
-    end
-    local mana=c.mana
-    local function cast(name,time)
-        local s=spells[name]
-        if not s or mana<s.cost or time+s.cast>duration then return end
-        mana=mana-s.cost
-        if s.period>0 then
-            local ticks=floor(min(duration-time-s.cast,s.duration)/s.period)
-            add(name,s.damage*.96*ticks*multiplier(name))
-        else
-            add(name,hit(s)*multiplier(name))
+    local function spell(name,cd,mult)
+        local a=spells[name]
+        if not a then return end
+        local d=attack(name,a.damage*(mult or 1),cd,a.cost,a.cast,true)
+        d.crit=a.crit
+        if a.period>0 then
+            d.dot,d.crit,d.cd=a.duration,0,a.duration
+            d.amount=d.amount*a.duration/a.period
         end
-        return max(1.5,s.cast)
+        return d
     end
-    local meleeTime=duration
+    local function swing(name,value,speed)
+        if not speed or speed<=0 then return end
+        local d=attack(name,value,speed,0)
+        d.passive=true
+        d.miss=c.ranged and .05 or c.offSpeed and .29 or .10
+        if rage then d.rage=(name=="Off hand" and 1.73 or c.bear and 4.5 or 3.46)*speed end
+        return d
+    end
     if c.caster then
         local best,rate
         for _,name in ipairs({"Fireball","Frostbolt","Shadow Bolt","Smite","Lightning Bolt","Wrath","Starfire"}) do
-            local s=spells[name]
-            if s and s.cost<=mana then
-                local value=hit(s)/max(1.5,s.cast)
+            local a=spells[name]
+            if a and a.cost<=pool then
+                local value=a.damage*(1+.5*a.crit)/max(1.5,a.cast)
                 if not rate or value>rate then best,rate=name,value end
             end
         end
         assert(best,"No trained damage spell found. Check your spellbook or switch model.")
-        local t=cast("Shadow Word: Pain",0) or cast("Corruption",0) or 0
-        local ready=0
-        while t<duration do
-            local elapsed
-            if t>=ready and spells["Mind Blast"] and hit(spells["Mind Blast"])*multiplier("Mind Blast")>rate*1.5 then
-                elapsed=cast("Mind Blast",t)
-                if elapsed then ready=t+8 end
-            end
-            elapsed=elapsed or cast(best,t)
-            if not elapsed then break end
-            t=t+elapsed
-        end
-        meleeTime=mana<spells[best].cost and duration-t or 0
+        local shadow=1+pct("Shadow Mastery")+pct("Darkness")
+        spell("Shadow Word: Pain",0,shadow)
+        spell("Corruption",0,shadow)
+        spell("Mind Blast",8-.5*(c.talents["Improved Mind Blast"] or 0),shadow)
+        spell(best,0,best=="Shadow Bolt" and shadow or 1+pct("Concussion"))
     elseif c.ranged then
-        add("Auto Shot",duration*c.ranged/c.speed*.95*.75*(1+c.crit))
-        local t=cast("Serpent Sting",0) or 0
-        for time=t,duration-.01,6 do cast("Arcane Shot",time) end
-        meleeTime=0
-    end
-    if meleeTime>0 and c.speed>0 then
-        -- Approximate 25% armor reduction, 5% dodge, higher dual-wield miss.
-        local landed=c.offSpeed and .71 or .90
-        local swings=meleeTime/c.speed
-        local physical=.75*(1+c.crit)
-        add("White",swings*c.weapon*landed*physical)
-        if c.offSpeed then add("Off hand",meleeTime/c.offSpeed*c.off*landed*physical) end
-        local function strike(name,count,extra)
-            local s=spells[name]
-            if s then add(name,(s.damage+extra)*count*.9*physical) end
-        end
-        if c.class=="ROGUE" or c.cat then
-            local name=c.cat and "Claw" or "Sinister Strike"
-            local s=spells[name]
-            if s then strike(name,floor((100+10*(duration-1))/max(1,s.cost)),c.weapon) end
-        elseif c.class=="WARRIOR" or c.bear then
-            -- Budget 45 rage over the pull. These replace a swing, so only
-            -- the bonus damage is added to the auto-attack line.
-            local name=c.bear and "Maul" or "Heroic Strike"
-            local cost=c.bear and 15 or 15+talent("Improved Heroic Strike")/10
-            strike(name,min(swings,45/cost),0)
-        elseif c.class=="HUNTER" then
-            strike("Raptor Strike",min(swings,4),0)
-        elseif c.class=="SHAMAN" and not c.caster then
-            for t=0,duration-1,6 do cast("Earth Shock",t) end
-        elseif c.class=="PALADIN" then
+        swing("Auto Shot",c.ranged,c.speed)
+        local sting=spell("Serpent Sting",0)
+        local shot=spell("Arcane Shot",6+talent("Improved Arcane Shot")/1000)
+        ns.HunterShots(sting,shot,c.ap or 0,.05,c.crit,pct("Improved Stings"))
+    else
+        local white=swing("White",c.weapon,c.speed)
+        if c.offSpeed then swing("Off hand",c.off,c.offSpeed) end
+        if class=="ROGUE" then
+            ns.RogueRotation(s,c,attack,c.weapon,c.off,c.ap or 0,c.dagger,c.dagger and c.offDagger and c.offSpeed)
+        elseif c.cat then
+            s.bloodFrenzy=c.talents["Blood Frenzy"]
+            ns.CatRotation(s,c,attack,c.weapon,c.ap or 0,.75,talent)
+        elseif rage or class=="HUNTER" then
+            local name=c.bear and "Maul" or rage and "Heroic Strike" or "Raptor Strike"
+            local a=spells[name]
+            if white and a then
+                local cost=rage and (a.cost+talent("Improved Heroic Strike"))/10 or a.cost
+                local d=attack(name,c.weapon+a.base,rage and 181 or 6,cost)
+                d.passive,d.trigger,d.queued=true,true,not rage
+                white.queue,white.threshold=d,cost
+            end
+        elseif class=="SHAMAN" then
+            spell("Earth Shock",6+talent("Reverberation")/1000,1+pct("Concussion"))
+        elseif class=="PALADIN" then
             local command=spells["Seal of Command"]
             local seal=command or spells["Seal of Righteousness"]
-            if seal then
-                if command then
-                    local triggers=swings*landed*min(1,7*c.speed/60)
-                    add("Command",triggers*.9*.70*(c.weapon+command.bonus)*(1+c.crit)*multiplier("Command"))
-                else
-                    add("Righteousness",swings*landed*multiplier("Righteousness")*(seal.base/100*c.speed+seal.bonus))
-                end
-                for t=0,duration-1,10 do cast("Judgement",t) end
+            local improved=1+pct("Improved Seals")
+            if white and seal then
+                local value=seal.base/100*c.speed+seal.bonus
+                if command then value=.9*.70*(c.weapon+command.bonus)*min(1,7*c.speed/60) end
+                local d=attack(command and "Command" or "Righteousness",value*improved,c.speed,0,0,true)
+                d.passive,d.miss,d.crit,d.bonus=true,white.miss,command and c.crit or 0,1
+                spell("Judgement",10,improved)
             end
-            local holy=spells["Holy Strike"]
+            local holy=spell("Holy Strike",8)
             if holy then
-                for t=0,duration-1,8 do
-                    if mana>=holy.cost then
-                        mana=mana-holy.cost
-                        add("Holy Strike",(c.weapon+holy.damage)*.9*(1+c.crit))
-                    end
-                end
+                holy.amount=holy.amount+c.weapon
+                holy.miss,holy.crit,holy.bonus=.1,c.crit,1
             end
         end
     end
+    return ns.PrepareActions(s,20)
+end
+
+function ns.LevelingEstimate(c,progress)
+    local r=ns.Run(c,"equipped",{},500,progress or function() end)
     assert(r.dps>0,"No usable attack found. Equip a weapon or check your spellbook.")
+    r.baseline,r.profile=nil,nil
+    r.plan,r.snapshot={damage=true},c
     return r
 end

@@ -294,52 +294,11 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         star.bonus,wrath.bonus=.5+.1*rank("Vengeance"),.5+.1*rank("Vengeance")
         star.cost=star.cost*(1+pct("Moonglow"))
         wrath.cost=wrath.cost*(1+pct("Moonglow"))*(1+pct("Starlight Wrath",2))
-    elseif cat or class=="ROGUE" then
-        if cat then
-            local tick=ranks[9896][5]
-            local rip=attack("Rip",(tick[1]+5*tick[5]+4*tick[4]*ap)*6/physical,12,30)
-            rip.combo,rip.dot=-5,12
-            rip.amount=rip.amount*(1+pct("Rend and Tear"))*(1+pct("Genesis"))
-            local rake=ranks[9904]
-            local initial,bleed=rake[5],rake[6]
-            local value=initial[1]+initial[4]*ap+3*(bleed[1]+bleed[4]*ap)
-            local builder=attack("Rake",value/physical,9,40-rank("Ferocity"))
-            builder.combo,builder.dot=1,9
-            builder.amount=builder.amount*(1+pct("Rend and Tear"))*(1+pct("Genesis"))*(1+pct("Savage Fury"))
-            if rank("Shifting Power")>0 then s.shift=ranks[1322605][5][1] end
-        end
-        local bite=ranks[cat and 31018 or 31016]
-        local fin=attack(bite[1],bite[5][1]+5*(bite[5][5]+ap*(cat and bite[5][4] or .032277)),0,bite[2])
-        fin.combo=-5
-        local mutilate=not cat and rank("Mutilate")>0 and dual and main[4]==2 and off[4]==2
-        local backstab=not cat and main[4]==2 and not mutilate and rank("Aggression")==0
-        local r=ranks[cat and 9830 or mutilate and 1241584 or backstab and 25300 or 11294]
-        local value=cat and (swing+r[5][1])*2 or mutilate and swing+(off[7]+off[8])/2+100
-            or backstab and swing*1.5+r[5][1] or swing+r[5][1]
-        local builder=attack(r[1],value,0,r[2]+talentValue("Shredding Attacks")+talentValue("Efficient Strikes"))
-        builder.combo=mutilate and 2 or 1
-        if cat then
-            builder.amount=builder.amount*(1+pct("Rend and Tear"))
-            fin.amount=fin.amount*(1+pct("Rend and Tear"))
-        else
-            -- Combat spends finishers on Eviscerate. Shank attacks with the off-hand and returns energy.
-            if dual then
-                local shank=attack("Shank",s.actions[2].amount*.5/physical,10+talentValue("Flash of Steel",2)/1000,5)
-                shank.returnPower=25+talentValue("Flash of Steel")
-                table.insert(s.actions,1,table.remove(s.actions))
-                table.insert(s.sources,1,table.remove(s.sources))
-                for _,d in ipairs(s.actions) do if d.wind then d.wind=d.wind+1 end end
-            end
-            fin.amount=fin.amount*(1+pct("Coup de Grace"))*(1+pct("Aggression"))
-            fin.cost=max(0,fin.cost+talentValue("Composure")-15*rank("Flawless Execution"))
-            fin.ruthless=pct("Ruthlessness")
-            -- Only builders and Shank are available below five points. Until
-            -- either is ready, ordinary swings cannot change this decision.
-            s.builderCost=builder.cost
-            s.shank=dual and s.actions[1]
-            builder.amount=builder.amount*(1+pct("Aggression"))
-            builder.bonus=builder.bonus+pct("Lethality")
-        end
+    elseif cat then
+        ns.CatRotation(s,c,attack,swing,ap,physical,talentValue)
+    elseif class=="ROGUE" then
+        ns.RogueRotation(s,c,attack,swing,dual and s.actions[2].amount/physical,ap,
+            main[4]==2,dual and main[4]==2 and off[4]==2)
     elseif bear then
         local tear=1+pct("Rend and Tear")
         if rank("Primal Bite")>0 then
@@ -380,10 +339,9 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             raptor.wind,weave.wind,s.windICD=#s.actions,#s.actions,.1
         end
         local sting=spell(25295,10,15)
-        sting.amount=(100+.05*ap)*5*s.magicTaken*(1+pct("Improved Stings"))
-        sting.miss,sting.crit=miss,meleeCrit
-        local arcane=attack("Arcane Shot",196+.105*ap,6+talentValue("Improved Arcane Shot")/1000,-ranks[14287][2]*b.Mana/100,0,true)
-        arcane.miss,arcane.crit,arcane.bonus=miss,meleeCrit,1
+        sting.amount=100*5*s.magicTaken
+        local arcane=attack("Arcane Shot",196,6+talentValue("Improved Arcane Shot")/1000,-ranks[14287][2]*b.Mana/100,0,true)
+        ns.HunterShots(sting,arcane,ap,miss,meleeCrit,pct("Improved Stings"),s.magicTaken)
         -- Aimed Shot and Multi-Shot share the six second cooldown.
         local normalized=swing+(2.8-speed)*ap/14+9
         if rank("Aimed Shot")+rank("Sniper Shot")>0 then
@@ -647,7 +605,6 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             s.actions[wf].rage=white.rage
         end
     end
-    s.clocks,s.priority={},{}
     for i,d in ipairs(s.actions) do
         if hunter and not d.passive then
             d.bonus=d.bonus+pct("Mortal Shots")
@@ -670,17 +627,28 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             if d.lowCost then d.lowCost=d.lowCost*(1+pct("Convection"))*(1-.1*rank("Elemental Focus")) end
             d.refund=s.water
         end
+        if (class=="MAGE" or class=="SHAMAN" or class=="WARLOCK" or class=="PRIEST" or model=="Balance") and not d.dot and not d.passive and a[12]>=6 then
+            d.amount=d.amount*(1+a[12]/(499+a[12]))
+        end
+    end
+    return ns.PrepareActions(s,180)
+end
+
+function ns.PrepareActions(s,duration)
+    s.duration=duration
+    s.clocks,s.priority={},{}
+    for i,d in ipairs(s.actions) do
+        if s.sliceHaste and (s.sources[i]=="White" or s.sources[i]=="Off hand") then d.swing=true end
         d.index=i
+        d.minCombo=d.slice and 1 or d.finisher or (d.combo and d.combo<0 and 5) or 0
+        d.maxCombo=d.combo and d.combo>0 and 4 or 5
         d.start=d.queued and 0 or d.trigger and 181 or d.execute and 144 or d.endPhase and 120 or 0
         d.modifies=d.charges or d.bleedStacks or d.returnPower or d.stacking or d.doom or d.execute or d.dot
         d.simple=d.passive and not d.queue and not d.untilTime and not d.modifies and not d.rage and d.cost==0
         d.critRoll=1-d.crit
         d.critFactor=1+d.bonus
         d.glanceRoll=d.glance and d.miss+d.glance or 0
-        d.lastCast=180-d.cast
-        if (class=="MAGE" or class=="SHAMAN" or class=="WARLOCK" or class=="PRIEST" or model=="Balance") and not d.dot and not d.passive and a[12]>=6 then
-            d.amount=d.amount*(1+a[12]/(499+a[12]))
-        end
+        d.lastCast=duration-d.cast
         d.need=d.cost+(d.reserve or 0)
         -- Queued strikes replace a scheduled swing and never run independently.
         if not (d.trigger and d.cost>0) then
@@ -694,7 +662,13 @@ end
 -- Merge independent swing clocks with the next affordable priority action.
 -- No per-event allocations. Reset all mutable state for paired replay.
 local M=2147483647
+-- Convert unbuffed swing work to elapsed time, splitting a swing at expiry.
+local function swingDelay(work,remaining,haste)
+    return work-min(work/haste,remaining)*(haste-1)
+end
+
 function ns.DamageFight(s,seed,totals)
+    local duration,sliceEnd=s.duration,0
     local actions=s.actions
     for i=1,#actions do
         local d=actions[i]
@@ -712,7 +686,7 @@ function ns.DamageFight(s,seed,totals)
     local itemThreshold=rest and max(lowPower,pool-1100) or -1
     local nclocks,ncasts=#clocks,#priority
     local builderCost,shank=s.builderCost,s.shank
-    while time<180 do
+    while time<duration do
         if power<=itemThreshold then
             if time>=rune and pool-power>=1200 then
                 power=power+1200
@@ -732,7 +706,7 @@ function ns.DamageFight(s,seed,totals)
                 gcd=time+s.channel
             end
         end
-        local wake,index=180,nil
+        local wake,index=duration,nil
         for i=1,nclocks do
             local d=clocks[i]
             if d.ready<wake then index,wake=d.index,d.ready end
@@ -743,9 +717,14 @@ function ns.DamageFight(s,seed,totals)
                 local d=priority[i]
                 local ready=d.ready
                 if ready<=wake then
-                    local required=d.combo
-                    if (not required or (required<0 and combo>=5) or (required>0 and combo<5)) and (not d.eclipse or eclipse>0) then
+                    -- Finish with three points if the fight is about to end.
+                    if combo<d.minCombo then
+                        if d.finisher and combo>=3 then ready=max(ready,duration-6)
+                        else ready=181 end
+                    end
+                    if ready<=wake and combo<=d.maxCombo and (not d.eclipse or eclipse>0) then
                         if ready<gcd then ready=gcd end
+                        if ready<time then ready=time end
                         local missing=(d.lowCost and power<lowPower and d.lowCost or d.need)-power
                         if missing>.00001 and not tap then
                             if rest and rest>0 then
@@ -757,6 +736,7 @@ function ns.DamageFight(s,seed,totals)
                                 if affordable>ready then ready=affordable end
                             else ready=181 end
                         end
+                        if d.slice and ready>=duration-6 then ready=181 end
                         if ready<wake or (ready==wake and index and d.index<index) then
                             index,wake=d.index,ready
                             if ready==gcd then break end
@@ -778,7 +758,9 @@ function ns.DamageFight(s,seed,totals)
             -- Ordinary swings, totems and scheduled procs have no resource or
             -- rotation side effects. Keep these out of the spell resolver.
             if d.simple then
-                d.ready=time+d.cd
+                if time<sliceEnd and d.swing then
+                    d.ready=time+swingDelay(d.cd,sliceEnd-time,s.sliceHaste)
+                else d.ready=time+d.cd end
                 seed=seed*16807%M
                 local roll=seed/M
                 if roll>=d.miss then
@@ -790,8 +772,21 @@ function ns.DamageFight(s,seed,totals)
                         if seed/M<.2 then actions[d.wind].ready=time wind=time+(s.windICD or 3) end
                     end
                     sum=sum+amount
-                    if totals then totals[index]=(totals[index] or 0)+amount/180 end
+                    if totals then totals[index]=(totals[index] or 0)+amount/duration end
                 end
+            elseif d.slice then
+                power=power-d.cost
+                gcd=time+d.lock
+                local length=(s.sliceBase+3*combo)*s.sliceScale
+                combo,sliceEnd=0,time+length
+                d.ready=sliceEnd
+                for i=1,nclocks do
+                    local swing=clocks[i]
+                    if swing.swing then
+                        swing.ready=time+swingDelay(swing.ready-time,length,s.sliceHaste)
+                    end
+                end
+                if totals then totals.slice=(totals.slice or 0)+min(length,duration-time)/duration end
             elseif tap and power+.00001<d.cost then
                 power=min(pool,power+tap)
                 gcd=time+1.5
@@ -836,10 +831,11 @@ function ns.DamageFight(s,seed,totals)
                             expiry=time+15
                             amount=amount*stacks
                         end
-                        if d.doom and time+60>180 then amount=0 end
+                        if d.doom and time+60>duration then amount=0 end
                         if d.execute then amount=amount+power*d.execute power=0 end
-                        if d.dot then amount=amount*min(1,(180-time-d.cast)/d.dot) end
+                        if d.dot then amount=amount*min(1,(duration-time-d.cast)/d.dot) end
                     end
+                    if d.finisher then amount=amount-(5-combo)*d.perPoint end
                     local glance=roll<d.glanceRoll
                     local critical=not glance and roll>d.critRoll
                     if glance then amount=amount*.65
@@ -849,7 +845,7 @@ function ns.DamageFight(s,seed,totals)
                         if s.water then waterCharges=waterCharges-1 end
                     end
                     if d.combo then
-                        combo=combo+d.combo
+                        if d.finisher then combo=0 else combo=combo+d.combo end
                         if d.ruthless and roll<d.ruthless then combo=combo+1 end
                         if critical and frenzy and d.combo==1 then combo=combo+1 end
                         if combo>5 then combo=5 end
@@ -863,9 +859,11 @@ function ns.DamageFight(s,seed,totals)
                         if seed/M<.2 then actions[d.wind].ready=time wind=time+(s.windICD or 3) end
                     end
                     sum=sum+amount
-                    if totals then totals[index]=(totals[index] or 0)+amount/180 end
+                    if totals then totals[index]=(totals[index] or 0)+amount/duration end
+                elseif d.missRefund and roll<d.miss then
+                    power=min(pool,power+d.missRefund)
                 end
-                if builderCost and combo<5 and power<builderCost then
+                if builderCost and combo<5 and power<builderCost and (combo<3 or time<duration-10) then
                     local ready=time+(builderCost-power-.00001)/regen
                     if shank and shank.ready<ready then ready=shank.ready end
                     if ready>gcd then gcd=ready end
@@ -873,5 +871,5 @@ function ns.DamageFight(s,seed,totals)
             end
         end
     end
-    return sum/180
+    return sum/duration
 end

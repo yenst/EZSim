@@ -46,6 +46,7 @@ function ns.TargetMob(c)
 end
 
 function ns.Build(c, slot, replacement, omit)
+    if c.level then return ns.PrepareLeveling(c) end
     local mob=ns.TargetMob(c)
     local raid, party = c.preset=="raid", c.preset=="party"
     local t, race = c.talents, c.race
