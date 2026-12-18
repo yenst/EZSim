@@ -4,7 +4,7 @@
 
 An experimental, on-demand gear simulator for level 60 Retribution Paladins on WoW Forever (interface 16001). Runs locally in Lua 5.1.
 
-**Accuracy warning** — Only two of eight tested profiles currently meet the 2% WoWSims target. Full-raid estimates came in roughly 7–10% low and unbuffed Holy Shock roughly 15% high. Treat gear rankings as provisional. The 95% interval describes random sampling noise only. Model errors can be larger.
+**Accuracy warning** — Only two of eight tested profiles currently meet the 2% WoWSims target. Full-raid estimates came in roughly 3–5% low and unbuffed Holy Shock roughly 16–20% high. Treat gear rankings as provisional. The 95% interval describes random sampling noise only. Model errors can be larger.
 
 ## In game
 

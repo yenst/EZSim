@@ -5,7 +5,7 @@ local function add(stats, values)
     end
 end
 
-local function effects(s, list, weapon)
+local function effects(s, list, weapon, id)
     if not list then return end
     for _,v in ipairs(list) do
         local a = v[6]
@@ -16,6 +16,8 @@ local function effects(s, list, weapon)
             crit=(a[18] or 0)/1400+(a[1] or 0)*.000506,
             haste=(a[19] or 0)/1000, damage=v[7], extra=v[8] or 0, weapon=weapon
         }
+        if ns.MagicProc[id] then p.damage=p.damage*s.magicTaken end
+        if id==280206 and s.undead then p.damage=p.damage*3 end
         if (p.chance+p.ppm+p.cd)>0 and (p.ap+p.sp+p.crit+p.haste+p.damage+p.extra)>0 then
             s.procs[#s.procs+1] = p
         end
@@ -27,7 +29,7 @@ function ns.Build(c, slot, replacement)
     local t, race = c.talents, c.race
     local kings = raid and 1.1 or 1
     local s = {procs={}, bonuses={}, race=race, talents=t, undead=c.undead,
-        windfury=raid, strMult=kings*(1+.02*(t["Divine Strength"] or 0)),
+        windfury=raid, magicTaken=raid and 1.10 or 1, strMult=kings*(1+.02*(t["Divine Strength"] or 0)),
         intSP=kings*.12*(t["Champion of the Light"] or 0)*(1+.02*(t["Divine Intellect"] or 0))}
     local a, counts = {}, {}
     for i=0,78 do a[i]=0 end
@@ -47,7 +49,7 @@ function ns.Build(c, slot, replacement)
                 add(a,item[3])
                 add(a,ns.Enchants[g.enchant])
                 if g.enchant==1900 then effects(s,ns.Crusader,true) end
-                effects(s,ns.Custom[g.id] or ns.Procs[g.id],i==16)
+                effects(s,ns.Custom[g.id] or ns.Procs[g.id],i==16,g.id)
                 if not ns.Custom[g.id] then effects(s,ns.OnUse[g.id],false) end
                 if i==18 then libram=g.id end
                 if i==10 then gloves=g.id end
@@ -64,19 +66,24 @@ function ns.Build(c, slot, replacement)
         end
     end
     local justice = counts[2106] or 0
-    if (counts[1673] or 0)>=4 then effects(s,ns.Soulforge,false) end
+    if (counts[1673] or 0)>=4 or (counts[188] or 0)>=5 then effects(s,ns.Soulforge,false) end
+    if raid then add(a,ns.RaidConsumes) end
+    if race=="Scourge" or race=="Undead" then
+        a[0],a[1],a[2],a[3]=a[0]-1,a[1]-2,a[2]+1,a[3]-2
+    end
+    -- Rank 1 preset selectors use the trainer ranks of the two totems.
     local mark = raid and 16 or 0
-    local str = (105+a[0]+mark+(raid and 77 or 0))*s.strMult
-    local agi = (65+a[1]+mark+(raid and 77 or 0))*kings
-    local int = 70+a[3]+mark+(raid and 31 or 0)
-    s.ap = 160+2*str+a[14]+(raid and 417 or party and 185 or 0)
+    local floor = math.floor
+    s.strength = floor((105+a[0]+mark+(raid and 42 or 0))*s.strMult)
+    local agi = floor((65+a[1]+mark+(raid and 77 or 0))*kings)
+    local int = floor((70+a[3]+mark+(raid and 31 or 0))*kings*(1+.02*(t["Divine Intellect"] or 0)))
+    local sta = floor((100+a[2]+mark+(raid and 70 or 0))*kings)
+    -- Battle Shout (11551) and Greater Blessing of Might (25782).
+    s.ap = 160+2*s.strength+a[14]+(raid and 115+112 or party and 185 or 0)
         +(justice>=4 and c.undead and 36 or 0)
-    s.sp = a[5]+a[9]+int*s.intSP+(raid and 100 or 0)
-    -- Raid preset includes caster consumables, Wisdom and raid mana support.
-    if raid then s.sp=s.sp+150 end
-    s.mana = 1232+15*int*kings*(1+.02*(t["Divine Intellect"] or 0))+a[30]
+    s.sp = a[5]+a[9]+int*.12*(t["Champion of the Light"] or 0)
+    s.mana = 1232+15*int+a[30]
     s.regen = a[31]/5+(t.Reverence or 0)*3+(raid and 58 or party and 17 or 0)
-    if (counts[1673] or 0)>=3 then s.regen=s.regen+2 end
     s.eternal = (counts[506] or 0)>=3
     local instant = 1-.02*(t.Benediction or 0)
     local holy = instant*(1-.2*(t["Holy Conduit"] or 0))
@@ -84,14 +91,14 @@ function ns.Build(c, slot, replacement)
     s.sealCost = 205*instant*(libram==249442 and .95 or 1)
     s.judgeCost = 90.72*instant-s.sealCost*.2*refund*refund/3
     s.groundCost,s.hammerCost,s.exoCost,s.shockCost = 565*holy,425*holy,345*holy,325*instant
-    s.hp = 1201+10*(100+a[2]+mark+(raid and 54 or 0))*kings+a[29]
+    s.hp = 1381+20+15*(sta-20)+a[29]
     s.skill = race=="Human" and (w[4]==4 or w[4]==9) and 5 or 0
     s.expertise = a[21]/1000+a[67]/100
     s.skill = s.skill+a[78]
     s.hit = a[52]/100+a[17]/1000+.01*(t.Precision or 0)
     s.spellhit = .04*(t["Divine Precision"] or 0)+(a[49]+a[53])/100+a[17]/1000
-    s.crit = a[54]/100+.007+agi*.000506+a[18]/1400+.02*(t.Conviction or 0)+(raid and .05 or 0)
-    s.spellcrit = a[55]/100+.035+int*kings*.000167+a[18]/1400+(raid and .03 or 0)
+    s.crit = a[54]/100+.007+agi*.000506+a[18]/1400+.02*(t.Conviction or 0)+(raid and .03 or 0)
+    s.spellcrit = a[55]/100+.035+int*.000167+a[18]/1400+(raid and .03 or 0)
     s.haste = a[60]/100+a[19]/1000
     s.armor = math.max(0,3731-(raid and 3360 or party and 2250 or 0)-a[20])
     s.jotc = (ns.Spells[20303][1][1]+(libram==23203 and 33 or 0)+(ns.Gloves[gloves] and 20 or 0))

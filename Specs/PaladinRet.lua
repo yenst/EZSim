@@ -148,7 +148,7 @@ function ns.Fight(s,seed,totals)
                     if not wind and roll<avoid+.4 then factor=s.glance
                     elseif roll>1-crit then factor,crits=2,1 end
                     seed=(seed*48271)%M
-                    local weapon=low+spread*seed/M+(ap+(wind and 315 or 0))*speed/14
+                    local weapon=low+spread*seed/M+(ap+(wind and 246 or 0))*speed/14
                     local slot=wind and 14 or 1
                     d[slot]=d[slot]+weapon*factor*mult*s.physical
                     weaponHits,equipHits,racialHits=1,1,1
@@ -297,6 +297,13 @@ function ns.Fight(s,seed,totals)
                 end
             end
         end
+    end
+    -- Curse of the Elements (1311680) affects all magic schools in Forever.
+    -- Apply once to Holy sources and Touch of the Grave. Weapon and gear
+    -- damage can be physical, so their school is handled per descriptor.
+    if s.magicTaken~=1 then
+        for i=2,10 do d[i]=d[i]*s.magicTaken end
+        d[13]=d[13]*s.magicTaken
     end
     local sum=0
     for i=1,#d do
