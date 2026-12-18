@@ -1,0 +1,36 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: wowsims/forever
+          ref: 452df3ae3665048f36ce4d771b0851021c56d902
+          path: upstream
+          persist-credentials: false
+      - name: Verify generated data
+        run: |
+          python3 tools/harvest.py upstream
+          git diff --exit-code -- Data tests
+      - run: sudo apt-get update -qq && sudo apt-get install -y lua5.1
+      - run: lua5.1 tests/run_all.lua
+      - run: lua5.1 tests/test_parity.lua
+      - run: lua5.1 tests/model_comparison.lua
+      - name: Measure throughput on shared runner
+        run: |
+          lua5.1 tests/test_perf.lua
+          lua5.1 tests/test_perf.lua --strict || echo "::warning::Check the 15 ms timing target on dedicated hardware"
+      - run: python3 tools/package.py

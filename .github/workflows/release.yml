@@ -1,0 +1,32 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  checks:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+  release:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release configuration
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+        run: |
+          test -n "$CF_API_KEY"
+          grep -Fx '## X-Curse-Project-ID: 1884164' EZSim.toc
+          test "$GITHUB_REF_NAME" = "v$(sed -n 's/^## Version: //p' EZSim.toc)"
+      - name: Publish to CurseForge and GitHub
+        uses: BigWigsMods/packager@v2
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,18 @@
+package-as: EZSim
+ignore:
+  - .github
+  - tests
+  - tools
+  - assets
+  - dist
+  - AGENTS.md
+  - CURSEFORGE.md
+  - PLAN.md
+  - README.md
+  - CHANGELOG.md
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+enable-nolib-creation: no

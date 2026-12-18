@@ -123,3 +123,7 @@ The sample uses 160 evenly spaced eligible item IDs per model, the first availab
 On the pinned revision, 2,103 of 2,240 swaps were within 5% absolute DPS. The worst miss was 9.6% for Protection Paladin replacing a shield with item 22319. All 619 reference changes of at least 5% had the same direction, including 31 upgrades. This sample excludes close calls from the direction score. The combat models were iterated using these examples, so this is a regression check and cannot establish accuracy for unseen builds.
 
 Data and reference fixtures derive from [WoWSims Forever](https://github.com/wowsims/forever) under the [upstream MIT license](LICENSE-WoWSims). Data/Meta.lua pins the revision and hashes of custom effect sources. Review changes reported by the harvester against Data/CustomEffects.lua.
+
+## Releases
+
+Update the version in EZSim.toc and the release notes in CHANGELOG.md. Push the commit to main, then push a matching tag such as `v0.9.5`. The Release workflow runs the test workflow before BigWigs packages the addon for GitHub and CurseForge project 1884164. The repository secret `CF_API_KEY` is used only in the release job. Keep the upstream checkout revision in test.yml aligned with Data/Meta.lua.
