@@ -1,7 +1,7 @@
 local _,ns=...
 local max=math.max
 
-function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair)
+function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair,offSpeed,physical)
     local spells=ns.RotationRanks.ROGUE
     local function talent(name,i)
         local curve=ns.Classes.ROGUE.curves[name]
@@ -9,9 +9,17 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair)
         return values and values[c.talents[name]] or 0
     end
     local function pct(name) return talent(name)/100 end
+    -- The default APL starts visible and uses Vanish for Garrote at >=1s.
+    -- Rank 6 ticks every three seconds, bypasses armor and can crit.
+    local length=18+9*(c.talents["Blood Splatter"] or 0)
+    local tick=(109+.0291*1.185*ap)*(1+talent("Opportunity",2)/100)
+    local garrote=attack("Garrote",tick*(length/3)/physical,300,50+talent("Dirty Deeds"))
+    garrote.opener,garrote.dot,garrote.combo,garrote.missRefund=1,length,1,.8*garrote.cost
     local shank=off and spells.Shank
     if shank then
         local d=attack("Shank",off*shank.base/100,10+talent("Flash of Steel",2)/1000,shank.cost)
+        -- shank.go uses OutcomeMeleeSpecialCritOnly and always gives energy.
+        d.miss=0
         d.returnPower=shank.extra+talent("Flash of Steel")
         s.shank=d
         -- Shank has priority over simultaneous swings.
@@ -31,23 +39,33 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair)
     if slice then
         local d=attack("Slice and Dice",0,0,slice.cost)
         d.slice,d.miss,d.crit=true,0,0
+        d.ruthless,d.relentless=pct("Ruthlessness"),pct("Relentless Strikes")
         s.sliceHaste=1+slice.base/100
         s.sliceBase,s.sliceScale=slice.duration,1+pct("Improved Slice and Dice")
     end
-    local fin=spells.Eviscerate
+    local fin=c.bookEvis and spells["Eviscerate IX"] or spells.Eviscerate
     local aggression=1+pct("Aggression")
     if fin then
         local amount=fin.base+5*(fin.extra+ap*.032277)
-        local cost=max(0,fin.cost+talent("Composure")-15*(c.talents["Flawless Execution"] or 0))
-        local d=attack("Eviscerate",amount*aggression*(1+pct("Coup de Grace")),0,cost)
+        -- Composure modifies the single-use Poised opener, never recurring finishers.
+        local cost=max(0,fin.cost-(s.evisDiscount or 0)-15*(c.talents["Flawless Execution"] or 0))
+        local d=attack("Eviscerate",amount*(aggression+pct("Coup de Grace")),0,cost)
         d.combo,d.ruthless,d.missRefund=-5,pct("Ruthlessness"),.8*cost
+        d.relentless=pct("Relentless Strikes")
+        if (c.talents["Cold Blood"] or 0)>0 then
+            s.coldBlood=name=="Mutilate" and 4 or 5
+        end
         d.finisher=name=="Mutilate" and 3 or name=="Backstab" and 4 or 5
         d.perPoint=d.amount*(fin.extra+ap*.032277)/amount
     end
+    -- Go normalizes only the AP component of these special attacks.
+    local normalized=swing+((dagger and 1.7 or 2.4)-s.speed)*ap/14
     local damage
-    if name=="Mutilate" then damage=swing+off+ability.extra
-    elseif name=="Backstab" then damage=swing*1.5+ability.base
-    else damage=swing+ability.base end
+    if name=="Mutilate" then
+        local normalizedOff=off+(1.7-offSpeed)*ap/28*(1+pct("Dual Wield Specialization"))
+        damage=normalized+normalizedOff+ability.extra
+    elseif name=="Backstab" then damage=(normalized+ability.base)*1.5
+    else damage=normalized+ability.base end
     local builder=attack(name,damage*aggression,0,ability.cost+talent("Efficient Strikes"))
     builder.missRefund=.8*builder.cost
     if fin or slice then builder.combo=name=="Mutilate" and 2 or 1 end
@@ -64,7 +82,7 @@ function ns.CatRotation(s,c,attack,swing,ap,physical,talent)
     if rip then
         local tick=rip.base+5*rip.extra+4*rip.apCoef*ap
         local d=attack("Rip",tick*6/physical*tear*genesis,12,rip.cost)
-        d.combo,d.dot=-5,12
+        d.combo,d.dot,d.missRefund=-5,12,.8*d.cost
     end
     if rake then
         local value=rake.base+3*rake.extra+4*rake.apCoef*ap
@@ -74,7 +92,8 @@ function ns.CatRotation(s,c,attack,swing,ap,physical,talent)
     if (c.talents["Shifting Power"] or 0)>0 then s.shift=ns.Ranks[1322605][5][1] end
     if bite then
         local value=bite.base+5*(bite.extra+ap*bite.apCoef)
-        attack("Ferocious Bite",value*tear,0,bite.cost).combo=-5
+        local d=attack("Ferocious Bite",value*tear,0,bite.cost)
+        d.combo,d.missRefund=-5,.8*d.cost
     end
     local name="Shred"
     local a=spells[name]

@@ -33,6 +33,7 @@ Data/CustomEffects.lua
 Specs/Models.lua
 Specs/PaladinRet.lua
 Specs/Rotations.lua
+Specs/Poisons.lua
 Specs/Damage.lua
 Core/Stats.lua
 Core/Runner.lua

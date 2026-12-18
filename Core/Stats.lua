@@ -10,7 +10,7 @@ local function effects(s, list, weapon, id, rules)
     for index,v in ipairs(list) do
         local a = v[6]
         local p = {
-            chance=v[1], ppm=v[2], icd=v[3], duration=v[4], cd=v[5],
+            id=id,stats=a,scale=1,chance=v[1], ppm=v[2], icd=v[3], duration=v[4], cd=v[5],
             ap=(a[14] or 0)+2*(a[0] or 0)*s.strMult,
             sp=(a[5] or 0)+(a[9] or 0)+(a[3] or 0)*s.intSP,
             crit=(a[18] or 0)/1400+(a[1] or 0)*.000506,
@@ -23,6 +23,7 @@ local function effects(s, list, weapon, id, rules)
                 for area in pairs(rule.areas) do
                     if s.areas and s.areas[area] then
                         local m=rule.amount
+                        p.scale=m
                         p.ap,p.sp,p.crit,p.haste,p.damage=p.ap*m,p.sp*m,p.crit*m,p.haste*m,p.damage*m
                         p.duration=p.duration*rule.duration
                         break
@@ -31,10 +32,11 @@ local function effects(s, list, weapon, id, rules)
             elseif (rule.mobs and rule.mobs[s.mob]) or (rule.families and rule.families[s.family]) then
                 p.damage=p.damage*(rule.damage or 1)
                 p.crit=p.crit*(rule.crit or 1)
+                p.critScale=rule.crit
                 p.chance=p.chance*(rule.chance or 1)
             end
         end
-        if (p.chance+p.ppm+p.cd)>0 and (p.ap+p.sp+p.crit+p.haste+p.damage+p.extra)>0 then
+        if (p.chance+p.ppm+p.cd)>0 and ((p.ap+p.sp+p.crit+p.haste+p.damage+p.extra)>0 or (s.generic and next(a) and p.duration>0)) then
             s.procs[#s.procs+1] = p
         end
     end
@@ -50,7 +52,7 @@ function ns.Build(c, slot, replacement, omit)
     local raid, party = c.preset=="raid", c.preset=="party"
     local t, race = c.talents, c.race
     local kings = raid and omit~="kings" and 1.1 or 1
-    local s = {procs={}, bonuses={}, race=race, talents=t, mob=mob, family=c.family, areas=c.areas,
+    local s = {generic=c.model and c.model~="Retribution",procs={}, bonuses={}, race=race, talents=t, mob=mob, family=c.family, areas=c.areas,
         exorcism=mob==8 or mob==2,
         windfury=raid and omit~="wind", magicTaken=raid and omit~="magic" and 1.10 or 1, strMult=kings*(1+.02*(t["Divine Strength"] or 0)),
         intSP=kings*.12*(t["Champion of the Light"] or 0)*(1+.02*(t["Divine Intellect"] or 0))}
@@ -89,7 +91,10 @@ function ns.Build(c, slot, replacement, omit)
                     end
                 end
                 add(a,ns.Enchants[g.enchant])
-                if g.enchant==1900 then effects(s,ns.Crusader,true) end
+                if g.enchant==1900 then
+                    effects(s,ns.Crusader,true,1900)
+                    s.procs[#s.procs].hand=i
+                end
                 effects(s,ns.Custom[g.id] or ns.Procs[g.id],i==16,g.id,condition and condition.proc)
                 if not ns.Custom[g.id] then effects(s,ns.OnUse[g.id],false,g.id,condition and condition.use) end
                 if i==18 then libram=g.id end
@@ -115,13 +120,15 @@ function ns.Build(c, slot, replacement, omit)
             for stat,value in pairs(omit) do a[stat]=a[stat]-value end
         end
     end
-    if c.model and c.model~="Retribution" then
+    if s.generic then
         if c.consumables then ns.ResourceItems(s,c.model,omit) end
         ns.CasterBuffs(c,a,omit)
         return ns.PrepareDamage(s,c,a,slot,replacement,omit)
     end
-    if race=="Scourge" or race=="Undead" then
-        a[0],a[1],a[2],a[3]=a[0]-1,a[1]-2,a[2]+1,a[3]-2
+    local offset=ns.RaceStats[race=="Scourge" and "UNDEAD" or (race or ""):upper()]
+    if offset then
+        a[0],a[1],a[2]=a[0]+offset.Strength,a[1]+offset.Agility,a[2]+offset.Stamina
+        a[3],a[13]=a[3]+offset.Intellect,a[13]+offset.Spirit
     end
     -- Rank 1 preset selectors use the trainer ranks of the two totems.
     local mark = raid and omit~="mark" and 16 or 0
@@ -137,19 +144,18 @@ function ns.Build(c, slot, replacement, omit)
     s.sp = a[5]+a[9]+int*.12*(t["Champion of the Light"] or 0)
     s.mana = 1232+15*int+a[30]
     -- Reverence retains a fraction of Spirit regeneration while casting.
-    local spirit=floor((75+a[13]+mark+(raid and 40 or 0)+((race=="Undead" or race=="Scourge") and 5 or 0))*kings)
+    local spirit=floor((75+a[13]+mark+(raid and 40 or 0))*kings)
     s.regen = a[31]/5+(t.Reverence or 0)*.15*(6.25+spirit/8)+(omit=="mana" and 0 or raid and 58 or party and 17 or 0)
     s.eternal = (counts[506] or 0)>=3
     local instant = 1-.02*(t.Benediction or 0)
     local holy = instant*(1-.2*(t["Holy Conduit"] or 0))
-    local refund = t["Sanctified Judgement"] or 0
     s.sealCost = ((t["Seal of Command"] or 0)>0 and 210 or 200)*instant*(libram==249442 and .95 or 1)
     s.favor = (t["Divine Favor"] or 0)>0
     s.shadowOil = c.consumables and (not ns.ShadowOilStats or omit~=ns.ShadowOilStats)
     s.shadowOffset = a[5]+a[11]-s.sp
     s.chili = c.consumables and (not ns.ChiliStats or omit~=ns.ChiliStats)
     s.fireOffset = a[5]+a[7]-s.sp
-    s.judgeCost = 90.72*instant-s.sealCost*.2*refund*refund/3
+    s.judgeCost = 90.72*instant
     s.groundCost,s.hammerCost,s.exoCost,s.shockCost = 565*holy,425*holy,345*holy,325*instant
     s.hp = 1381+20+15*(sta-20)+a[29]
     s.skill = race=="Human" and (w[4]==4 or w[4]==9) and 5 or 0

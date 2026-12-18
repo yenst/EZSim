@@ -193,7 +193,7 @@ end
 checkIcon("Performance monitor","monitor")
 click("Performance monitor")
 assert(ns.db.monitor)
-for label,detail in pairs({Raid="3,360 armor",Party="185 attack power",Self="without group buffs"}) do
+for label,detail in pairs({Raid="reduced armor",Party="185 attack power",Self="without group buffs"}) do
     local found=false
     for _,btn in ipairs(widgets) do
         if btn.tip==label then

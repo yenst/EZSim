@@ -1,5 +1,8 @@
 # EZSim 0.9.7
 
+- Model Rogue poisons, Thistle Tea, Garrote and Eviscerate ranks. Resave older Rogue profiles to pick up the book rank.
+- Update caster hit and spell piercing, Retribution mana refunds and Feral energy refunds.
+- Account for extra attacks, temporary stats and Grimstitch set bonuses.
 - Sim level 60 loadouts from any character using saved profiles.
 - Read random stat bonuses from Forever item links in gear comparisons.
 - Toggle Slice and Dice from the Rogue header and see its uptime in Results.

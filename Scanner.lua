@@ -94,7 +94,14 @@ function ns.Snapshot(forceLive)
     assert(model and (saved and not saved.live or not saved and UnitLevel("player")==60),"Select a supported level 60 loadout.")
     local c = {class=class,model=model,gear={},talents={},race=saved and saved.race or select(2,UnitRace("player")),
         preset=ns.db.preset,mob=ns.db.mob,family=ns.db.family,areas=ns.db.areas,consumables=ns.db.consumables}
-    if class=="ROGUE" then c.useSlice=ns.db.useSlice==true end
+    if class=="ROGUE" then
+        c.useSlice=ns.db.useSlice==true
+        if saved then c.bookEvis=saved.bookEvis
+        else
+            local known=C_SpellBook and C_SpellBook.IsSpellKnown or IsSpellKnown
+            c.bookEvis=known and known(31016) or false
+        end
+    end
     for i=1,18 do
         if i~=4 then
             local link

@@ -1,0 +1,29 @@
+local ns=dofile("tests/load.lua")
+local c=ns.Profile(false,"raid")
+local t=c.talents
+t.Conviction=0
+local base=ns.Build(c)
+t.Conviction=3
+local ret=ns.Build(c)
+assert(math.abs(ret.spellcrit-base.spellcrit-.06)<1e-8)
+assert(math.abs(ret.crit-ret.rangedPenalty-base.crit)<1e-8)
+for rank=0,3 do
+    t["Sanctified Judgement"]=rank
+    local s=ns.Build(c)
+    assert(s.judgeCost==base.judgeCost)
+    assert(s.refundChance==({0,33,66,100})[rank+1]*2147483647/100)
+    assert(s.refundFraction==rank*20/100)
+end
+c.mob=8
+local previous=0
+for rank=0,2 do
+    t["Purifying Power"]=rank
+    local s=ns.Build(c)
+    assert(math.abs(s.exoCD-({15,12.45,10.05})[rank+1])<1e-8)
+    local result=ns.Run(c,"equipped",{},100,function() end)
+    assert(result.breakdown.Exorcism>previous)
+    previous=result.breakdown.Exorcism
+end
+c.mob=0
+assert(not ns.Run(c,"equipped",{},100,function() end).breakdown.Exorcism)
+print("Retribution talent, refund and Exorcism checks passed")

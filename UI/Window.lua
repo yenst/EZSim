@@ -48,7 +48,7 @@ local PRESETS = { "raid", "party", "self" }
 local PRESET_LABELS = { raid = "Raid", party = "Party", self = "Self" }
 
 local PRESET_TIPS = {
-    raid = "Blessings, stat buffs and class-specific raid effects.\nTarget loses 3,360 armor and takes 10% more magic damage.",
+    raid = "Blessings, stat buffs and class-specific raid effects.\nTarget has reduced armor and takes 10% more magic damage.",
     party = "+185 attack power and 17 mana/sec.\nTarget loses 2,250 armor. No Windfury.",
     self = "Uses your own abilities without group buffs or external debuffs.",
 }
@@ -475,6 +475,8 @@ local function rowDeltaText(row)
 end
 
 local spellIDs = {
+    ["Instant Poison"]=11337, ["Deadly Poison"]=11354, Garrote=11290,
+    ["Hand of Justice"]=15600, Ironfoe=1301046, ["Hack and Slash"]=13960,
     ["Auto Shot"]=75, ["Off hand"]=6603, White=6603, Righteousness=20293, Command=20920, Fury=20423,
     Judgement=20271, ["Holy Strike"]=10333, Consecration=20924,
     ["Hammer of Wrath"]=24239, Exorcism=10314, ["Holy Shock"]=20930,

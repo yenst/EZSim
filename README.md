@@ -8,7 +8,7 @@ An experimental, on-demand level 60 DPS and gear simulator on WoW Forever (inter
 
 Live sims and profile saves require level 60. On an alt, choose a saved level 60 profile to compare gear. Older low-level profiles remain in saved data and are hidden from the picker.
 
-**Rogue finishers** — Click the Rogue label on General to switch between Eviscerate only (the reference default) and maintaining Slice and Dice. Results show Slice and Dice uptime. Poisons are excluded.
+**Rogue finishers** — Click the Rogue label on General to switch between Eviscerate only (the reference default) and maintaining Slice and Dice. Results show Slice and Dice uptime. With Consumables enabled, the Combat preset applies Instant Poison VI to the main hand and Deadly Poison IV to the off hand, and uses Thistle Tea. Live scans check for Eviscerate IX. Resave older Rogue profiles to capture the book rank.
 
 ## Level 60 damage models
 
@@ -124,7 +124,7 @@ lua5.1 tools/swaps.lua "$out/swaps.tsv"
 
 The sample uses 160 evenly spaced eligible item IDs per model, the first available slot and no new enchant. Each comparison uses the unbuffed profile. The Lua quick comparison runs 100 fights. WoWSims uses its test settings of 20 fights. The report separates absolute DPS error from the direction of changes of at least 5% in WoWSims. Most sampled items are downgrades, so upgrades are counted separately.
 
-On the pinned revision, 2,103 of 2,240 swaps were within 5% absolute DPS. The worst miss was 9.6% for Protection Paladin replacing a shield with item 22319. All 619 reference changes of at least 5% had the same direction, including 31 upgrades. This sample excludes close calls from the direction score. The combat models were iterated using these examples, so this is a regression check and cannot establish accuracy for unseen builds.
+On the pinned revision, 2,105 of 2,240 swaps were within 5% absolute DPS. Elemental accounted for 39 misses and Rogue for 36. The worst miss was 9.6% for Protection Paladin replacing a shield with item 22319. All 619 reference changes of at least 5% had the same direction, including 31 upgrades. This sample excludes close calls from the direction score. The combat models were iterated using these examples, so this is a regression check and cannot establish accuracy for unseen builds.
 
 Data and reference fixtures derive from [WoWSims Forever](https://github.com/wowsims/forever) under the [upstream MIT license](LICENSE-WoWSims). Data/Meta.lua pins the revision and hashes of custom effect sources. Review changes reported by the harvester against Data/CustomEffects.lua.
 

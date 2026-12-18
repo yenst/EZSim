@@ -16,13 +16,19 @@ ns.Custom = {
     -- Blackhand's Breadth marks the target for +5% crit (spell 1318944).
     [13965] = {{0,0,0,20,300,{[18]=70},0}},
     [11815] = {{.01,0,2,0,0,{},0,1}}, -- Hand of Justice
-    [11684] = {{.06,0,.1,0,0,{},0,2}}, -- Ironfoe
+    -- The stated 6% chance already includes the Orc multiplier.
+    [11684] = {{.03,0,.1,0,0,{},0,2}}, -- Ironfoe
     [9449] = {{0,0,0,30,180,{[19]=500},0}},
     -- Shahram damage, Will and Fist approximated as independent weighted rolls.
     [12592] = {{0,.35,0,0,0,{},125},{0,.25,0,20,0,{[0]=50,[1]=50,[3]=50},0},
         {0,.1,0,8,0,{[19]=300},0}},
     [19289] = {{0,1,0,0,0,{},250}},
 }
+-- These debuffs reduce the target’s attack power, not the character’s.
+for _,id in ipairs({9372,14531,275630}) do ns.Procs[id][1][6][14]=nil end
+-- Grimstitch Armor, spells 1300956, 1301088 and 1301708.
+ns.Sets[2099][2][2]={[52]=1,[53]=1}
+ns.Grimstitch={humanoidAP=36,finisherDiscount=5}
 ns.Crusader = {{0,1,0,15,0,{[0]=100},0}}
 ns.Gloves = {[16410]=true,[16471]=true,[23274]=true}
 ns.Sets[2106][2] = {[2]={[19]=10},[4]={[14]=24},[5]={}}
@@ -54,6 +60,7 @@ local pool={}
 for _,item in ipairs(ns.Consumes) do pool[item.id]=item end
 for _,item in ipairs({
     -- Average one opening 30s potion across a 180s encounter.
+    {id=250943,name="Major Frenzy Potion",stats={[14]=80/6,[15]=80/6}},
     {id=250937,name="Major Spellblasting Potion",stats={[5]=47/6}},
     {id=13444,name="Major Mana Potion",stats={}},
     {id=12662,name="Demonic Rune",stats={}},
@@ -68,6 +75,12 @@ for _,item in ipairs({
     {id=250348,name="Elixir of the Whale",stats={[13]=25}},
     {id=13935,name="Baked Salmon",stats={[5]=28}},
     {id=20750,name="Wizard Oil",stats={[5]=24}},
+    -- The reference target has no zone. Natural Aggression's 28 crit
+    -- rating only applies in its listed zones.
+    {id=274274,name="Flask of Natural Aggression",stats={[2]=30}},
+    {id=7676,name="Thistle Tea",stats={}},
+    {id=8928,name="Instant Poison VI",stats={}},
+    {id=8985,name="Deadly Poison IV",stats={}},
     {id=250072,name="Swiftstrike Steak",stats={[1]=20}},
     {id=250067,name="Bat Hachee",stats={[3]=20}},
     {id=20452,name="Smoked Desert Dumplings",stats={[0]=20}},
@@ -77,7 +90,8 @@ for _,item in ipairs({
 local melee={20452,12451,12460,8410,13452,5206}
 local feral={250072,12451,12460,8410,13452}
 local menus={
-    ["DPS Warrior"]={20452,12451,12460,8410,13452,5206,12643,12404},["Prot Warrior"]=melee,["Feral Cat"]=feral,["Feral Bear"]=feral,Rogue=feral,
+    ["DPS Warrior"]={20452,12451,12460,8410,13452,5206,12643,12404},["Prot Warrior"]=melee,["Feral Cat"]=feral,["Feral Bear"]=feral,
+    Rogue={274274,250072,7676,8928,8985,250943},
     Hunter={12662,250072,10310,13452,250341},
     Enhancement={13444,12662,13512,250067,12451,12460,8410,13452,250341,250343,13454,9264,6373},
     Elemental={250937,13444,12662,13512,13935,20750,8423,250343,6373,13454,250338,250341},
@@ -113,6 +127,11 @@ end
 
 function ns.ResourceItems(s,model,omit)
     local uses=resources[model]
+    if model=="Rogue" then
+        s.instantPoison=omit~=uses[8928]
+        s.deadlyPoison=omit~=uses[8985]
+        s.thistleTea=omit~=uses[7676]
+    end
     s.rune=uses[12662] and omit~=uses[12662]
     if uses[13444] and omit~=uses[13444] then
         s.potion=uses[250937] and omit~=uses[250937] and 120 or 0
@@ -160,8 +179,7 @@ ns.MagicProc = {[10758]=true,[278224]=true,[280206]=true,[22321]=true,[19289]=tr
 -- Group the three Atiesh caster auras into one gain row.
 local spirit={id="spirit",name="Prayer of Spirit",spell=27681}
 local atiesh={id="atiesh",name="Atiesh auras",spell=28143}
-local physicalRaid={{id="trueshot",name="Trueshot Aura",spell=20906},
-    {id="arthas",name="Gift of Arthas",spell=11374}}
+local physicalRaid={{id="arthas",name="Gift of Arthas",spell=11374}}
 local casterRaid={spirit}
 local casterParty={spirit,atiesh}
 for _,effect in ipairs(ns.BuffEffects.raid) do

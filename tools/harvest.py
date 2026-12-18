@@ -256,6 +256,10 @@ for cls,names in {
                       for trigger in effects[sid] if 'TriggerID:' in trigger)
         rotation[cls][ability]=dict(base=field(e,'BasePoints'),cost=costs.get(sid,0),
             duration=field(headers[sid],'DurationMs')/1000,extra=extra,apCoef=field(e,'APCoef'))
+# The default APL uses trainer rank 8. Book rank 9 is optional.
+rotation['ROGUE']['Eviscerate IX']=rotation['ROGUE']['Eviscerate']
+e=effects[11300][0]
+rotation['ROGUE']['Eviscerate']=dict(base=field(e,'BasePoints'),cost=costs[11300],extra=field(e,'PointsPerResource'))
 emit('RotationRanks',rotation)
 
 results = (root/'sim/paladin/retribution/TestRetribution.results').read_text()

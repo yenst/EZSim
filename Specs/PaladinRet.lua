@@ -33,8 +33,21 @@ function ns.Prepare(s)
     s.arbiter = .5 * (1 + .2*(t["Sacred Arbiter"] or 0))
     s.vengeance = .01*(t.Vengeance or 0)
     s.ground = 1 + .05*(t["Consecrated Ground"] or 0)
-    s.rangedPenalty = .02*(t.Conviction or 0)
+    local curves=ns.Classes.PALADIN.curves
+    -- Forever EV-0249 excludes ranged attacks from Conviction. Melee
+    -- already receives its bonus in Stats, spells also receive the full rank.
+    s.rangedPenalty=(curves.Conviction[1][t.Conviction] or 0)/100
+    s.spellcrit=s.spellcrit+s.rangedPenalty
+    local purify=curves["Purifying Power"][2][t["Purifying Power"]] or 0
+    s.exoCD=15*(1+purify/100)
+    local refund=curves["Sanctified Judgement"]
+    local rank=t["Sanctified Judgement"]
+    s.refundChance=(refund[1][rank] or 0)*M/100
+    s.refundFraction=(refund[2][rank] or 0)/100
     s.command = (t["Seal of Command"] or 0)>0
+    -- SoR and Fury cost 200 mana at max rank, Command costs 210.
+    -- Preserve the same talent and libram reductions for each.
+    s.otherSealCost=s.command and s.sealCost*(200/210) or s.sealCost
     s.twist = (t["Unsealed Wrath"] or 0)>0
     s.shock = (t["Holy Shock"] or 0)>0
     s.touch = s.race=="Scourge" or s.race=="Undead"
@@ -102,11 +115,13 @@ function ns.Fight(s,seed,totals)
     local chiliSeed=((seed+311)*48271)%M
     local chili=s.chili and 0 or 999
     local oilHits,chiliHits=log(oilSeed/M)*oilScale,log(chiliSeed/M)*chiliScale
-    local mana,lastMana,regen = s.mana-s.sealCost,0,s.regen
+    local refundSeed=((seed+769)*16807)%M
+    local sealCost=primary==3 and s.sealCost or s.otherSealCost
+    local mana,lastMana,regen = s.mana-sealCost,0,s.regen
     -- Keep enough mana to refresh a seal after the next ground cast.
     local reserve = s.groundCost+s.sealCost
     local groundBonus,vengeanceRank,baseMult=s.ground,s.vengeance,s.general
-    local maxMana,sealCost,twist,windfury,touch=s.mana,s.sealCost,s.twist,s.windfury,s.touch
+    local maxMana,twist,windfury,touch=s.mana,s.twist,s.windfury,s.touch
     local commandThreshold=M*7*speed/60
     local playerCrit,playerSpellCrit=s.crit-.048,s.spellcrit-.03
     while true do
@@ -169,8 +184,9 @@ function ns.Fight(s,seed,totals)
                         if twist and stored==primary and stacks==3 and judge>time+1.5 then desired=other end
                         -- A non-twisting Shock build refreshes with ten seconds left.
                         local due=sealEnd-time<=(s.shock and 10 or speed/haste)
-                        if (desired~=seal or due) and mana>=(due and 1 or 2)*sealCost then
-                            mana=mana-sealCost
+                        local cost=desired==3 and s.sealCost or s.otherSealCost
+                        if (desired~=seal or due) and mana>=cost+(due and 0 or s.sealCost) then
+                            mana,sealCost=mana-cost,cost
                             seal,sealEnd=desired,time+30
                             gcd=time+1.5/haste
                             if cast<gcd then cast=gcd end
@@ -232,8 +248,16 @@ function ns.Fight(s,seed,totals)
                 local kind,damage,fail,chance=0,0,miss,crit
                 if time==judge then
                     judge=time+s.judgeCD
-                    if mana>=91 and time<sealEnd then
+                    if mana>=s.judgeCost and time<sealEnd then
                         mana=mana-s.judgeCost
+                        -- Sanctified Judgement triggers on the cast even if the
+                        -- judgement misses. Keep refunds independent of hit RNG.
+                        if s.refundChance>0 then
+                            if s.refundChance<M then refundSeed=(refundSeed*48271)%M end
+                            if refundSeed<s.refundChance then
+                                mana=min(maxMana,mana+sealCost*s.refundFraction)
+                            end
+                        end
                         if s.wildSky then strike=max(time,strike-1) end
                         if s.eternal then
                             procSeed=(procSeed*48271)%M
@@ -265,7 +289,7 @@ function ns.Fight(s,seed,totals)
                         end
                         damage=(shockBase+coefficient*sp)*holy+coefficient*jotc
                     elseif time>=exo then
-                        exo=time+15
+                        exo=time+s.exoCD
                         if mana>=s.exoCost and mana>=reserve then
                             mana=mana-s.exoCost
                             kind,fail,chance=9,resist,sc
