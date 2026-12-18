@@ -70,7 +70,7 @@ local function formatDelta(delta, percent, ci)
     if ci and ci > 0 then
         text = text .. format(" %s±%.1f|r", MUTED_HEX, ci)
     end
-    if ns.db.useSaved then text=text.."  "..MUTED_HEX.."Saved Ret|r" end
+    if ns.db.activeProfile then text=text.."  "..MUTED_HEX..ns.db.activeProfile.."|r" end
     return text
 end
 
@@ -172,8 +172,9 @@ local function showButtonTip(btn)
     local suffix = btn.toggle and (btn.selected and "  ·  On" or "  ·  Off") or ""
     GameTooltip:SetText(btn.tip..suffix)
     if btn.reason then GameTooltip:AddLine(btn.reason,1,1,1,true) end
-    if ui and btn==ui.saved and ns.db.savedRet then
-        local saved=ns.db.savedRet
+    local saved=ns.db.profiles[btn.profile]
+    if saved then
+        GameTooltip:AddLine(saved.links[16],1,1,1,true)
         local items,points=0,0
         for _ in pairs(saved.links) do items=items+1 end
         for _,rank in pairs(saved.talents) do points=points+rank end
@@ -299,13 +300,11 @@ local function renderConditions()
 end
 
 local function renderOptions()
-    ui.live:SetSelected(not ns.db.useSaved)
-    ui.saved:SetSelected(ns.db.useSaved)
-    ui.live:SetDisabled(state.running)
-    ui.saved:SetDisabled(state.running or not ns.db.savedRet)
-    ui.save:SetDisabled(state.running or ns.db.useSaved)
-    ui.saved.reason=ns.db.savedRet and ns.db.savedRet.links[16] or "Save your Ret gear and talents first."
-    ui.save.reason=ns.db.useSaved and "Switch to Live before saving." or nil
+    ui.source.label:SetText(ns.db.activeProfile or "Live")
+    ui.source.profile=ns.db.activeProfile
+    ui.source:SetSelected(state.picking or ns.db.activeProfile~=nil)
+    ui.source:SetDisabled(state.running)
+    ui.save:SetDisabled(state.running)
     local preset, consumables = currentConfig()
     for key, btn in pairs(ui.presetBtns) do
         btn:SetSelected(key == preset)
@@ -579,7 +578,7 @@ local function renderResults()
     local preset = currentConfig()
     local mob=mobNames[ns.TargetMob(ns.db)]
     ui.hMode:SetText(format("%s · %s%s",
-        ns.db.useSaved and "Saved Ret" or r.mode=="equipped" and "Equipped" or "Baseline",
+        r.mode=="equipped" and "Equipped" or "Baseline",
         PRESET_LABELS[preset] or tostring(preset),
         mob and " · "..mob or ""))
 
@@ -613,7 +612,9 @@ local function render()
     renderTitle()
     if ui and not state.minimized then
         local h=82
-        if state.expanded then
+        if state.picking then
+            h=ui.picker:GetHeight()+22
+        elseif state.expanded then
             h=94+ui.panel:GetHeight()+PAD
         elseif state.running or state.err then
             h=state.err and 142 or 122
@@ -634,7 +635,10 @@ local function render()
     if not ui or not ui.frame:IsShown() or state.minimized then
         return
     end
+    ui.body:SetShown(not state.picking)
+    if ui.picker then ui.picker:SetShown(state.picking==true) end
     renderOptions()
+    if state.picking then return end
     renderStatus()
     renderResults()
 end
@@ -645,6 +649,7 @@ local function startRun(mode, link)
     if not ns.Start or state.running or ns.quick then
         return
     end
+    state.picking=false
     state.expanded=false
     state.err = nil
     state.running = true
@@ -726,6 +731,8 @@ end
 -- Window construction ----------------------------------------------------------
 
 local function setMinimized(on)
+    state.picking=false
+    if ui.picker then ui.picker:Hide() end
     state.minimized = on == true
     ui.body:SetShown(not state.minimized)
     ui.frame:SetWidth(state.minimized and 236 or WIDTH)
@@ -843,31 +850,33 @@ local function createWindow()
     ui.title = title
 
     local sources=CreateFrame("Frame",nil,bar)
-    sources:SetSize(166,20)
+    sources:SetSize(210,21)
     sources:SetPoint("RIGHT",-56,0)
     ui.sources=sources
-    ui.live=button(sources,"Live",44,20,function() ns.SelectSaved(false) end)
-    ui.live:SetPoint("LEFT")
-    ui.saved=button(sources,"Saved Ret",76,20,function() ns.SelectSaved(true) end,nil,"Saved Ret")
-    ui.saved:SetPoint("LEFT",ui.live,"RIGHT",3,0)
-    ui.save=button(sources,"",38,20,function(self)
-        if ns.db.savedRet and not self.confirm then
-            self.confirm=true
-            self.tip="Click again to replace Saved Ret"
-            showButtonTip(self)
-            return
+    local function closePicker()
+        state.picking=false
+        render()
+    end
+    local function openPicker(focus)
+        if state.picking and not focus then closePicker() return end
+        if not ui.picker then
+            ui.picker=ns.CreateProfilePicker(frame,button,text,boxed,setFont,closePicker)
         end
-        self.confirm=false
-        self.tip="Save Ret"
-        ns.SaveRet()
-        if self.hover then showButtonTip(self) end
-    end,"save","Save Ret")
+        state.picking=true
+        ui.picker:Open(focus)
+        render()
+    end
+    ui.source=button(sources,"Live",174,21,function() openPicker(false) end,nil,"Profiles")
+    ui.source:SetPoint("LEFT")
+    ui.source.label:ClearAllPoints()
+    ui.source.label:SetPoint("LEFT",8,0)
+    ui.source.label:SetPoint("RIGHT",-22,0)
+    ui.source.label:SetJustifyH("LEFT")
+    ui.source.icon=glyph(ui.source,"down",12,Theme.muted)
+    ui.source.icon:SetPoint("RIGHT",-6,0)
+    ui.save=button(sources,"",32,21,function() openPicker(true) end,"save","Save profile")
     ui.save.toggle=false
-    ui.save:SetPoint("LEFT",ui.saved,"RIGHT",5,0)
-    ui.save:HookScript("OnLeave",function(self)
-        self.confirm=false
-        self.tip="Save Ret"
-    end)
+    ui.save:SetPoint("RIGHT")
 
     titleButton(bar, "×", -4, function()
         frame:Hide()
@@ -1075,6 +1084,7 @@ local function createWindow()
         ui.rows[i] = row
     end
 
+    frame:SetScript("OnHide",function() state.picking=false end)
     frame:SetScript("OnShow", render)
     Theme.OnChange(function()
         ACCENT_HEX=Theme.Hex(Theme.accent)

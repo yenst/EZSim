@@ -4,6 +4,7 @@ import subprocess
 
 glyphs = {
     'save': '<path d="M4 3h12l5 5v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM8 3v6h7V3M7 21v-7h10v7"/>',
+    'down': '<path d="M5 9l7 7 7-7" stroke-width="2.6"/>',
     'run': '<path fill="currentColor" stroke="none" d="M5 3Q5 1 7 2L22 11Q23 12 22 13L7 22Q5 23 5 21Z"/>',
     'bag': '<rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V5a4 4 0 0 1 8 0v2M3 11q9 5 18 0M12 13v3"/>',
     'compare': '<path d="M2 7h19l-5-5M22 17H3l5 5"/>',

@@ -72,29 +72,78 @@ local function invalidate()
     ns.ResetView()
 end
 
-function ns.SelectSaved(useSaved)
-    local db=ns.db
-    if running or db.useSaved==useSaved or (useSaved and not db.savedRet) then return end
-    db.useSaved=useSaved
-    invalidate()
+local function validProfile(p)
+    return type(p)=="table" and type(p.links)=="table" and type(p.links[16])=="string"
+        and type(p.talents)=="table"
 end
 
-function ns.SaveRet()
-    if running or ns.db.useSaved then return end
-    local ok,c=pcall(ns.Snapshot,true)
-    if not ok then print("EZSim – "..tostring(c)) return end
-    if not c.gear[16] or not next(c.talents) then
-        print("EZSim – Equip a weapon and load your talents before saving.")
-        return
+local function loadProfiles(db)
+    if type(db.profiles)~="table" then db.profiles={} end
+    for name,p in pairs(db.profiles) do
+        if type(name)~="string" or not validProfile(p) then db.profiles[name]=nil end
     end
+    if validProfile(db.savedRet) then
+        local i=1
+        while db.profiles["Profile "..i] do i=i+1 end
+        local name="Profile "..i
+        db.profiles[name]=db.savedRet
+        if db.useSaved then db.activeProfile=name end
+    end
+    db.savedRet,db.useSaved=nil,nil
+    if not db.profiles[db.activeProfile] then db.activeProfile=nil end
+end
+
+function ns.SelectProfile(name)
+    local db=ns.db
+    if running or (name and not db.profiles[name]) then return false end
+    if db.activeProfile~=name then
+        db.activeProfile=name
+        invalidate()
+    end
+    return true
+end
+
+-- Save always reads live equipment, even when comparing against a profile.
+function ns.EditProfile(action,raw)
+    if running then return nil,"Simulation in progress" end
+    local db=ns.db
+    local current=db.activeProfile
+    local name=(raw or ""):match("^%s*(.-)%s*$")
+    if action=="delete" then
+        if not current then return nil,"Select a profile" end
+        db.profiles[current]=nil
+        return ns.SelectProfile(nil)
+    end
+    if name=="" or name:find("[|%c]") or name:lower()=="live" then
+        return nil,"Choose a different name"
+    end
+    local existing
+    for key in pairs(db.profiles) do
+        if key:lower()==name:lower() then existing=key break end
+    end
+    if action=="rename" then
+        if not current then return nil,"Select a profile" end
+        if existing and existing~=current then return nil,"Name already in use" end
+        local profile=db.profiles[current]
+        db.profiles[current]=nil
+        db.profiles[name]=profile
+        return ns.SelectProfile(name)
+    end
+    if action=="save" and existing then return nil,"Replace "..existing.."?",existing end
+    if action~="save" and (action~="replace" or existing~=name) then return nil,"Choose a profile" end
+    local ok,c=pcall(ns.Snapshot,true)
+    if not ok then return nil,tostring(c):gsub("^.-:%d+: ","") end
+    if not c.gear[16] or not next(c.talents) then return nil,"Equip a weapon and load talents" end
     local saved={links={},talents=c.talents}
     for slot,item in pairs(c.gear) do saved.links[slot]=item.link end
     if c.omitted then
         for slot in pairs(c.omitted) do saved.links[slot]=GetInventoryItemLink("player",slot) end
         print("EZSim – Saved with unsupported items. Estimates will be partial.")
     end
-    ns.db.savedRet=saved
-    ns.SelectSaved(true)
+    db.profiles[name]=saved
+    db.activeProfile=name
+    invalidate()
+    return true
 end
 
 function ns.Configure(preset,consumables)
@@ -180,11 +229,7 @@ events:SetScript("OnEvent",function(self,event,addon)
         self:UnregisterEvent(event)
         local db=EZSimDB or {}
         db.preset=db.preset or "raid"
-        if type(db.savedRet)~="table" or type(db.savedRet.links)~="table"
-            or not db.savedRet.links[16] or type(db.savedRet.talents)~="table" then
-            db.savedRet=nil
-        end
-        db.useSaved=db.savedRet~=nil and db.useSaved==true
+        loadProfiles(db)
         db.mob=db.mob or (db.undead and 8 or 0)
         db.undead=nil
         db.family=db.family or 0
@@ -193,7 +238,7 @@ events:SetScript("OnEvent",function(self,event,addon)
         if db.consumables==nil then db.consumables=db.preset=="raid" end
         db.cap=math.max(100,math.min(500,math.floor((tonumber(db.cap) or 500)/100)*100))
         EZSimDB,ns.db=db,db
-    elseif (running or hasResult) and (event=="PLAYER_LEVEL_UP" or not ns.db.useSaved) then
+    elseif (running or hasResult) and (event=="PLAYER_LEVEL_UP" or not ns.db.activeProfile) then
         invalidate()
     end
 end)

@@ -22,11 +22,13 @@ Settings are saved per character. On first load, Consumables starts on for Raid 
 
 The scan runs in the game thread. The scheduler targets 6.5% of the previous frame time, capped at 0.95 ms, and checks between fights and bag slots. One fight, garbage collection or UI work can overshoot. No simulation OnUpdate runs while idle or paused. Actual client FPS remains unverified.
 
-## Save a Ret loadout
+## Profiles
 
-While wearing your Ret gear with Ret talents active, select **Live** and click the save icon in the header. EZSim stores one **Saved Ret** snapshot per character and selects it. Hover Saved Ret to check the weapon, item count and captured talent points. Switch to Protection and keep Saved Ret selected to compare loot, scan current bags or run damage and gain simulations against that snapshot. Buffs, consumables and encounter settings stay adjustable.
+Click the save icon in the header, type a profile name (up to 24 characters) and press Enter or **Save**. Saving captures your currently equipped gear, enchants and talent ranks, even while a different profile is selected. Reusing an existing name requires **Replace** confirmation.
 
-**Live** returns to the current gear and talents. To replace the saved setup, select Live, equip the new Ret setup and click the save icon twice without moving off it. Saving only reads your character and never equips items or changes talents. Both the snapshot and the chosen source persist across reloads.
+Open the header picker to switch between **Live** and your named profiles. Select a profile and reopen the picker to rename or delete it. Hover a profile to check its weapon, item count and captured talent points. The profiles and active selection persist per character. An older single snapshot migrates to **Profile 1**.
+
+Use a profile for drop comparisons, bag scans, damage or gain simulations while playing another spec. Buffs, consumables and encounter settings stay adjustable. Profiles can store different Paladin builds. The simulator still uses the Retribution damage model for all of them.
 
 ## Encounter settings
 
@@ -38,7 +40,7 @@ Combine terrain flags with water and either day or night. Only environment optio
 
 - Open an item link in chat and click **Sim drop** below the item tooltip.
 - In Key Bindings under AddOns, bind **Compare hovered drop**. Hover loot or a roll item and press the key, even with EZSim closed. No key is assigned by default.
-- The comparison uses the linked item as shown, including its enchant, against the selected Live or Saved Ret gear. It tests both slots for rings and trinkets when eligible. **Too close to call** means the estimate cannot confidently distinguish an upgrade from no gain. Gear coverage and the model's accuracy limits still apply.
+- The comparison uses the linked item as shown, including its enchant, against the selected live or saved gear. It tests both slots for rings and trinkets when eligible. **Too close to call** means the estimate cannot confidently distinguish an upgrade from no gain. Gear coverage and the model's accuracy limits still apply.
 
 ## Appearance
 

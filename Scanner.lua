@@ -61,7 +61,7 @@ function ns.Snapshot(forceLive)
         "EZSim supports level 60 Paladins.")
     local c = {gear={},talents={},race=select(2,UnitRace("player")),
         preset=ns.db.preset,mob=ns.db.mob,family=ns.db.family,areas=ns.db.areas,consumables=ns.db.consumables}
-    local saved=not forceLive and ns.db.useSaved and ns.db.savedRet
+    local saved=not forceLive and ns.db.profiles[ns.db.activeProfile]
     for i=1,18 do
         if i~=4 then
             local link

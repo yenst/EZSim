@@ -8,7 +8,7 @@ local function widget(name)
     if name then _G[name]=w end
     return w
 end
-for op in ("SetTexture SetTexCoord SetVertexColor SetFont SetFrameLevel SetToplevel EnableMouseWheel SetSize SetWidth SetHeight SetPoint ClearAllPoints SetAllPoints SetColorTexture SetFontObject SetJustifyH SetWordWrap SetTextColor SetFrameStrata SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetTextInsets SetAutoFocus ClearFocus StartMoving StopMovingOrSizing RegisterEvent UnregisterEvent HookScript"):gmatch("%S+") do methods[op]=noop end
+for op in ("SetTexture SetTexCoord SetVertexColor SetFont SetFrameLevel SetToplevel EnableMouseWheel SetSize SetWidth SetHeight SetPoint ClearAllPoints SetAllPoints SetColorTexture SetFontObject SetJustifyH SetWordWrap SetTextColor SetFrameStrata SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetTextInsets SetAutoFocus SetFocus SetMaxLetters HighlightText ClearFocus StartMoving StopMovingOrSizing RegisterEvent UnregisterEvent HookScript"):gmatch("%S+") do methods[op]=noop end
 function methods:SetTexture(path) self.path=path end
 function methods:SetScript(key,fn) self.scripts[key]=fn end
 function methods:SetText(t) self.content=t end
@@ -84,7 +84,7 @@ end
 ItemRefTooltip=widget()
 function ItemRefTooltip:HookScript(key,fn) self.scripts[key]=fn end
 function ItemRefTooltip:GetItem() return "Drop",self.link end
-EZSimDB={undead=true}
+EZSimDB={undead=true,useSaved=true,savedRet={links={[16]="item:647:1900"},talents={Precision=2}}}
 local ns={}
 for path in io.lines("EZSim.toc") do
     if path:match("%.lua$") then assert(loadfile(path))("EZSim",ns) end
@@ -92,6 +92,9 @@ end
 local events=frames[1]
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 assert(#frames==1 and not events.scripts.OnUpdate)
+assert(ns.db.activeProfile=="Profile 1" and ns.Snapshot().talents.Precision==2)
+assert(not ns.db.savedRet and not ns.db.useSaved)
+ns.SelectProfile(nil)
 local commission=ns.Snapshot()
 assert(commission.gear[14].id==12846 and not commission.omitted)
 assert(#ns.Candidates(commission,"item:11815")==2)
@@ -121,7 +124,7 @@ C_ClassTalents.GetActiveConfigID=function() return 7 end
 SlashCmdList.EZSIM()
 assert(EZSimWindow.height==112)
 if skinTest then
-    assert(shells==1 and closes==1 and buttons==14 and ns.Theme.font=="TestFont")
+    assert(shells==1 and closes==1 and buttons==13 and ns.Theme.font=="TestFont")
     local before=#widgets
     accent=.9
     refresh()
@@ -290,8 +293,14 @@ drain()
 assert(ns.Cached("item:280206").index==16)
 -- Saving freezes the baseline while the player switches to a different spec.
 local live=ns.Build(ns.Snapshot())
-click("Save Ret")
-assert(ns.db.useSaved and ns.db.savedRet.links[16]=="item:647:1900")
+click("Save profile")
+local editor
+for _,w in ipairs(widgets) do
+    if w.scripts.OnEnterPressed then editor=w end
+end
+editor:SetText("  Raid Ret  ")
+editor.scripts.OnEnterPressed(editor)
+assert(ns.db.activeProfile=="Raid Ret" and ns.db.profiles["Raid Ret"].links[16]=="item:647:1900")
 equipped[16],equipped[17]="item:11684","item:99999999"
 C_ClassTalents.GetActiveConfigID=function() return nil end
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
@@ -304,19 +313,52 @@ events.scripts.OnEvent(events,"PLAYER_TALENT_UPDATE")
 events.scripts.OnEvent(events,"PLAYER_EQUIPMENT_CHANGED",16)
 drain()
 assert(ns.Cached("item:280206"))
+click("Profiles")
 click("Live")
 assert(not ns.Cached("item:280206") and not pcall(ns.Snapshot))
-local previous=ns.db.savedRet
-click("Save Ret")
-assert(ns.db.savedRet==previous and not ns.db.useSaved)
-click("Saved Ret")
+local previous=ns.db.profiles["Raid Ret"]
+click("Save profile")
+editor:SetText("raid ret")
+click("Save")
+assert(ns.db.profiles["Raid Ret"]==previous and not ns.db.activeProfile)
+click("Replace")
+assert(ns.db.profiles["Raid Ret"]==previous)
+click("Close")
+click("Profiles")
+click("Raid Ret")
 assert(ns.Snapshot().gear[16].id==647)
-click("Live")
-equipped[16],equipped[17]="item:647:1900",nil
+equipped[17]=nil
 C_ClassTalents.GetActiveConfigID=function() return 7 end
-click("Click again to replace Saved Ret")
-assert(ns.db.useSaved and ns.db.savedRet~=previous)
+click("Save profile")
+editor:SetText("Tank")
+click("Save")
+assert(ns.db.activeProfile=="Tank" and ns.Snapshot().gear[16].id==11684)
+click("Profiles")
+click("Rename")
+editor:SetText("Raid Ret")
+click("Apply")
+assert(ns.db.activeProfile=="Tank")
+editor:SetText("Dungeon")
+click("Apply")
+assert(ns.db.activeProfile=="Dungeon" and not ns.db.profiles.Tank)
+click("Profiles")
+click("Delete")
+click("Confirm")
+assert(not ns.db.profiles.Dungeon and not ns.db.activeProfile)
+assert(not ns.EditProfile("save","Live") and not ns.EditProfile("save","|cffffffff"))
+click("Save profile")
+editor:SetText("Raid Ret")
+click("Save")
+click("Replace")
+assert(ns.Snapshot().gear[16].id==11684 and previous~=ns.db.profiles["Raid Ret"])
+for i=1,7 do assert(ns.EditProfile("save","Build "..i)) end
+click("Profiles")
+click("<")
+click("Build 1")
+assert(ns.db.activeProfile=="Build 1")
+click("Profiles")
 click("Live")
+equipped[16]="item:647:1900"
 local rows={}
 for i=1,16 do rows[i]={link="item:13098",slot="Ring",delta=i,percent=i,ci=1} end
 ns.Finish({mode="bags",dps=500,rows=rows})
