@@ -7,6 +7,8 @@ local function proc(id,slot)
     end
     error("No special effect for "..id)
 end
+local spear=proc(12802,16)
+assert(spear.weapon and spear.crit==.04 and spear.chance==.05 and spear.icd==60 and spear.duration==20)
 local jom=proc(23570)
 assert(jom.ap==357.5 and jom.stats[15]==jom.ap and jom.duration==20 and jom.cd==120)
 local dragon=proc(10847,16)
@@ -54,6 +56,12 @@ print("Trinket spell crit, mana, tank damage shields and Diamond Flask passed")
 c=ns.Builds.Hunter
 c.preset,c.consumables,c.areas="self",false,{}
 for i,g in pairs(c.gear) do c.gear[i]=ns.Parse("item:"..g[1]..":"..g[2]) end
+local withSpear=ns.Build(c,16,ns.Parse("item:12802"))
+local effect=ns.Custom[12802]
+ns.Custom[12802]=nil
+local withoutProc=ns.Build(c,16,ns.Parse("item:12802"))
+ns.Custom[12802]=effect
+assert(withSpear.actions[1].crit==withoutProc.actions[1].crit,"Auto Shot cannot proc Darkspear")
 c.gear[8]=ns.Parse("item:226881")
 c.talents["Lone Wolf"]=nil
 local function petAmount(s)

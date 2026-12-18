@@ -34,6 +34,9 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     local main,off,bow=item(16),item(17),item(18)
     local hunter=class=="HUNTER"
     local cat,bear=model=="Feral Cat",model=="Feral Bear"
+    local rage=bear or class=="WARRIOR"
+    local energy=cat or class=="ROGUE"
+    local melee=energy or rage or model=="Enhancement" or class=="PALADIN"
     -- A held item can carry a nominal swing speed. Go GetOHWeapon skips it.
     local dual=not s.two and off and off[6]>0 and off[4]~=5 and (class=="ROGUE" or class=="WARRIOR")
     local shield=not s.two and off and off[4]==7
@@ -52,6 +55,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 up=((uses-1)*min(p.cd,p.duration)+min(p.duration,180-(uses-1)*p.cd))/180
             else
                 rate=p.ppm>0 and p.ppm/60 or p.chance/s.speed
+                if p.id==12802 and not melee then rate=0 end -- Ancestor's Vengeance needs melee hits.
                 if ns.LightningShieldProc[p.id] then
                     -- Trigger 13959 rolls on incoming attacks, not weapon swings.
                     rate=(model=="Prot Warrior" or model=="Protection") and .8*p.chance/2 or 0
@@ -211,8 +215,6 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         -- Thorium ammunition, Ancient Sinew quiver, Rapid Fire averaged over one use.
         swing=(swing+(s.rangedBonus or 0)+17.5*speed)*(1+pct("Ranged Weapon Specialization"))
     elseif not cat and not bear then swing=swing+(s.mainBonus or 0) end
-    local energy=cat or class=="ROGUE"
-    local rage=bear or class=="WARRIOR"
     s.pool=(energy or rage) and 100 or b.Mana+15*int-280+a[30]
     -- Expansive Mind increases the resource cap, not Intellect.
     if c.race=="Gnome" and (class=="MAGE" or class=="PRIEST" or class=="WARLOCK" or class=="WARRIOR") then
@@ -293,7 +295,6 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         d.passive=true
         return d
     end
-    local melee=energy or rage or model=="Enhancement" or class=="PALADIN"
     if melee and s.guardian then haste=haste*(1+s.guardian.meleeHaste) end
     if melee or hunter then
         local white=passive(hunter and "Auto Shot" or "White",swing,speed/haste)
@@ -815,6 +816,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         if rank("Swift Judgement")>0 then
             local swift=passive("Swift Judgement",judge.amount/s.magicTaken,60,true)
             swift.miss,swift.crit,swift.bonus=judge.miss,judge.crit,1
+            swift.seal,seal.swift=seal,swift
         end
         -- Eight single-target ticks of 12 base + 27 marked damage.
         local ground=spell(20924,9,8+delay)
@@ -906,7 +908,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         local trained=not c.bookHeroic
         local heroic=passive("Heroic Strike",swing+ranks[trained and 11567 or 25286][5][1],181)
         heroic.trigger,heroic.cost=true,15-rank("Improved Heroic Strike")+talentValue("Focused Rage")/10
-        if prot then heroic.missRefund=.8*heroic.cost end
+        heroic.missRefund=.8*heroic.cost
+        heroic.bonus=heroic.bonus+pct("Impale")
         s.actions[1].queue=heroic
         s.actions[1].threshold=prot and 20+.25*s.regen or 40
     else error("Unknown damage model") end
@@ -1294,7 +1297,10 @@ function ns.DamageFight(s,seed,totals)
             -- Ordinary swings, totems and scheduled procs have no resource or
             -- rotation side effects. Keep these out of the spell resolver.
             local landed
-            if d.simple then
+            if d.seal and time>=d.seal.ready then
+                -- Fury expired. A new seal wakes the off-GCD cast.
+                d.ready=181
+            elseif d.simple then
                 if time<sliceEnd and d.swing then
                     d.ready=time+swingDelay(d.cd,sliceEnd-time,s.sliceHaste)
                 else d.ready=time+d.cd end
@@ -1361,6 +1367,7 @@ function ns.DamageFight(s,seed,totals)
                     if d==s.maelstrom then stackCount=0 end
                     d.ready=time+d.cd
                     if d.untilTime and d.ready>=d.untilTime then d.ready=181 end
+                    if d.swift and d.swift.ready==181 then d.swift.ready=time end
                     gcd=time+d.lock
                     if time==0 and d.totemCast then gcd=0 end
                     if time<masteryEnd and d.masteryLock then gcd=time+d.masteryLock end

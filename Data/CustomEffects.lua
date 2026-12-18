@@ -16,6 +16,8 @@ ns.Guardians={[10725]={name="Battle Chicken",meleeHaste=.05*(180-7.5)/180,
 ns.SiphonHealth = {[14541]={ppm=1.9,damage=49*5}}
 ns.BlockDamage = {[18168]=30} -- Force Reactive Disk (22600)
 ns.Custom = {
+    -- Darkspear, 1314143 triggers 16939. Four points of physical and spell crit.
+    [12802] = {{.05,0,60,20,0,{[18]=56},0}},
     -- Blackhand's Breadth marks the target for +5% crit (spell 1318944).
     [13965] = {{0,0,0,20,300,{[18]=70},0}},
     [11815] = {{.01,0,2,0,0,{},0,1}}, -- Hand of Justice

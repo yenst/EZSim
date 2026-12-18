@@ -35,6 +35,9 @@ print("Protection Warrior trained and book ranks, rage, queue and Windfury passe
 c=ns.Builds["DPS Warrior"]
 c.preset,c.consumables,c.areas="self",false,{}
 for i,g in pairs(c.gear) do c.gear[i]=ns.Parse("item:"..g[1]..":"..g[2]) end
+local fury=actions()
+assert(fury["Heroic Strike"].missRefund==.8*fury["Heroic Strike"].cost)
+assert(fury["Heroic Strike"].bonus==fury.Bloodthirst.bonus)
 local shield=actions(17,18826)
 assert(not shield["Gear procs"] and not shield["Off hand"])
 for _,id in ipairs({10626,280023}) do

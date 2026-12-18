@@ -40,10 +40,15 @@ end
 local all,significant,correct,within=0,0,0,0
 local loaded,seen={},{}
 local counts,matches={0,0,0,0},{0,0,0,0}
+-- Keep the quick sample visible even when the longer check converges.
+local fights=arg[2]=="--strict" and 500 or 100
+local quickWithin,quickDirections=0,0
 local function average(s)
     local sum=0
     for i=1,100 do sum=sum+ns.Fight(s,i*104729+7919) end
-    return sum/100
+    local quick=sum/100
+    for i=101,fights do sum=sum+ns.Fight(s,i*104729+7919) end
+    return sum/fights,quick
 end
 local worst,example=0,""
 local upgrades,hits=0,0
@@ -56,12 +61,16 @@ for line in io.lines(arg[1]) do
     local slot=slots[tonumber(pos)]
     local old=loaded[name]
     if not old then
-        old={dps=average(ns.Build(c)),count=0,matched=0}
+        old={count=0,matched=0}
+        old.dps,old.quick=average(ns.Build(c))
         loaded[name]=old
     end
-    local nextDps=average(ns.Build(c,slot,ns.Parse("item:"..id)))
+    local nextDps,quick=average(ns.Build(c,slot,ns.Parse("item:"..id)))
     local ref=(swap-base)/base
     local predicted=nextDps/old.dps-1
+    if math.abs(quick/swap-1)<=.05 then quickWithin=quickWithin+1
+    else print("100-fight DPS mismatch",name,id,quick,swap) end
+    if math.abs(ref)>=.02 and (quick/old.quick-1)*ref>0 then quickDirections=quickDirections+1 end
     for i=1,4 do
         if math.abs(ref)>=i/100 then
             counts[i]=counts[i]+1
@@ -91,10 +100,12 @@ for name in pairs(ns.Builds) do
     assert(old.count==176 or (arg[2]~="--strict" and old.count==160),name.." incomplete swap fixture")
     print(name,old.matched,old.count)
 end
-print(("Worst absolute error %.1f%% (%s). Upgrades found %d/%d"):format(worst*100,example,hits,upgrades))
+print(("100 fights within 5%% %d/%d. Direction at >=2%% %d/%d"):format(quickWithin,all,quickDirections,counts[2]))
+print(("Worst absolute error %.2f%% (%s). Upgrades found %d/%d"):format(worst*100,example,hits,upgrades))
 print(("Within 5%% absolute DPS %d/%d. Direction correct for >=5%% changes %d/%d"):format(within,all,correct,significant))
 for i=1,4 do print(("Direction correct for >=%d%% changes %d/%d"):format(i,matches[i],counts[i])) end
 if arg[2]=="--strict" then
+    assert(quickDirections==counts[2],"Quick comparison direction mismatch at 2%")
     assert(all==2464 and within==all,"Absolute DPS outside the 5% swap tolerance")
     assert(counts[2]>0 and matches[2]==counts[2],"Incorrect direction for a change of at least 2%")
     assert(significant>0 and correct==significant,"Incorrect direction for a change of at least 5%")

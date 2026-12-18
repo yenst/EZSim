@@ -113,8 +113,11 @@ function ns.Fight(s,seed,totals)
     local extra,wf,grave,refresh,useCD = 0,0,0,0,0
     local windReady=0
     -- Judgement of the Crusader opens at 10 yards before the first damaging judgement.
+    local delay=.15+.20*((seed*69621)%M)/M
     local time,cast = 0,20/7
-    swing,ground,strike=cast,cast,cast
+    swing=cast
+    cast=max(swing,15/7+delay+1.5/(1+s.haste))
+    ground,strike=cast,cast
     judge=15/7+s.judgeCD
     local favor,oil,sealEnd=s.favor and 0 or 999,s.shadowOil and 0 or 999,30
     local oilSeed=((seed+137)*16807)%M
@@ -189,9 +192,9 @@ function ns.Fight(s,seed,totals)
                 if normal then
                     swing=time+speed/haste
                     if time>=untilStack then stacks=0 end
-                    if time>=gcd then
+                    if time>=gcd and (not twist or judge<=time+s.judgeCD-delay) then
                         local desired=primary
-                        if twist and stored==primary and stacks==3 and judge>=time+1.5/haste and judge<=time+s.judgeCD-.25 then desired=other end
+                        if twist and stored==primary and stacks==3 and judge>=time+1.5/haste then desired=other end
                         -- A non-twisting Shock build refreshes with ten seconds left.
                         local due=sealEnd-time<=(s.shock and 10 or speed/haste)
                         local cost=desired==3 and s.sealCost or s.otherSealCost
@@ -219,7 +222,7 @@ function ns.Fight(s,seed,totals)
                     weaponHits,equipHits,racialHits=1,1,1
 
                     local copies,echo=0,stored
-                    if twist and normal then
+                    if twist and normal and time<sealEnd then
                         if stored~=seal then copies,stacks,stored=stacks,0,seal end
                         if stacks<3 then stacks=stacks+1 end
                         untilStack=time+15

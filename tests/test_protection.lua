@@ -27,3 +27,21 @@ for i,g in pairs(c.gear) do c.gear[i]=ns.Parse("item:"..g[1]..":"..g[2]) end
 assert(actions().Rend and actions()["Shield Slam"])
 assert(not actions(17,18425).Rend and not actions(16,9475).Rend)
 print("Protection Warrior Shield Slam delay check passed")
+
+-- No Fury means no Swift Judgement, even if its own cooldown is clear.
+local p=ns.Builds.Protection
+p.talents["Swift Judgement"]=1
+local s=ns.Build(p,17,ns.Parse("item:272686"))
+local swift
+for i,name in ipairs(s.sources) do if name=="Swift Judgement" then swift=i end end
+assert(s.actions[swift].seal.swift==s.actions[swift])
+s.regen,s.rest,s.start=0,0,0
+local empty={}
+ns.Fight(s,42,empty)
+assert(not empty[swift])
+s.start=200
+local active={}
+ns.Fight(s,42,active)
+assert(active[swift] and active[swift]>0)
+assert(active[swift]*180<=s.actions[swift].amount*2+.00001)
+print("Swift Judgement requires an active seal and resumes on recast")
