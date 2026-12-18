@@ -157,6 +157,31 @@ test("lazy frame creation and zero idle overhead", function()
     assert_eq(env:frame():EventCount(), 0, "events unregistered when idle")
 end)
 
+test("speed budgets and optional frame measurements",function()
+    for key,steps in pairs({eco=3,balanced=7,fast=15}) do
+        local env=newEnv()
+        local ns=env.ns
+        ns.db={speed=key,monitor=true}
+        local count=0
+        ns.Schedule(function()
+            for i=1,20 do
+                env.nowMs=env.nowMs+.101
+                count=i
+                ns.Checkpoint()
+            end
+        end)
+        env:tick(10)
+        assert_eq(count,steps,key)
+        assert_eq(ns.livePerformance.frames,1)
+        while env:tick(10) do end
+        assert_true(math.abs(ns.lastPerformance.total-2.02)<.00001)
+        assert_eq(ns.livePerformance,nil)
+        ns.Schedule(function() end)
+        ns.Stop()
+        assert_eq(ns.livePerformance,nil)
+    end
+end)
+
 test("time-sliced execution yields on deadline via Checkpoint", function()
     local env = newEnv()
     env.ns.SCHEDULER_BUDGET_MS = 2.5

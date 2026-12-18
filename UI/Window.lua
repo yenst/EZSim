@@ -178,12 +178,29 @@ local function paintButton(btn)
     btn.rule:SetShown(btn.selected and not btn.primary)
 end
 
+local function performanceText(m)
+    return format("%s  ·  %.0f ms work over %d frames\n%.2f ms average  ·  %.2f ms peak per frame",
+        m.speed,m.total,m.frames,m.total/m.frames,m.peak)
+end
+
 local function showButtonTip(btn)
     if not btn.tip then return end
     GameTooltip:SetOwner(btn,"ANCHOR_TOP")
     local suffix = btn.toggle and (btn.selected and "  ·  On" or "  ·  Off") or ""
     GameTooltip:SetText(btn.tip..suffix)
     if btn.reason then GameTooltip:AddLine(btn.reason,1,1,1,true) end
+    if btn==ui.monitor and ns.db.monitor then
+        local m=ns.lastPerformance
+        if m then GameTooltip:AddLine(performanceText(m),1,1,1,true) end
+        -- Memory accounting touches all addons. Refresh only on explicit hover.
+        local refresh=C_AddOns and C_AddOns.UpdateAddOnMemoryUsage or UpdateAddOnMemoryUsage
+        local read=C_AddOns and C_AddOns.GetAddOnMemoryUsage or GetAddOnMemoryUsage
+        if read then
+            if refresh then refresh() end
+            local kb=read(ns.ADDON)
+            if kb then GameTooltip:AddLine(format("%.2f MiB addon memory",kb/1024),1,1,1) end
+        end
+    end
     local saved=ns.profiles[btn.profile]
     if saved then
         local spec=ns.ProfileSpec(saved)
@@ -323,7 +340,7 @@ local function renderOptions()
     ui.generalTab:SetDisabled(state.running)
     ui.resultsTab:SetDisabled(not state.result or state.running)
     local editing=state.expanded
-    local y=state.general and (editing and -78 or -110) or -82
+    local y=state.general and (editing and -78 or -142) or -82
     ui.divider:ClearAllPoints()
     ui.divider:SetPoint("TOPLEFT",PAD,y)
     ui.divider:SetPoint("TOPRIGHT",-PAD,y)
@@ -343,6 +360,12 @@ local function renderOptions()
     ui.source:SetSelected(state.picking or ns.db.activeProfile~=nil)
     ui.source:SetDisabled(state.running)
     ui.save:SetDisabled(state.running)
+    for key,btn in pairs(ui.speeds) do
+        btn:SetSelected(key==ns.db.speed)
+        btn:SetDisabled(state.running)
+    end
+    ui.monitor:SetSelected(ns.db.monitor)
+    ui.monitor:SetDisabled(state.running or not debugprofilestop)
     local preset, consumables = currentConfig()
     for key, btn in pairs(ui.presetBtns) do
         btn:SetSelected(key == preset)
@@ -401,7 +424,9 @@ local function renderStatus()
             ui.progress.text:SetText("Paused in combat")
         else
             ui.progress.fill:SetColorTexture(Theme.accent[1], Theme.accent[2], Theme.accent[3], 0.75)
-            ui.progress.text:SetText(format("Simulating   %d%%", frac*100))
+            local m=ns.livePerformance
+            local extra=m and m.frames>0 and format("   ·   %.2f ms/frame",m.total/m.frames) or ""
+            ui.progress.text:SetText(format("Simulating   %d%%",frac*100)..extra)
         end
     elseif state.err then
         ui.status:SetTextColor(unpack(Theme.bad))
@@ -630,6 +655,9 @@ local function renderResults()
     ui.hMode:SetText(state.stale and ("Previous  ·  "..r.source.."  ·  "..r.preset) or label)
     ui.resultInfo.tip=label.."  ·  "..r.source
     ui.resultInfo.reason=r.setup
+    if r.performance and ns.db.monitor then
+        ui.resultInfo.reason=r.setup.."\n"..performanceText(r.performance)
+    end
 
     local y = -34
     if r.mode=="equipped" and state.view~="bags" then
@@ -673,7 +701,7 @@ local function render()
     if ui and not state.minimized then
         local h=82
         if state.general then
-            h=178
+            h=210
             if state.expanded then h=88+ui.panel:GetHeight()+PAD end
         elseif state.running or state.err then
             h=state.err and 142 or 122
@@ -970,12 +998,33 @@ local function createWindow()
     field(settings,"Loadout",12)
     field(settings,"Buffs",44)
     field(form,"Compare",76)
-    field(form,"Reports",120)
+    field(form,"Speed",108)
+    ui.speeds={}
+    local widthsBySpeed={eco=98,balanced=136,fast=98}
+    local offset=PAD+72
+    for _,key in ipairs({"eco","balanced","fast"}) do
+        local mode=ns.Speeds[key]
+        local btn=button(form,mode.label,widthsBySpeed[key],24,function()
+            ns.db.speed=key
+            renderOptions()
+        end,key,mode.label)
+        btn.reason=format("Targets %g%% of frame time, up to %g ms.\nSame fight count and accuracy.",mode.percent,mode.cap)
+        btn:SetPoint("TOPLEFT",offset,-108)
+        ui.speeds[key]=btn
+        offset=offset+widthsBySpeed[key]+2
+    end
+    ui.monitor=button(form,"",36,24,function()
+        ns.db.monitor=not ns.db.monitor
+        renderOptions()
+    end,"monitor","Performance monitor")
+    ui.monitor:SetPoint("TOPRIGHT",-PAD,-108)
+    ui.monitor.reason=debugprofilestop and "Track simulation time per frame. Hover here after a run for details." or "Timing unavailable on this client."
+    field(form,"Reports",152)
     ui.options,ui.views={},{}
     local widths={damage=88,buffs=94,bags=112,consumes=142}
     for i,report in ipairs(reports) do
         local key,label,icon=unpack(report)
-        local opt=makeCheck(form,label,PAD+72+(i-1)%2*108,120+floor((i-1)/2)*24,i%2==1 and 108 or 148)
+        local opt=makeCheck(form,label,PAD+72+(i-1)%2*108,152+floor((i-1)/2)*24,i%2==1 and 108 or 148)
         opt.tip,opt.toggle=label,true
         opt:SetScript("OnClick",function(self)
             if self.disabled then return end
@@ -994,7 +1043,7 @@ local function createWindow()
         for key,opt in pairs(ui.options) do plan[key]=opt.selected end
         startRun("plan",nil,plan)
     end,"run")
-    ui.run:SetPoint("TOPRIGHT",-PAD,-120)
+    ui.run:SetPoint("TOPRIGHT",-PAD,-152)
     ui.heading=text(body,13,Theme.text)
     ui.heading:SetPoint("TOPLEFT",PAD,-17)
     ui.nextRun=text(body,11,Theme.muted)

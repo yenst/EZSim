@@ -14,7 +14,13 @@ local InCombatLockdown = InCombatLockdown
 local debugprofilestop = debugprofilestop
 local GetTime = GetTime
 
-local DEFAULT_BUDGET_MS = .95
+-- Budget is a target. An individual fight can finish past the deadline.
+ns.Speeds={
+    eco={label="Eco",percent=3,cap=.5},
+    balanced={label="Balanced",percent=6.5,cap=.95},
+    fast={label="Fast",percent=15,cap=2},
+}
+local speed,monitor
 
 local getTimeMs
 if debugprofilestop then
@@ -76,6 +82,7 @@ local function unregisterEvents()
 end
 
 local function clearJob()
+    monitor,ns.livePerformance=nil,nil
     activeCo = nil
     activeComplete = nil
     activePauseChanged = nil
@@ -141,11 +148,9 @@ onUpdate = function(_, elapsed)
 
     local budget = ns.SCHEDULER_BUDGET_MS
     if type(budget) ~= "number" or budget < 0 then
-        -- Default to 6.5% of the previous frame, capped even after a hitch.
-        -- Explicit budgets are useful for deterministic tests.
-        budget = DEFAULT_BUDGET_MS
+        budget=speed.cap
         if elapsed and elapsed>0 then
-            budget = math.min(budget, elapsed*65)
+            budget=math.min(budget,elapsed*speed.percent*10)
         end
     end
     sliceStart = getTimeMs()
@@ -160,6 +165,12 @@ onUpdate = function(_, elapsed)
         return
     end
 
+    if monitor then
+        local ms=math.max(0,getTimeMs()-sliceStart)
+        monitor.frames=monitor.frames+1
+        monitor.total=monitor.total+ms
+        monitor.peak=math.max(monitor.peak,ms)
+    end
     if not ok then
         local complete = activeComplete
         clearJob()
@@ -170,6 +181,10 @@ onUpdate = function(_, elapsed)
     end
 
     if coroutine_status(co) == "dead" then
+        if monitor then
+            ns.lastPerformance=monitor
+            if type(res)=="table" then res.performance=monitor end
+        end
         local complete = activeComplete
         clearJob()
         if complete then
@@ -189,6 +204,12 @@ function ns.Schedule(work, complete, pauseChanged)
 
     ensureFrame()
 
+    local db=ns.db or {}
+    speed=ns.Speeds[db.speed] or ns.Speeds.balanced
+    if db.monitor and debugprofilestop then
+        monitor={speed=speed.label,frames=0,total=0,peak=0}
+        ns.livePerformance=monitor
+    end
     activeCo = coroutine_create(work)
     activeComplete = complete
     activePauseChanged = pauseChanged

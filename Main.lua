@@ -286,6 +286,8 @@ events:SetScript("OnEvent",function(self,event,addon)
         if addon~=name then return end
         self:UnregisterEvent(event)
         local db=EZSimDB or {}
+        if not ns.Speeds[db.speed] then db.speed="balanced" end
+        db.monitor=db.monitor==true
         db.preset=db.preset or "raid"
         db.reports=db.reports or {damage=true}
         if not loadProfiles(db) then self:RegisterEvent("PLAYER_LOGIN") end

@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/ezsim-snow-leopard.png" width="128" alt="EZSim snow leopard"></p>
+<p align="center"><img src="assets/ezsim-snow-leopard-v2.png" width="128" alt="EZSim snow leopard"></p>
 
 # EZSim
 
@@ -37,7 +37,19 @@ Choose one or more **Reports** and press **Run sim**. Damage starts selected. Ea
 - Click **–** to keep a small status strip. Click **+** or use **/ezsim** to restore. Closing the window also leaves the job running. Combat pauses it. Gear and talent changes cancel stale Live work.
 - Assign **Quick-sim hovered item** in Key Bindings for an explicit 100-fight comparison. Normal hover reads cached results only.
 
-The scan runs in the game thread. The scheduler targets 6.5% of the previous frame time, capped at 0.95 ms, and checks between fights and bag slots. One fight, garbage collection or UI work can overshoot. No simulation OnUpdate runs while idle or paused. Actual client FPS remains unverified.
+### Speed and monitoring
+
+On **General**, choose a speed for this character. All three use the same fight count and seeds. Each mode limits how much of the previous frame time the simulator aims to use.
+
+| Speed | Frame budget | Maximum target |
+| --- | ---: | ---: |
+| Eco (leaf) | 3% | 0.50 ms |
+| Balanced (gauge, default) | 6.5% | 0.95 ms |
+| Fast (lightning) | 15% | 2.00 ms |
+
+Click the **pulse** icon to enable timing for future runs. The progress bar shows average simulation milliseconds per active frame. Hover the pulse for the last measured run’s total, average and peak time, plus current addon memory when the client supports it. Hover the Results summary for that result’s timings. Measurements exclude paused frames and rendering. Memory is refreshed only on hover.
+
+The scan runs in the game thread. The scheduler checks between fights and bag slots. One fight, garbage collection or UI work can overshoot. No simulation OnUpdate runs while idle or paused. Actual client FPS remains unverified.
 
 ## Profiles
 

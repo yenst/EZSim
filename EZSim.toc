@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: |cfff0b846EZSim|r
 ## Notes: On-demand level 60 DPS gear estimates (alpha)
-## Version: 0.9.1
+## Version: 0.9.2
 ## Author: yenst
 ## SavedVariables: EZSimAccount
 ## SavedVariablesPerCharacter: EZSimDB

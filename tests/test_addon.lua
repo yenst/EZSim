@@ -140,9 +140,9 @@ local ok,msg=pcall(ns.Snapshot)
 assert(not ok and msg:find("talents"),"missing config must explain why the sim stopped")
 C_ClassTalents.GetActiveConfigID=function() return 7 end
 SlashCmdList.EZSIM()
-assert(EZSimWindow.height==208)
+assert(EZSimWindow.height==240)
 if skinTest then
-    assert(shells==1 and closes==1 and buttons==15 and ns.Theme.font=="TestFont")
+    assert(shells==1 and closes==1 and buttons==19 and ns.Theme.font=="TestFont")
     local before=#widgets
     accent=.9
     refresh()
@@ -169,6 +169,15 @@ local function checkIcon(tip,icon)
     end
     error(tip)
 end
+assert(ns.db.speed=="balanced" and not ns.db.monitor)
+for _,key in ipairs({"Eco","Fast","Balanced"}) do
+    checkIcon(key,key:lower())
+    click(key)
+    assert(ns.db.speed==key:lower())
+end
+checkIcon("Performance monitor","monitor")
+click("Performance monitor")
+assert(ns.db.monitor)
 for label,detail in pairs({Raid="3,360 armor",Party="185 attack power",Self="without group buffs"}) do
     local found=false
     for _,btn in ipairs(widgets) do
@@ -204,7 +213,7 @@ click("Night")
 click("Ogre")
 assert(ns.db.family==11 and ns.db.areas[12] and not ns.db.areas[11] and snapshot.areas[11])
 click("Done")
-assert(EZSimWindow.height==208)
+assert(EZSimWindow.height==240)
 click("Encounter")
 assert(#widgets==created)
 click("Demon")
@@ -221,7 +230,7 @@ assert(ns.Snapshot().consumables==false)
 click("Consumables")
 click("Damage")
 click("Run sim")
-assert(EZSimWindow.height==208 and not ns.db.reports.damage)
+assert(EZSimWindow.height==240 and not ns.db.reports.damage)
 click("Consumable gains")
 click("Run sim")
 assert(EZSimWindow.height==152)
@@ -240,6 +249,26 @@ local function drain()
     end
 end
 drain()
+assert(ns.lastPerformance and ns.lastPerformance.total>0 and ns.lastPerformance.frames>0)
+assert(not ns.livePerformance)
+local reads=0
+function GetAddOnMemoryUsage(name)
+    assert(name=="EZSim")
+    reads=reads+1
+    return 2048
+end
+click("General")
+for _,btn in ipairs(widgets) do
+    if btn.tip=="Performance monitor" then
+        btn.scripts.OnEnter(btn)
+        assert(GameTooltip.line:find("2.00 MiB",1,true))
+        btn.scripts.OnLeave(btn)
+    end
+end
+assert(reads==1)
+click("Performance monitor")
+click("Results")
+assert(not ns.db.monitor)
 assert(EZSimWindow.height==202+#ns.Consumes*22)
 click("General")
 click("Damage")
@@ -288,9 +317,9 @@ drain()
 assert(EZSimWindow.height>190)
 local damageHeight=EZSimWindow.height
 click("General")
-assert(EZSimWindow.height==208)
+assert(EZSimWindow.height==240)
 click("Profiles")
-assert(EZSimWindow.height==208)
+assert(EZSimWindow.height==240)
 local menu
 for _,w in ipairs(frames) do
     if w.parent and w.parent.tip=="Profiles" and w.scripts.OnEvent then menu=w end
@@ -301,7 +330,7 @@ menu.scripts.OnEvent(menu,"GLOBAL_MOUSE_DOWN")
 assert(visible(menu))
 menu.hovered=false
 menu.scripts.OnEvent(menu,"GLOBAL_MOUSE_DOWN")
-assert(not visible(menu) and EZSimWindow.height==208)
+assert(not visible(menu) and EZSimWindow.height==240)
 click("Profiles")
 click("Profiles")
 click("Results")
@@ -460,7 +489,7 @@ for _,f in ipairs(frames) do
     if f.scripts.OnMouseWheel then f.scripts.OnMouseWheel(f,-1) end
 end
 ns.ResetView()
-assert(EZSimWindow.height==208)
+assert(EZSimWindow.height==240)
 function GameTooltip:GetItem() return "Ring","item:13098" end
 GameTooltip.line=nil
 GameTooltip:Show()
