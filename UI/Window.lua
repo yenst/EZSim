@@ -31,6 +31,7 @@ local WINDOW_NAME = "EZSimWindow"
 local WIDTH, HEIGHT = 472, 434
 local PAD = 12
 local TITLE_BAR = 30
+local ACTION_GAP = 34
 local ROW_HEIGHT = 24
 local BAR_HEIGHT = 20
 local BAR_GAP = 2
@@ -274,6 +275,12 @@ local function renderOptions()
     end
     ui.undead:SetChecked(undead)
     ui.consumables:SetChecked(consumables)
+    local equipped=state.result and state.result.mode=="equipped" and not state.err
+    for key,btn in pairs(ui.gains) do
+        btn:SetDisabled(state.running or (key=="buffs" and preset=="self")
+            or (key=="consumes" and not consumables))
+        btn:SetSelected(state.pendingMode==key or (not state.running and equipped and state.view==key))
+    end
 end
 
 local function renderStatus()
@@ -446,15 +453,12 @@ local function layoutBars(r, y)
         end
         sort(entries, function(a, b) return a.dps > b.dps end)
     end
-    for key,btn in pairs(ui.tabs) do
-        btn:SetSelected(state.view==key)
-        btn:SetDisabled((key=="buffs" and r.profile.preset=="self")
-            or (key=="consumes" and not r.profile.consumables))
-        btn:Show()
+    if tab then
+        ui.damage:Show()
+        ui.barsTitle:SetText(format("%+.1f DPS  ±%.1f",tab.total,tab.ci))
+        ui.barsTitle:Show()
+        y=y-30
     end
-    ui.barsTitle:SetText(tab and format("%+.1f DPS  ±%.1f",tab.total,tab.ci) or "")
-    ui.barsTitle:Show()
-    y=y-30
 
     local resultsW, resultsH = resultsSize()
     local space = resultsH + y
@@ -499,7 +503,7 @@ local function renderResults()
     for i = 1, MAX_ROWS do
         ui.rows[i]:Hide()
     end
-    for _,btn in pairs(ui.tabs) do btn:Hide() end
+    ui.damage:Hide()
     ui.barsTitle:Hide()
     ui.rowsTitle:Hide()
 
@@ -564,11 +568,11 @@ local function render()
                 local count=0
                 if tab then count=#tab.entries
                 else for _ in pairs(r.breakdown) do count=count+1 end end
-                content=30-SECTION_TITLE+count*(BAR_HEIGHT+BAR_GAP)
+                content=(tab and 30 or 0)-SECTION_TITLE+count*(BAR_HEIGHT+BAR_GAP)
             end
             h=94+34+SECTION_TITLE+content+PAD+2
         end
-        ui.frame:SetHeight(TITLE_BAR+h)
+        ui.frame:SetHeight(TITLE_BAR+ACTION_GAP+h)
     end
     if not ui or not ui.frame:IsShown() or state.minimized then
         return
@@ -754,14 +758,33 @@ local function createWindow()
     end, "run")
     ui.btnEquipped:SetPoint("TOPLEFT", PAD, -12)
 
-    ui.btnBags = button(body, "Scan Bags", 108, 28, function()
+    ui.gains={}
+    local function gainButton(key,label,anchor,width)
+        local btn=button(body,label,width,28,function()
+            local r=state.result
+            if r and r.mode=="equipped" and r[key] then
+                state.err=nil
+                state.view=key
+                render()
+            else
+                startRun(key)
+            end
+        end)
+        btn:SetPoint("LEFT",anchor,"RIGHT",6,0)
+        ui.gains[key]=btn
+        return btn
+    end
+    local buffsButton=gainButton("buffs","Buff gains",ui.btnEquipped,132)
+    gainButton("consumes","Consumable gains",buffsButton,177)
+
+    ui.btnBags = button(body, "Scan Bags", 127, 28, function()
         startRun("bags")
     end, "bag")
-    ui.btnBags:SetPoint("LEFT", ui.btnEquipped, "RIGHT", 6, 0)
+    ui.btnBags:SetPoint("TOPLEFT", PAD, -12-ACTION_GAP)
 
     local compare = boxed(body, Theme.input, Theme.borderControl)
     compare:SetPoint("TOPLEFT", ui.btnBags, "TOPRIGHT", 8, 0)
-    compare:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, -12)
+    compare:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, -12-ACTION_GAP)
     compare:SetHeight(28)
     glyph(compare,"compare",14,Theme.muted):SetPoint("LEFT",9,0)
 
@@ -795,7 +818,7 @@ local function createWindow()
 
     -- Options row
     local buffs = text(body, 11, Theme.muted)
-    buffs:SetPoint("TOPLEFT", PAD, -56)
+    buffs:SetPoint("TOPLEFT", PAD, -56-ACTION_GAP)
     buffs:SetText("Buffs")
 
     local anchor = buffs
@@ -813,7 +836,7 @@ local function createWindow()
         local preset, undead, consumables = currentConfig()
         setConfig(preset, not undead, consumables)
     end)
-    ui.undead:SetPoint("TOPRIGHT",body,"TOPRIGHT",-PAD,-50)
+    ui.undead:SetPoint("TOPRIGHT",body,"TOPRIGHT",-PAD,-50-ACTION_GAP)
     ui.consumables = check(body, "Consumables", function()
         local preset, undead, consumables = currentConfig()
         setConfig(preset, undead, not consumables)
@@ -825,21 +848,21 @@ local function createWindow()
     ui.divider=divider
     divider:SetColorTexture(unpack(Theme.hairline))
     divider:SetHeight(1)
-    divider:SetPoint("TOPLEFT", PAD, -82)
-    divider:SetPoint("TOPRIGHT", -PAD, -82)
+    divider:SetPoint("TOPLEFT", PAD, -82-ACTION_GAP)
+    divider:SetPoint("TOPRIGHT", -PAD, -82-ACTION_GAP)
 
     -- Status row: idle hint / error, or progress bar + cancel
     ui.status = text(body, 11, Theme.muted)
-    ui.status:SetPoint("TOPLEFT", PAD, -94)
+    ui.status:SetPoint("TOPLEFT", PAD, -94-ACTION_GAP)
     ui.status:SetWidth(WIDTH-2*PAD)
     ui.status:SetWordWrap(true)
 
     ui.cancel = button(body, "Cancel", 62, 18, cancelRun)
-    ui.cancel:SetPoint("TOPRIGHT", -PAD, -92)
+    ui.cancel:SetPoint("TOPRIGHT", -PAD, -92-ACTION_GAP)
     ui.cancel:Hide()
 
     local progress = boxed(body, Theme.input, Theme.borderControl)
-    progress:SetPoint("TOPLEFT", PAD, -92)
+    progress:SetPoint("TOPLEFT", PAD, -92-ACTION_GAP)
     progress:SetPoint("TOPRIGHT", ui.cancel, "TOPLEFT", -8, 0)
     progress:SetHeight(18)
     progress.fill = progress:CreateTexture(nil, "ARTWORK")
@@ -853,7 +876,7 @@ local function createWindow()
 
     -- Results area
     local results = CreateFrame("Frame", nil, body)
-    results:SetPoint("TOPLEFT", PAD, -94)
+    results:SetPoint("TOPLEFT", PAD, -94-ACTION_GAP)
     results:SetPoint("BOTTOMRIGHT", -PAD, PAD)
     results:EnableMouseWheel(true)
     results:SetScript("OnMouseWheel", function(_, delta)
@@ -870,23 +893,11 @@ local function createWindow()
     ui.hMode = text(results, 11, Theme.muted, "RIGHT")
     ui.hMode:SetPoint("TOPRIGHT", 0, -4)
 
-    ui.tabs={}
-    local function tab(key,label,x,width)
-        local btn=button(results,label,width,22,function()
-            if state.running or not state.result then return end
-            if key=="damage" or state.result[key] then
-                state.view=key
-                render()
-            else
-                startRun(key)
-            end
-        end)
-        btn:SetPoint("TOPLEFT",x,-34)
-        ui.tabs[key]=btn
-    end
-    tab("damage","Damage",0,76)
-    tab("buffs","Buff gains",79,92)
-    tab("consumes","Consumable gains",174,124)
+    ui.damage=button(results,"Damage",76,22,function()
+        state.view="damage"
+        render()
+    end)
+    ui.damage:SetPoint("TOPLEFT",0,-34)
     ui.barsTitle = text(results, 11, Theme.accent,"RIGHT")
     ui.barsTitle:SetPoint("TOPRIGHT",0,-39)
     ui.rowsTitle = text(results, 11, Theme.muted)

@@ -13,8 +13,8 @@ Open **/ezsim** or the addon compartment. Choose **Raid**, **Party** or **Self**
 Settings are saved per character. On first load, Consumables starts on for Raid and off for Party or Self. Changing presets after that keeps your choice. Changing any simulation setting clears previous results and cached comparisons.
 
 - **Sim Equipped** runs 500 fights of 180 seconds and shows damage by source.
-- Select **Buff gains** or **Consumable gains** after Sim Equipped to test the active effects. Each tab runs on demand and stays available until the result changes. Raid has 13 effects, Party has three groups and Self has no external buffs. Consumables covers 11 static bonuses.
-- Each row shows the DPS change from including one effect while keeping everything else active. The number beside the tabs compares the whole category on and off. Effects interact, so the rows and category totals can overlap. The ± values estimate 95% confidence intervals from paired fights.
+- Select **Buff gains** or **Consumable gains** directly from the top row. EZSim includes the equipped baseline automatically and reuses it across both analyses. Select **Damage** to view the baseline. Completed analyses reopen instantly until the result changes. Raid has 13 effects, Party has three groups and Self has no external buffs. Consumables covers 11 static bonuses.
+- Each row shows the DPS change from including one effect while keeping everything else active. The number beside Damage compares the whole category on and off. Effects interact, so the rows and category totals can overlap. The ± values estimate 95% confidence intervals from paired fights.
 - **Scan Bags** tests single swaps, including both ring and trinket positions. Hover rows for set changes. Gold deltas overlap zero at the displayed confidence level.
 - Drop or paste an item, Shift-click it with the panel open, or use **/ezsim** followed by its link.
 - Click **–** to keep a small status strip. Click **+** or use **/ezsim** to restore. Closing the window also leaves the job running. Combat pauses it. Gear and talent changes cancel stale work.

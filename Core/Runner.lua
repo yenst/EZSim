@@ -61,13 +61,24 @@ end
 
 -- Compare each omission against the same equipped fights, including their seeds.
 -- Publish only completed tabs so cancellation leaves the previous view intact.
-function ns.MeasureGains(result,mode,progress)
-    local c,baseline=result.profile,result.baseline
-    local buffs=mode=="buffs"
+local function activeEffects(c,mode)
     local effects
-    if buffs then effects=ns.BuffEffects[c.preset]
+    if mode=="buffs" then effects=ns.BuffEffects[c.preset]
     elseif mode=="consumes" and c.consumables then effects=ns.Consumes end
     assert(effects,"Select an active buff or consumable preset.")
+    return effects
+end
+
+-- A direct request includes the equipped fights in the same progress bar.
+function ns.RunGains(c,mode,cap,progress)
+    local total=(#activeEffects(c,mode)+2)*cap
+    local result=ns.Run(c,"equipped",{},cap,function(i) progress(i,total) end)
+    return ns.MeasureGains(result,mode,function(i) progress(cap+i,total) end)
+end
+
+function ns.MeasureGains(result,mode,progress)
+    local c,baseline=result.profile,result.baseline
+    local effects=activeEffects(c,mode)
     local n=#baseline
     local function measure(s,index)
         local mean,m2=0,0
@@ -83,7 +94,7 @@ function ns.MeasureGains(result,mode,progress)
     end
     local without={}
     for k,v in pairs(c) do without[k]=v end
-    if buffs then without.preset="self" else without.consumables=false end
+    if mode=="buffs" then without.preset="self" else without.consumables=false end
     local tab={entries={}}
     tab.total,tab.ci=measure(ns.Build(without),0)
     for i,e in ipairs(effects) do

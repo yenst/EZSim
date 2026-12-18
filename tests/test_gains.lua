@@ -16,6 +16,17 @@ for _,preset in ipairs({"raid","party","self"}) do
             end)
             local tab=result[mode]
             assert(progress==100*(#tab.entries+1))
+            local total=progress+100
+            progress=0
+            local direct=ns.RunGains(c,mode,100,function(i,n)
+                assert(n==total and i>progress and i<=n)
+                progress=i
+            end)
+            assert(progress==total and direct.dps==result.dps)
+            assert(direct[mode].total==tab.total)
+            for i,e in ipairs(tab.entries) do
+                assert(direct[mode].entries[i].dps==e.dps)
+            end
             local off=ns.Profile(false,preset,"Undead")
             off.consumables=mode=="buffs"
             if mode=="buffs" then off.preset="self" end

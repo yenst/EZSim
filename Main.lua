@@ -103,7 +103,8 @@ function ns.Start(mode,link,equipped)
     running,done,total,last=true,0,1,GetTime()
     ns.Progress(done,total,false)
     ns.Schedule(function()
-        if mode=="buffs" or mode=="consumes" then
+        local gains=mode=="buffs" or mode=="consumes"
+        if gains and equipped and equipped.mode=="equipped" then
             return ns.MeasureGains(equipped,mode,progress)
         end
         local c=ns.Snapshot()
@@ -113,6 +114,9 @@ function ns.Start(mode,link,equipped)
                 if c.omitted[i] then slots[#slots+1]=c.omitted[i] end
             end
             print("EZSim – Partial estimate. Skipped gear and swaps for "..table.concat(slots,", ")..".")
+        end
+        if gains then
+            return ns.RunGains(c,mode,ns.db.cap,progress)
         end
         local list=mode=="equipped" and {} or ns.Candidates(c,link)
         return ns.Run(c,mode,list,ns.db.cap,progress)
