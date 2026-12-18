@@ -1,5 +1,7 @@
 # EZSim 0.9.8
 
+- Include Pendulum of Doom and Aegis of the Scarlet Commander. Apply Fatal Wound bonuses on six weapons in the last quarter of the fight.
+
 - Simulate Fire Brand and Shadow Brand Warlocks, including pet attacks, Demonic Brand charges and execute-phase Soul Fire.
 - Include free Cat shifts from Rune of Metamorphosis and incoming swing slows from Frostguard and Fang of the Crystal Spider.
 

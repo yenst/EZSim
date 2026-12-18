@@ -102,7 +102,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 end
             end
             -- Melee PPM effects roll on each eligible landed strike.
-            if (dual or model=="Enhancement") and p.id==22321 then lash=p.damage*p.ppm/60
+            if ns.FatalWound[p.id] then
+                -- Resolve per landed hit from the weapon's own hand.
+                if p.weapon then s.fatalMain=p elseif dual then s.fatalOff=p end
+            elseif (dual or model=="Enhancement") and p.id==22321 then lash=p.damage*p.ppm/60
             elseif dual and p.id==278461 then sky=p.damage*p.ppm/60
             else procDPS=procDPS+rate*p.damage end
         end
@@ -958,10 +961,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         -- duration, so running out of mana also interrupts seal damage.
         local seal=attack("Seal of Fury",(fury[1]+fury[2]*(sp+a[9]))*(1+pct("Improved Seals"))*30*sealRate,30,200,0,true)
         seal.miss,seal.crit,seal.dot=0,meleeCrit,30
-        local secondary=slot==17 and replacement or c.gear[17]
-        local disk=shield and ns.BlockDamage[secondary.id]
         s.blockRate=blocks
-        if disk then passive("Force Reactive Disk",disk,1/blocks,true) end
         local siphon=ns.SiphonHealth[mh.id]
         if siphon then
             local rate=siphon.ppm/60*speed*sealRate
@@ -1171,6 +1171,17 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         end
     end
     if s.blockProc then s.spike=(s.spike or 0)+s.blockProc end
+    if shield and (model=="Protection" or model=="Prot Warrior") then
+        local secondary=slot==17 and replacement or c.gear[17]
+        local damage=ns.BlockDamage[secondary.id]
+        if damage then
+            local aegis=secondary.id==7726
+            local name=aegis and "Scarlet Retribution" or "Force Reactive Disk"
+            if aegis then ns.DamageIcons[name]=1293539 end
+            local proc=passive(name,damage,1/(s.blockRate or .2),true)
+            if aegis then proc.miss,proc.crit=0,0 end
+        end
+    end
     if s.spike and shield and (model=="Protection" or model=="Prot Warrior") then
         -- Warrior Shield Block covers roughly one incoming attack every five seconds.
         local spike=passive("Shield Spike",s.spike,1/(s.blockRate or .2))
@@ -1187,10 +1198,17 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         s.castIndex=#s.sources+1
         s.sources[s.castIndex]="Dismantle"
     end
+    local function fatal(d,p,hand)
+        if not p then return end
+        d.fatal=p.damage*physical*p.ppm*hand[6]/60
+        d.fatalBonus=d.fatal*ns.FatalWound[p.id]
+        d.onHit=true
+    end
     if hunter then
         for i,d in ipairs(s.actions) do
             local name=s.sources[i]
             if name=="Melee" or name=="Raptor Strike" or name=="Windfury" then
+                fatal(d,s.fatalMain,main)
                 if s.mainEnchant then
                     d.ppmDamage=s.mainEnchant*max(0,1-resist)*(1+.5*spellCrit)
                     d.onHit=true
@@ -1200,7 +1218,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 if d.crit>0 then d.crit=d.crit+a[65]/100 end
             end
         end
-        if s.mainEnchant then
+        if s.mainEnchant or s.fatalMain then
             s.ppmIndex=#s.sources+1
             s.sources[s.ppmIndex]="Weapon effects"
         end
@@ -1224,7 +1242,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 s.sources[p.index]=p.hack and "Hack and Slash" or p.id==11684 and "Ironfoe" or p.id==871 and "Flurry Axe" or p.id==17705 and "Thrash" or "Hand of Justice"
             end
         end
-        if lash+sky>0 or s.mainEnchant or s.offEnchant then
+        if lash+sky>0 or s.mainEnchant or s.offEnchant or s.fatalMain or s.fatalOff then
             s.ppmIndex=#s.sources+1
             s.sources[s.ppmIndex]="Weapon effects"
         end
@@ -1244,6 +1262,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                     d.ppmDamage=(d.doubleStack and 2 or 1)*((lash+(oh and 0 or sky))*hand[6]+enchant)*max(0,1-resist)*(1+.5*spellCrit)
                 end
                 d.onHit=s.extra or s.poisons or d.ppmDamage
+                if oh then fatal(d,s.fatalOff,hand) else fatal(d,s.fatalMain,hand) end
             end
         end
     end
@@ -2112,9 +2131,11 @@ function ns.DamageFight(s,seed,totals)
                             totals[source]=(totals[source] or 0)+damage/duration
                         end
                     end
-                    if d.ppmDamage then
-                        damage=damage+d.ppmDamage
-                        if totals then totals[s.ppmIndex]=(totals[s.ppmIndex] or 0)+d.ppmDamage/duration end
+                    if d.ppmDamage or d.fatal then
+                        local proc=d.ppmDamage or 0
+                        if d.fatal then proc=proc+d.fatal+(time>=duration*.75 and d.fatalBonus or 0) end
+                        damage=damage+proc
+                        if totals then totals[s.ppmIndex]=(totals[s.ppmIndex] or 0)+proc/duration end
                     end
                     if s.extra then damage=extraAttacks(s,d,time,totals,damage) end
                     sum=sum+damage

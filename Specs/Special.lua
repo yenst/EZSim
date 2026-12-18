@@ -113,10 +113,16 @@ function ns.EquipmentBonus(s,c,a,id,slot)
     if tank and v.blockChance then
         -- Average the incoming swing proc with the cooldown, then convert
         -- block chance to the rating used by Protection's block resolver.
-        local ppm=v.ppm*(s.mob==8 and v.undead or 1)
-        local extra=v.blockChance*v.duration/(v.icd+60/ppm)
+        local extra
+        if v.ppm then
+            local ppm=v.ppm*(s.mob==8 and v.undead or 1)
+            extra=v.blockChance*v.duration/(v.icd+60/ppm)
+        else
+            -- One use at pull. The six-minute cooldown exceeds the fight.
+            extra=v.blockChance*v.duration/180*(s.areas and s.areas[v.area] and 2 or 1)
+        end
         a[23]=a[23]+500*extra
-        if c.model=="Prot Warrior" then s.blockRate=.2+.3*extra end
+        if c.model=="Prot Warrior" then s.blockRate=(s.blockRate or .2)+.3*extra end
     end
     if tank and v.block then s.blockProc=(s.blockProc or 0)+v.block end
     if v.onHitMana and c.model=="Protection" then a[31]=a[31]+5*v.onHitMana/(v.icd+2/v.chance) end

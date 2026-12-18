@@ -14,7 +14,9 @@ ns.Guardians={[10725]={name="Battle Chicken",meleeHaste=.05*(180-7.5)/180,
 -- chance, PPM, ICD, duration, cooldown, stat map, damage, extra swings
 -- Siphon Health (18652), five 49-damage ticks at 1.9 PPM.
 ns.SiphonHealth = {[14541]={ppm=1.9,damage=49*5}}
-ns.BlockDamage = {[18168]=30} -- Force Reactive Disk (22600)
+ns.BlockDamage = {[18168]=30,[7726]=14} -- Force Reactive Disk and Aegis of the Scarlet Commander
+-- Fatal Wound effect 2, active below 25% health (effect 3).
+ns.FatalWound={[9425]=.5,[9475]=.5,[2164]=1,[12583]=.5,[10628]=.75,[17075]=.75}
 ns.Custom = {
     -- Darkspear, 1314143 triggers 16939. Four points of physical and spell crit.
     [12802] = {{.05,0,60,20,0,{[18]=56},0}},
@@ -516,6 +518,8 @@ end
 -- Mutilator (10370) and Argent Defender (17350 -> 17351).
 ns.EquipmentEffects[12469]={laceration=1,ppm=4.8,duration=60,cap=5}
 ns.EquipmentEffects[13243]={blockChance=.18,ppm=.5,duration=10,icd=20,undead=2}
+-- Stabilized 1291105, doubled in strongholds and cities.
+ns.EquipmentEffects[272440]={blockChance=.08,duration=15,area=10}
 ns.Relics[263411]={shiftDiscount=40} -- Idol of Shifting Tides, before percent modifiers
 -- Hand of Edward the Odd, Focus 18803 on the next nonzero cast.
 ns.EquipmentEffects[2243]={edward=true,ppm=1,duration=4}

@@ -73,7 +73,11 @@ function ns.Prepare(s)
         if p.cd==0 and chance>0 then
             if p.icd==0 and p.duration==0 and p.extra==0 then
                 -- A flat proc with no cooldown or secondary effect is independent.
-                if p.weapon then s.weaponFlat=s.weaponFlat+p.damage*chance
+                if ns.FatalWound[p.id] then
+                    local wound=p.damage*chance*s.physical
+                    s.weaponFlat=s.weaponFlat+wound
+                    s.fatalBonus=wound*ns.FatalWound[p.id]
+                elseif p.weapon then s.weaponFlat=s.weaponFlat+p.damage*chance
                 else s.gearFlat=s.gearFlat+p.damage*chance end
             else
                 -- Sample the number of eligible hits until the next proc.
@@ -423,6 +427,7 @@ function ns.Fight(s,seed,totals)
                     end
                 end
                 d[11]=d[11]+weaponFlat*weaponHits
+                if s.fatalBonus and time>=135 then d[11]=d[11]+s.fatalBonus*weaponHits end
                 d[12]=d[12]+gearFlat*equipHits
                 for i=1,count do
                     local p=triggered[i]

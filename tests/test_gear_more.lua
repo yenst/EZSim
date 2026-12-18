@@ -104,3 +104,42 @@ totals={}
 ns.Fight(cat,42,totals)
 assert(not totals.shifts)
 print("Weapon slow overlap and Rune of Metamorphosis passed")
+
+for _,model in ipairs({"Protection","Prot Warrior"}) do
+    local s=equipment(model,7726,17)
+    local found=false
+    for i,name in ipairs(s.sources) do
+        if name=="Scarlet Retribution" then
+            local d=s.actions[i]
+            assert(d.amount==14 and d.miss==0 and d.crit==0)
+            assert(d.cd==1/(s.blockRate or .2))
+            found=true
+        end
+    end
+    assert(found)
+end
+for id,bonus in pairs({[9425]=.5,[9475]=.5,[2164]=1,[12583]=.5,[10628]=.75,[17075]=.75}) do
+    local s=equipment("DPS Warrior",id,16)
+    local white=s.white
+    assert(white.fatal>0 and white.fatalBonus==white.fatal*bonus)
+    local totals={}
+    ns.Fight(s,42,totals)
+    assert(totals[s.ppmIndex]>0)
+    for _,d in ipairs(s.actions) do if d.fatal then d.fatalBonus=0 end end
+    local flat={}
+    ns.Fight(s,42,flat)
+    assert(totals[s.ppmIndex]>flat[s.ppmIndex])
+end
+assert(not actions("Balance",2164)["Gear procs"])
+local ret=ns.Build(ns.Profile(false,"self"),16,ns.Parse("item:9425"))
+assert(math.abs(ret.fatalBonus-311*4/60*ret.physical*.5)<1e-8)
+print("Scarlet Retribution and Fatal Wound passed")
+
+local tank=ns.Builds["Prot Warrior"]
+tank.gear={[16]=ns.Parse("item:280607"),[17]=ns.Parse("item:7726"),[13]=ns.Parse("item:272440")}
+tank.areas={}
+local normal=ns.Build(tank)
+tank.areas={[10]=true}
+local city=ns.Build(tank)
+assert(math.abs(normal.blockRate-.202)<1e-8 and math.abs(city.blockRate-.204)<1e-8)
+print("Stabilized area multiplier passed")
