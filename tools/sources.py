@@ -45,7 +45,8 @@ for model, (suite, key) in json.loads(Path('tests/references.json').read_text())
         for action in pet['actions']:
             damage = sum(t.get('damage', 0) for t in action['targets'])
             if damage:
-                name = 'Lash of Pain' if action['id'].get('spellId') == 11780 else pet['name']
+                name = {11780: 'Lash of Pain', 11763: 'Firebolt', 1293697: 'Demonic Brand',
+                        1293698: 'Demonic Brand'}.get(action['id'].get('spellId'), pet['name'])
                 go[name] += damage / seconds
     if model == 'Retribution':
         for name in ('Judgement of Command', 'Judgement of Righteousness'):

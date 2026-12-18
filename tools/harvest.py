@@ -259,7 +259,7 @@ for name,(cid,*_) in classes.items():
 emit('Classes',catalog)
 emit('RaceStats',rows(base,'Race'))
 ranks={}
-for sid in (11668,17923,17924,18871,18932,603,11672,17926,11713,18881,1316697,11661,11780,408511,10057,10058,1277328,1239700,18809,10436,10392,20662,9904,9896,1235827,1238070,1322605,9912,25298,9830,31018,9881,9908,15208,10605,10414,17364,10947,18807,10894,1309636,
+for sid in (11763,11668,17923,17924,18871,18932,603,11672,17926,11713,18881,1316697,11661,11780,408511,10057,10058,1277328,1239700,18809,10436,10392,20662,9904,9896,1235827,1238070,1322605,9912,25298,9830,31018,9881,9908,15208,10605,10414,17364,10947,18807,10894,1309636,
             25304,25306,25346,25345,25307,25311,25309,1293813,20904,14287,2643,25295,11294,31016,
             25300,1241584,23894,21553,1680,23925,11601,11567,25288,25286,1239570,20414,20418,20423,10333,20924,20286,10314):
     h=headers[sid]
@@ -346,12 +346,14 @@ for model,folder,gear,talents in [
     ('Warlock','warlock/dps','sm_ruin','2550002013520105--0550205003'),
     ('Wrack','warlock/dps','aff_wrack',None),
     ('Destruction','warlock/dps','destro',None),
+    ('DemoFire','warlock/dps','demo_fire_brand',None),
+    ('DemoShadow','warlock/dps','demo_shadow_brand',None),
     ('DPS Warrior','warrior/dps','p1_fury','30303213102-050530035122100231'),
     ('Prot Warrior','warrior/protection','p1_bis','05-05050005-150531120300001351'),
 ]:
     directory=root/'ui/specs'/folder
     default=directory/'defaults.siml'
-    if model in ('Wrack','Destruction'):
+    if talents is None:
         talents=json.loads((directory/'builds'/(gear+'.build.json')).read_text())['player']['talentsString']
     if not talents:
         talents=re.search(r'talents "(.*?)"',default.read_text())[1]
@@ -379,8 +381,9 @@ for model,folder,gear,talents in [
     dps=float(re.search(pattern,reference)[1])
     raid=float(re.search(pattern.replace('NoBuffs','FullBuffs'),reference)[1])
     builds[model]=dict(raid=raid,race=key.split('-')[0],reference=dps,gear=equipment,talents=points,model=model,**{'class':cls.upper()})
-for variant in ('Wrack','Destruction'):
+for variant in ('Wrack','Destruction','DemoFire','DemoShadow'):
     profile=builds.pop(variant)
     profile['model']='Warlock'
-    emit(variant+'Build',profile,'tests/'+variant.lower()+'_build.lua')
+    filename=re.sub(r'(?<!^)([A-Z])',r'_\1',variant).lower()
+    emit(variant+'Build',profile,'tests/'+filename+'_build.lua')
 emit('Builds',builds,'tests/builds.lua')

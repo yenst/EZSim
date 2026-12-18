@@ -1,5 +1,8 @@
 # EZSim 0.9.8
 
+- Simulate Fire Brand and Shadow Brand Warlocks, including pet attacks, Demonic Brand charges and execute-phase Soul Fire.
+- Include free Cat shifts from Rune of Metamorphosis and incoming swing slows from Frostguard and Fang of the Crystal Spider.
+
 - Use the Destruction rotation and Major Firestone for Warlocks with Incinerate. Track Immolate ticks, Conflagrate consumption and Shadow and Flame buffs.
 - Include seven more equipment effects, Icy Chill's impact on incoming swings and the five-piece Demoniac Death Coil cooldown.
 

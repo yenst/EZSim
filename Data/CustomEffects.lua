@@ -134,7 +134,8 @@ local lists={Retribution=ns.Consumes}
 menus.Destruction={}
 for i,id in ipairs(menus.Warlock) do menus.Destruction[i]=id==13603 and 13701 or id end
 function ns.ConsumeModel(c)
-    if c.model=="Warlock" and (c.talents.Incinerate or 0)>0 and (c.talents.Wrack or 0)==0 then
+    if c.model=="Warlock" and (c.talents.Wrack or 0)==0 and
+        ((c.talents.Incinerate or 0)>0 or ((c.talents["Demonic Brand"] or 0)>0 and (c.talents["Improved Imp"] or 0)>0)) then
         return "Destruction"
     end
     return c.model
@@ -551,3 +552,9 @@ for _,id in ipairs({867,870,899,1982,3822,4449,5752,6831,7284,10761,13051,
     274609,274963,279895,285102,286650}) do
     ns.MagicProc[id]=true
 end
+
+-- Attack-speed debuffs 16927 and 17331. The strongest active slow wins.
+ns.EquipmentEffects[12797]={slow=.25,ppm=1,duration=5} -- Frostguard
+ns.EquipmentEffects[13218]={slow=.09,ppm=1.05,duration=10} -- Fang of the Crystal Spider
+-- Rune of Metamorphosis (23724), used at pull, five-minute cooldown.
+ns.EquipmentEffects[19340]={freeShift=20}

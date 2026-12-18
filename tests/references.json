@@ -1,4 +1,12 @@
 {
+  "DemoFire": [
+    "TestDemonologyFireBrand",
+    "Human-demo_fire_brand-Fire Brand-demo_fire_brand"
+  ],
+  "DemoShadow": [
+    "TestDemonologyShadowBrand",
+    "Human-demo_shadow_brand-Shadow Brand-demo_shadow_brand"
+  ],
   "Destruction": [
     "TestDestruction",
     "Gnome-destro-Destruction-destro"

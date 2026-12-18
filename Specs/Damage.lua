@@ -44,15 +44,21 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     local kings=1+raid("kings",.1)
     local mark=raid("mark",16)
     local enemySwing=2
-    if s.chill and (bear or model=="Protection" or model=="Prot Warrior") then
-        -- Icy Chill 20005 refreshes a single attack slow. Estimate uptime
-        -- from landed auto attacks on enchanted hands, using base PPM.
+    if (s.chill or s.weaponSlow) and (bear or model=="Protection" or model=="Prot Warrior") then
+        -- Estimate uptime from landed autos. Icy Chill is at least as
+        -- strong as either weapon slow, so only credit uncovered time.
         local hit=a[17]/1000+a[52]/100+pct("Precision")
         local dodge=max(0,.065-a[21]/1000-a[67]/100-pct("Weapon Expertise"))
         local landed=max(0,1-dodge-max(0,(dual and .27 or .08)-hit))
-        local rate=s.chillHands*s.chill.ppm/60*landed*(1+a[19]/1000+a[60]/100)
-        local uptime=1-math.exp(-rate*s.chill.duration)
-        enemySwing=2/(1-uptime*s.chill.slow/(1+s.chill.slow))
+        local rate=landed*(1+a[19]/1000+a[60]/100)/60
+        local clear,freq=1,1
+        if s.chill then
+            clear=math.exp(-rate*s.chillHands*s.chill.ppm*s.chill.duration)
+            freq=1-(1-clear)*s.chill.slow/(1+s.chill.slow)
+        end
+        local v=s.weaponSlow
+        if v then freq=freq-clear*(1-math.exp(-rate*v.ppm*v.duration))*v.slow/(1+v.slow) end
+        enemySwing=2/freq
     end
     -- Apply temporary stats before class conversions. A use at pull can
     -- contribute even if its cooldown exceeds the entire 180s encounter.
@@ -184,7 +190,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             sp=sp+(bonus.sp or 0)*uptime
         end
     end
-    -- Revelation grants a guaranteed crit on the next eligible spell.
+    -- Revelation affects only the next eligible owner spell.
+    local inheritedCrit=spellCrit
     local enchant=ns.CasterEffects[mh.enchant]
     if class~="MAGE" and enchant and enchant.revelation then spellCrit=spellCrit+(1-spellCrit)*enchant.revelation end
     local resist=max(0,.17-hit-(a[49]+a[53])/100-pct("Shadow Focus"))
@@ -638,7 +645,14 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         -- Sayaad inherits the owner's best school, spell hit and crit.
         -- Pet Scaling (416189) reduces only autos. Malevolence covers Lash.
         local sacrifice=rank("Wrack")>0 and rank("Demonic Sacrifice")>0
-        if not sacrifice then
+        local demo=rank("Demonic Brand")>0 and rank("Wrack")==0 and rank("Incinerate")==0
+        if demo then
+            sp=sp+60*pct("Demonic Knowledge")
+            ns.DemonPet(s,c,passive,sp,sp+a[7],sp+a[11],inheritedCrit,resist,haste,rank,pct)
+            -- Wisdom, improved Mana Spring and one Mana Tide per fight.
+            s.regen=s.regen-raid("mana",58)+raid("mana",36/5+12/2+4*363/180)
+            s.wisdom=raid("mana",59*.5)
+        elseif not sacrifice then
             local petPower=sp+max(a[7],a[11])
             local petMult=1+pct("Unholy Power")
             local pet=passive("Succubus",.698*72.543495*2+(186+.17*petPower)/7,2/haste)
@@ -651,7 +665,9 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             pain.amount=pain.amount*petMult
         end
         haste=haste*(1+a[59]/100)
-        if rank("Wrack")>0 then
+        if demo then
+            ns.Demonology(s,c,spell,sp+a[7],sp+a[11],spellCrit,rank,pct,talentValue)
+        elseif rank("Wrack")>0 then
             -- The upstream aff_wrack preset sacrifices the Imp (18789).
             -- Two 15s Blood Fury windows increase both general and school power.
             if c.race=="Orc" then sp=sp+.1*(sp+a[11])*30/180 end
@@ -1281,6 +1297,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         end
     end
     ns.EquipmentActions(s,c)
+    if s.brandMax then ns.DemonBrandSource(s) end
     return ns.PrepareActions(s,180)
 end
 
@@ -1305,6 +1322,10 @@ function ns.PrepareActions(s,duration)
             local list=d.passive and s.clocks or s.priority
             if d.totemCast or d==s.pyro then table.insert(list,1,d) else list[#list+1]=d end
         end
+    end
+    if s.brandMax and s.destro.fireBuild then
+        -- Searing Pain is both the brand refresh and the last filler.
+        s.priority[#s.priority+1]=s.destro.pain
     end
     return s
 end
@@ -1422,12 +1443,13 @@ local function wrackAdvance(w,stop,totals,duration)
     return sum
 end
 
-local function destructionReady(f,d,time,duration)
+local function destructionReady(s,f,d,time,duration)
     local ready=d.ready
     local left=duration-time
     if d==f.doom and left<=60 then return 181 end
     if d==f.agony and (left<=24 or time<f.doom.expires or time>=f.doom.ready and left>60) then return 181 end
     if d==f.corr and left<=18 then return 181 end
+    if f.demo then return ns.DemonReady(s,f,d,time,left) end
     if d==f.conflag and time>=f.imm.expires then return 181 end
     if d==f.pain and left>=f.filler.cast+1 then return 181 end
     if d==f.filler and f.imm.expires<time+d.cast and left>d.cast then return 181 end
@@ -1440,7 +1462,7 @@ end
 
 local function destructionTicks(f,stop,totals,duration)
     local sum=0
-    for i=1,4 do
+    for i=1,#f.dots do
         local d=f.dots[i]
         while d.nextTick<=stop and d.nextTick<=d.expires do
             local at=d.nextTick
@@ -1492,7 +1514,12 @@ function ns.DamageFight(s,seed,totals)
     local f=s.destro
     if f then
         f.fireEnd,f.shadowEnd,f.seed=0,0,seed*48271%M
-        for i=1,4 do
+        if f.demo then
+            f.pulled,f.decimate=false,0
+            s.brandCharges,s.brandSeed,s.brandEnd=0,seed*69621%M,0
+            s.pendingBrand,f.shadowAt=nil,nil
+        end
+        for i=1,#f.dots do
             local d=f.dots[i]
             d.nextTick,d.expires=181,0
         end
@@ -1537,6 +1564,10 @@ function ns.DamageFight(s,seed,totals)
         instantChance,deadlyChance=poison.instantChance,poison.deadlyChance
     end
     while time<duration do
+        if f and f.demo and s.pendingBrand and s.pendingBrand<=math.min(gcd, duration) and
+            (not c1 or c1.ready>=s.pendingBrand) and (not c2 or c2.ready>=s.pendingBrand) then
+            s.brandCharges,s.brandEnd,s.pendingBrand=s.brandMax,s.pendingBrand+10,nil
+        end
         if tea and power<=pool-100 then
             power=power+100
             tea=nil
@@ -1583,8 +1614,10 @@ function ns.DamageFight(s,seed,totals)
             mana=min(s.catMana,mana+s.catRegen*(time-manaAt)+boosted*s.catInnervate+
                 casting*s.catCasting+(time-manaAt-boosted-casting)*s.catSpirit)
             manaAt=time
-            if shift<=time and mana>=s.shiftCost then
-                mana,spent=mana-s.shiftCost,time
+            local cost=s.freeShift and time<s.freeShift and 0 or s.shiftCost
+            if shift<=time and mana>=cost then
+                -- A free shift does not restart the five-second rule.
+                if cost>0 then mana,spent=mana-cost,time end
                 power=min(100,power+shifting)
                 shift,gcd=time+(s.shiftCD or 8),time+1
                 if totals then totals.shifts=(totals.shifts or 0)+1 end
@@ -1626,7 +1659,8 @@ function ns.DamageFight(s,seed,totals)
             end
             for i=1,ncasts do
                 local d=priority[i]
-                local ready=f and destructionReady(f,d,max(time,gcd),duration) or d.ready
+                local ready=f and destructionReady(s,f,d,max(time,gcd),duration) or d.ready
+                if f and f.fireBuild and i==ncasts and f.pulled then ready=d.ready end
                 if w and d==w.coil then
                     ready=max(time,gcd,ready,duration-w.bolt.cast)
                     if ready+20/24>duration or tranceEnd>ready then ready=181 end
@@ -1697,6 +1731,12 @@ function ns.DamageFight(s,seed,totals)
             if power>pool then power=pool end
             time=wake
             local d=actions[index]
+            -- An unaffordable priority spell falls through to the filler
+            -- before the final Life Tap in the Brand rotations.
+            if f and f.demo and f.pulled and not d.passive and power<d.cost and
+                power>=f.filler.cost and time+f.filler.cast+(f.fireBuild and 0 or 1)<=duration then
+                d,index=f.filler,f.filler.index
+            end
             -- Ordinary swings, totems and scheduled procs have no resource or
             -- rotation side effects. Keep these out of the spell resolver.
             local landed
@@ -1736,7 +1776,9 @@ function ns.DamageFight(s,seed,totals)
                     end
                 end
                 if totals then totals.slice=(totals.slice or 0)+min(length,duration-time)/duration end
-            elseif tap and power+.00001<d.cost then
+            elseif tap and (power+.00001<d.cost or f and f.demo and not d.passive and
+                d==f.filler and f.pulled and duration-time>60 and power<pool*f.tapAt and
+                (not f.fireBuild or s.brandCharges>0 and s.brandEnd-time>=2.5)) then
                 power=min(pool,power+tap)
                 gcd=time+1.5
             else
@@ -1799,6 +1841,7 @@ function ns.DamageFight(s,seed,totals)
                         if w then w.trance=0 end
                     end
                     if time==0 and (d.totemCast or d==s.pyro or f and d==f.open) then gcd=0 end
+                    if f and f.demo and d==f.open and f.fireBuild and f.pulled then d.ready=d.ready+d.cast end
                     if time<masteryEnd and d.masteryLock then gcd=time+d.masteryLock end
                     if d.weave then
                         actions[1].ready=max(actions[1].ready,time+d.cast)
@@ -1814,6 +1857,16 @@ function ns.DamageFight(s,seed,totals)
                 if d.dodgeAt and roll>=d.dodgeAt and roll<d.miss then overpowerEnd=time+5 end
                 if f and not d.passive then
                     local at=time+d.cast
+                    if f.demo and not f.pulled then
+                        -- Precast lands on pull. Curse of the Elements
+                        -- (1311680) occupies the first global in both APLs.
+                        at,f.pulled,gcd=0,true,f.doom.lock
+                        power=max(0,power-200)
+                    end
+                    if f.shadowAt and f.shadowAt<=at then
+                        sum=sum+destructionTicks(f,f.shadowAt,totals,duration)
+                        f.shadowEnd,f.shadowAt=f.shadowAt+12,nil
+                    end
                     sum=sum+destructionTicks(f,min(at,duration),totals,duration)
                     if roll>=d.miss and at<=duration then
                         if d.spacing then
@@ -1826,7 +1879,12 @@ function ns.DamageFight(s,seed,totals)
                             if d.dark and at<f.shadowEnd then landed=landed*(1+f.shadow)
                             elseif not d.dark and at<f.fireEnd then landed=landed*(1+f.fire) end
                             if roll>d.critRoll then landed=landed*d.critFactor end
-                            if d==f.conflag then
+                            if f.demo then
+                                power=min(pool,power+s.wisdom)
+                                if d==f.pain then s.pendingBrand=at end
+                                if f.canDecimate and d==f.pain and at>=duration*.65 then f.decimate=at+10 end
+                                if d==f.open and not f.fireBuild and roll>d.critRoll then f.shadowAt=at+1 end
+                            elseif d==f.conflag then
                                 f.shadowEnd=at+20
                                 f.seed=f.seed*48271%M
                                 if f.seed>=f.keep*M then f.imm.expires,f.imm.ready=at,at end
@@ -2060,6 +2118,9 @@ function ns.DamageFight(s,seed,totals)
                     end
                     if s.extra then damage=extraAttacks(s,d,time,totals,damage) end
                     sum=sum+damage
+                end
+                if d.demon and s.brandCharges>0 and time<s.brandEnd then
+                    sum=sum+ns.DemonBrandHit(s,d,time,totals)
                 end
                 sum=sum+landed
                 if totals then totals[index]=(totals[index] or 0)+landed/duration end

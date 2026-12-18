@@ -41,6 +41,8 @@ Specs/Relics.lua
 Specs/PaladinRet.lua
 Specs/Rotations.lua
 Specs/Poisons.lua
+Specs/DemonPet.lua
+Specs/Demonology.lua
 Specs/Damage.lua
 Specs/Special.lua
 Core/Stats.lua

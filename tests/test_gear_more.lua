@@ -84,3 +84,23 @@ assert(math.abs(regen("Mage",7515,17)-800/180)<1e-8)
 assert(math.abs(regen("DPS Warrior",4264,6)-30/180)<1e-8)
 assert(regen("Rogue",4264,6)==0)
 print("Breath of Fire, Swine Fists, incoming shields and resource use passed")
+
+for _,id in ipairs({12797,13218}) do
+    local loss=-regen("Prot Warrior",id,16)
+    assert(loss>0)
+    local enchanted=equipment("Prot Warrior",id..":1894",16).regen
+    local plain=equipment("Prot Warrior","999998:1894",16).regen
+    assert(plain>enchanted and plain-enchanted<loss,"Icy Chill overlap")
+    assert(not equipment("Rogue",id,16).weaponSlow)
+end
+local cat=equipment("Feral Cat",19340,13)
+-- Without usable mana only shifts in the Rune's opening window can fire.
+cat.catMana,cat.catRegen,cat.catSpirit,cat.catInnervate,cat.catCasting=1,0,0,0,0
+local totals={}
+ns.Fight(cat,42,totals)
+assert(totals.shifts==2)
+cat.freeShift=nil
+totals={}
+ns.Fight(cat,42,totals)
+assert(not totals.shifts)
+print("Weapon slow overlap and Rune of Metamorphosis passed")

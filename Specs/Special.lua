@@ -93,6 +93,8 @@ function ns.EquipmentBonus(s,c,a,id,slot)
     local v=ns.EquipmentEffects[id]
     if not v then return end
     local tank=c.model=="Protection" or c.model=="Prot Warrior" or c.model=="Feral Bear"
+    if v.freeShift and c.model=="Feral Cat" then s.freeShift=v.freeShift end
+    if v.slow and tank and (slot==16 or slot==17) then s.weaponSlow=v end
     if v.rage and (c.class=="WARRIOR" or c.model=="Feral Bear") then
         s.beltRage=v.rage
     end

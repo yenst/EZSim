@@ -5,6 +5,9 @@ assert(loadfile("tests/wrack_build.lua"))("EZSim",ns)
 ns.Builds.Wrack=ns.WrackBuild
 assert(loadfile("tests/destruction_build.lua"))("EZSim",ns)
 ns.Builds.Destruction=ns.DestructionBuild
+assert(loadfile("tests/demo_fire_build.lua"))("EZSim",ns)
+assert(loadfile("tests/demo_shadow_build.lua"))("EZSim",ns)
+ns.Builds.DemoFire,ns.Builds.DemoShadow=ns.DemoFireBuild,ns.DemoShadowBuild
 for _,c in pairs(ns.Builds) do
     c.preset,c.consumables,c.areas="self",false,{}
     for slot,g in pairs(c.gear) do

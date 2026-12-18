@@ -31,6 +31,7 @@ jobs:
       - run: lua5.1 tests/test_parity.lua
       - run: lua5.1 tests/test_wrack.lua
       - run: lua5.1 tests/test_destruction.lua
+      - run: lua5.1 tests/test_demonology.lua
       - run: lua5.1 tests/model_comparison.lua
       - run: lua5.1 tools/sets.lua
       - run: lua5.1 tools/swaps.lua tests/swaps.tsv --strict
