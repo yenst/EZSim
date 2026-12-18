@@ -93,7 +93,21 @@ function ns.EquipmentBonus(s,c,a,id,slot)
     local v=ns.EquipmentEffects[id]
     if not v then return end
     local tank=c.model=="Protection" or c.model=="Prot Warrior" or c.model=="Feral Bear"
+    if tank and v.dodgeUse then
+        if v.charges then s.vigilant=v
+        else
+            local amount=v.dodgeUse*(v.area and s.areas and s.areas[v.area] and 2 or 1)
+            s.itemDodge=(s.itemDodge or 0)+amount*v.duration/180
+        end
+    end
+    if tank and v.defenseStack then s.badge=v end
+    if tank and v.parryProc and c.model~="Feral Bear" then s.deflecting=v end
     if v.freeShift and c.model=="Feral Cat" then s.freeShift=v.freeShift end
+    if tank and v.pullSlow then s.pullSlow=v end
+    if v.armorDebuff and (slot==16 or slot==17) then
+        s.armorDebuff=v.armorDebuff
+        s.armorHands=(s.armorHands or 0)+1
+    end
     if v.slow and tank and (slot==16 or slot==17) then s.weaponSlow=v end
     if v.rage and (c.class=="WARRIOR" or c.model=="Feral Bear") then
         s.beltRage=v.rage
@@ -108,6 +122,10 @@ function ns.EquipmentBonus(s,c,a,id,slot)
     if v.petDamage then s.petDamage=(1+(s.petDamage or 0))*(1+v.petDamage)-1 end
     if v.petCrit then s.petCrit=v.petCrit end
     if tank and v.reflect then s.reflect=(s.reflect or 0)+v.reflect end
+    if tank and slot==17 and v.tower then s.tower=v end
+    -- Absorb-only cooldowns are automatically used by tanks only
+    -- (core/major_cooldown.go). Only Protection Paladins consume mana.
+    if v.shieldMana and c.model=="Protection" then s.dragonMark=v end
     if v.edward then s.edward=v end
     if v.laceration then s.lacerations={data=v,threshold=2147483647*v.ppm*s.speed/60} end
     if tank and v.blockChance then
@@ -143,6 +161,37 @@ function ns.EquipmentBonus(s,c,a,id,slot)
         local uptime=math.min(triggers*v.duration,180-180*v.stacks/hits)/180
         for _,k in ipairs({0,1,2,3,13}) do a[k]=a[k]+v.allStats*uptime end
         s.perfected=triggers*v.damage/180
+    end
+end
+
+-- Expected exposure over 180s. Only run when preparing a tank with
+-- charged trinkets. The regular boss swings are the only incoming attacks.
+function ns.AvoidanceUses(s,a,interval,bear)
+    local v=s.vigilant
+    if v then
+        -- Chance of having spent zero, one or two charges before each hit.
+        local p=math.min(1,v.dodgeUse+(bear and .20 or .05))
+        local zero,one,two,active=1,0,0,0
+        for t=0,v.duration-.00001,interval do
+            active=active+math.min(interval,v.duration-t)*(zero+one+two)
+            zero,one,two=zero*(1-p),one*(1-p)+zero*p,two*(1-p)+one*p
+        end
+        s.itemDodge=(s.itemDodge or 0)+v.dodgeUse*active/180
+    end
+    v=s.badge
+    if v then
+        local exposure=0
+        for start=0,179,v.cd do
+            local duration=math.min(180-start,v.duration)
+            local stacks=v.stacksOnUse
+            for t=0,duration-.00001,interval do
+                exposure=exposure+stacks*math.min(interval,duration-t)
+                stacks=math.max(0,stacks-(bear and .70 or .80))
+            end
+        end
+        s.badgeArmor=v.armorStack*exposure/180
+        s.badgeDefense=v.defenseStack*exposure/180
+        a[22]=a[22]+s.badgeDefense
     end
 end
 

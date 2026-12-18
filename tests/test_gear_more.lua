@@ -154,3 +154,36 @@ local first=ns.Fight(boosted,42)
 ns.Fight(boosted,45)
 assert(first==ns.Fight(boosted,42))
 print("Stabilized area multiplier passed")
+
+for _,model in ipairs({"Protection","Prot Warrior"}) do
+    local tower=equipment(model,1204,17)
+    local expected=(3+5*(1-.992^14))*.8/2
+    local found=false
+    for i,name in ipairs(tower.sources) do
+        if name=="Gear procs" then
+            local d=tower.actions[i]
+            assert(math.abs(d.amount/d.cd-expected)<1e-8)
+            found=true
+        end
+    end
+    assert(found)
+end
+assert(not equipment("Enhancement",1204,17).tower)
+local marked=equipment("Protection",13143,11)
+ns.Items[999998]=ns.Items[13143]
+local bare=equipment("Protection",999998,11)
+assert(marked.regen>bare.regen and marked.regen-bare.regen<22/180)
+assert(not equipment("Elemental",13143,11).dragonMark)
+print("The Green Tower and Mark of the Dragon Lord passed")
+
+local ret=ns.Profile(false,"self")
+ns.Items[999998]=ns.Items[869]
+local plain=ns.Build(ret,16,ns.Parse("item:999998"))
+local sword=ns.Build(ret,16,ns.Parse("item:869"))
+local reduction=plain.armor-sword.armor
+assert(reduction>60 and reduction<75)
+local with,without=compare("Rogue",869)
+assert(with.White.amount>without.White.amount)
+assert(regen("Prot Warrior",5079,13)<0)
+assert(not equipment("Rogue",5079,13).pullSlow)
+print("Dazzling Longsword and Cold Basilisk Eye passed")

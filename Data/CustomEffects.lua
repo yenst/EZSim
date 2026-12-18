@@ -518,6 +518,12 @@ end
 -- Mutilator (10370) and Argent Defender (17350 -> 17351).
 ns.EquipmentEffects[12469]={laceration=1,ppm=4.8,duration=60,cap=5}
 ns.EquipmentEffects[13243]={blockChance=.18,ppm=.5,duration=10,icd=20,undead=2}
+-- Temporary avoidance changes incoming rage and reactive damage.
+ns.EquipmentEffects[18370]={dodgeUse=.20,duration=20,charges=3} -- Vigilant
+ns.EquipmentEffects[274386]={dodgeUse=.03,duration=20,area=10} -- Toy Soldier
+ns.EquipmentEffects[280060]={dodgeUse=.05,duration=15} -- Lucky Shovelnose Tuft
+ns.EquipmentEffects[9379]={parryProc=.02,ppm=2.05,duration=9} -- Deflecting
+ns.EquipmentEffects[19948]={defenseStack=3,armorStack=200,stacksOnUse=10,duration=20,cd=120}
 -- Stabilized 1291105, doubled in strongholds and cities.
 ns.EquipmentEffects[272440]={blockChance=.08,duration=15,area=10}
 ns.Relics[263411]={shiftDiscount=40} -- Idol of Shifting Tides, before percent modifiers
@@ -560,5 +566,14 @@ end
 -- Attack-speed debuffs 16927 and 17331. The strongest active slow wins.
 ns.EquipmentEffects[12797]={slow=.25,ppm=1,duration=5} -- Frostguard
 ns.EquipmentEffects[13218]={slow=.09,ppm=1.05,duration=10} -- Fang of the Crystal Spider
+ns.EquipmentEffects[5079]={pullSlow=.20,duration=15} -- Cold Eye, 420s cooldown
+ns.EquipmentEffects[7717]={ravager=true,ppm=1,duration=9,interval=3,bonus=5}
+-- Faerie Fire 13752 refreshes one target debuff, even with two weapons.
+ns.EquipmentEffects[869]={armorDebuff=ns.Procs[869][1]}
+ns.Custom[869]={} -- handled before the generic and Ret stat paths split
 -- Rune of Metamorphosis (23724), used at pull, five-minute cooldown.
 ns.EquipmentEffects[19340]={freeShift=20}
+-- The Green Tower has both a permanent Nature shield (1325228) and
+-- a temporary shield (18097 -> 17154). Mark of the Dragon Lord is 17252.
+ns.EquipmentEffects[1204]={tower=3,thorn=5,chance=.01,duration=30}
+ns.EquipmentEffects[13143]={shieldMana=22,period=5}

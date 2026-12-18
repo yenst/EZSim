@@ -101,6 +101,8 @@ function ns.Fight(s,seed,totals)
         return s.undeadSlaying and dps*1.02 or dps
     end
     local d, procs, ready, expires = s.damage,s.procs,s.procReady,s.procEnd
+    local ravager=s.ravager
+    if ravager then ns.ResetRavager(ravager,seed) end
     local triggered,waiting=s.triggered,s.waiting
     local count=#triggered
     local weaponFlat,gearFlat=s.weaponFlat,s.gearFlat
@@ -160,6 +162,7 @@ function ns.Fight(s,seed,totals)
         if extra==0 then
             time=swing<judge and swing or judge
             if cast<time then time=cast end
+            if ravager and ravager.nextTick<time then time=ravager.nextTick end
             -- Resolve aura expirations before the next cast if pulses remain.
             if tickEnd>=refresh and refresh<time then time=refresh end
             if vengeance>0 and tickEnd>=untilV and untilV<time then time=untilV end
@@ -203,7 +206,8 @@ function ns.Fight(s,seed,totals)
             d[7]=d[7]+(damage-pulseDamage)*(-floor(time-tickEnd))
             pulseDamage,pulseSP,pulseMult,pulseCrit=damage,sp,mult,sc
         end
-        if time==swing or time==judge or time==cast or extra>0 then
+        local storm=ravager and time==ravager.nextTick
+        if time==swing or time==judge or time==cast or extra>0 or storm then
             if time>lastMana then
                 mana=mana+(time-lastMana)*regen
                 if mana>maxMana then mana=maxMana end
@@ -211,10 +215,12 @@ function ns.Fight(s,seed,totals)
             end
 
             local weaponHits,equipHits,racialHits,crits=0,0,0,0
-            if extra>0 or time==swing then
-                local normal=extra==0
-                local wind=wf>0
-                if normal then
+            if extra>0 or time==swing or storm then
+                local normal=extra==0 and not storm
+                local wind=wf>0 and not storm
+                if storm then
+                    ns.AdvanceRavager(ravager)
+                elseif normal then
                     lastSwing=time
                     swing=time+speed/haste
                     if time>=untilStack then stacks=0 end
@@ -239,11 +245,12 @@ function ns.Fight(s,seed,totals)
                 local roll=seed/M
                 if roll>=avoid then
                     local factor=1
-                    if not wind and roll<avoid+.4 then factor=s.glance
+                    if not wind and not storm and roll<avoid+.4 then factor=s.glance
                     elseif roll>1-crit then factor,crits=2,1 end
                     seed=(seed*48271)%M
                     local weapon=low+spread*seed/M+(ap+(wind and 246 or 0))*speed/14
-                    local slot=wind and 14 or 1
+                    if storm then weapon=weapon+ravager.bonus end
+                    local slot=storm and 11 or wind and 14 or 1
                     d[slot]=d[slot]+weapon*factor*mult*s.physical
                     if lacerations then
                         d[slot]=d[slot]+ns.Lacerations(lacerations,time,0)*factor*s.physical
@@ -399,6 +406,13 @@ function ns.Fight(s,seed,totals)
                 end
             end
             if weaponHits>0 then
+                if ravager and not storm then
+                    local finish=ns.StartRavager(ravager,time)
+                    if finish then
+                        swing=swing+ravager.duration
+                        judge,cast,gcd=max(judge,finish),max(cast,finish),max(gcd,finish)
+                    end
+                end
                 if focus then
                     for i=1,weaponHits do
                         focusSeed=focusSeed*16807%M

@@ -62,6 +62,7 @@ function ns.Build(c, slot, replacement, omit)
     local w = main and ns.Items[main.id]
     assert(w and w[6]>0, "Equip a supported main-hand weapon.")
     s.pummeler = main.id==9449
+    if main.id==7717 then s.ravager=ns.NewRavager(w[6]) end
     s.two,s.speed,s.min,s.max = w[5]==4,w[6],w[7],w[8]
     local libram, gloves
     for i=1,18 do
@@ -158,6 +159,16 @@ function ns.Build(c, slot, replacement, omit)
         if type(omit)=="table" then
             for stat,value in pairs(omit) do a[stat]=a[stat]-value end
         end
+    end
+    if s.armorDebuff and (not s.generic or c.class=="ROGUE" or c.class=="WARRIOR" or
+        c.class=="PALADIN" or c.class=="HUNTER") then
+        -- Integrate the probability of at least one proc in the preceding
+        -- 30 seconds, including the initial ramp from a clean pull.
+        local p=s.armorDebuff
+        local rate=p[2]*s.armorHands/60
+        local window=p[4]
+        local active=1-math.exp(-rate*window)
+        a[20]=a[20]+p[6][20]*(window-active/rate+(180-window)*active)/180
     end
     local castEnchant=s.castEnchant
     if castEnchant and castEnchant.power then

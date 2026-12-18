@@ -1,37 +1,14 @@
 # EZSim 0.9.8
 
-- Include Pendulum of Doom and Aegis of the Scarlet Commander. Apply Fatal Wound bonuses on six weapons in the last quarter of the fight.
+**Resave older profiles** to capture professions and learned ranks of Ferocious Bite, Heroic Strike and Revenge.
 
-- Simulate Fire Brand and Shadow Brand Warlocks, including pet attacks, Demonic Brand charges and execute-phase Soul Fire.
-- Include free Cat shifts from Rune of Metamorphosis and incoming swing slows from Frostguard and Fang of the Crystal Spider.
+- Gear comparisons now recalculate bonuses for all 36 Forever T0, T0.5 and T1 sets. Encounter settings affect creature-specific bonuses.
+- Warlocks gain Wrack, Destruction and both Demonic Brand rotations, including pet attacks, Brand charges and execute-phase Soul Fire.
+- Mage simulations track Ignite, Heating Up, Scorch and Combustion. Balance periodic spells can crit.
+- Warriors gain updated Fury priorities, Sunder stacks, Deep Wounds and stance changes. Feral Cat now tracks shifting costs and Clearcasting. Shaman simulations track Maelstrom Weapon and Elemental Focus.
+- Added more weapon, trinket, shield and relic effects, including Ravager, Fatal Wound, Dazzling Longsword and Defender's Grip Stabilizer.
 
-- Use the Destruction rotation and Major Firestone for Warlocks with Incinerate. Track Immolate ticks, Conflagrate consumption and Shadow and Flame buffs.
-- Include seven more equipment effects, Icy Chill's impact on incoming swings and the five-piece Demoniac Death Coil cooldown.
-
-- Simulate Wrack channels, extra DoT ticks, Soul Siphon and Nightfall. Add Major Spellstone to Warlock consumables.
-- Include 23 more equipment effects on lower item level gear.
-
-- Resolve Fireball and Pyroblast ticks, Heating Up, Scorch stacks, Fire Power and Combustion charges.
-- Trigger Nightfall from Corruption ticks and apply Shadow Trance to the next Shadow Bolt.
-- Include the Stormstrike and Lightning Bolt bonuses on two Shaman quest weapons.
-
-- Track Ignite separately, resolve Balance periodic crits and improve Warlock pets and Shadow Vulnerability.
-- Update Fury priorities, Sunder stacks, Overpower and Hamstring weaving with Windfury.
-- Track Warrior Deep Wounds ticks and award Reckless Swings rage from landed swings and queued strikes.
-- Track Cat mana, Clearcasting and Ferocious Bite ranks. Resave Druid profiles to record the learned rank.
-- Model Mutilator, Argent Defender, Hand of Edward the Odd and Idol of Shifting Tides. Retribution now tracks Jom Gabbar stacks and Hammer of Wrath timing.
-- Check 2,464 swaps against WoWSims Forever. Add class relics, trinkets, pet effects and reactive damage.
-- Model Maelstrom Weapon stacks, Elemental Focus, Omen of Clarity, Paladin opening casts and Warrior stance changes.
-- Resave Warrior profiles to record learned Heroic Strike and Revenge ranks.
-
-- Fix missing Devilsaur hit and other crafted, dungeon, PvP and raid bonuses. Resave profiles to capture professions.
-- Add weapon enchants, scopes, periodic damage, extra attacks and estimates for selected trinkets and summons.
-- Check registered Go effects on data updates and report swap direction down to 1%.
-
-- Recalculate damage bonuses for all 36 Forever T0, T0.5 and T1 sets when comparing drops and bag items.
-- Apply creature-specific bonuses using the selected encounter and adjust affected abilities, cooldowns and resource costs.
-- Improve Mage Revelation, Mind Blast timing, Hunter critical strikes and Enhancement attacks.
-- Add comparisons against WoWSims Forever for 258 gear combinations. Small DPS changes remain estimates.
+EZSim estimates level 60 single-target damage. The reference checks cover 42 profiles, 258 tier builds and 2,464 item swaps. Small differences can still change upgrade rankings.
 
 # EZSim 0.9.7
 

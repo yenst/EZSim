@@ -44,7 +44,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     local kings=1+raid("kings",.1)
     local mark=raid("mark",16)
     local enemySwing=2
-    if (s.chill or s.weaponSlow) and (bear or model=="Protection" or model=="Prot Warrior") then
+    if (s.chill or s.weaponSlow or s.pullSlow) and (bear or model=="Protection" or model=="Prot Warrior") then
         -- Estimate uptime from landed autos. Icy Chill is at least as
         -- strong as either weapon slow, so only credit uncovered time.
         local hit=a[17]/1000+a[52]/100+pct("Precision")
@@ -57,9 +57,24 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             freq=1-(1-clear)*s.chill.slow/(1+s.chill.slow)
         end
         local v=s.weaponSlow
-        if v then freq=freq-clear*(1-math.exp(-rate*v.ppm*v.duration))*v.slow/(1+v.slow) end
+        local uptime=v and (1-math.exp(-rate*v.ppm*v.duration)) or 0
+        if v then freq=freq-clear*uptime*v.slow/(1+v.slow) end
+        if s.pullSlow then
+            -- Cold Eye displaces the weaker Fang slow, never Icy Chill.
+            local slow=s.pullSlow.pullSlow
+            local covered=v and uptime*math.min(slow/(1+slow),v.slow/(1+v.slow)) or 0
+            freq=freq-clear*s.pullSlow.duration/180*(slow/(1+slow)-covered)
+        end
         enemySwing=2/freq
     end
+    if s.vigilant or s.badge then ns.AvoidanceUses(s,a,enemySwing,bear) end
+    if s.deflecting then
+        local v=s.deflecting
+        local landed=math.min(1,.855+a[17]/1000+a[52]/100+pct("Precision"))
+        s.itemParry=v.parryProc*(1-math.exp(-v.ppm*landed*v.duration/60))
+    end
+    local itemAvoid=(s.itemDodge or 0)+(s.itemParry or 0)
+    local hitTaken=(bear and .70 or .80)-itemAvoid-(s.badgeDefense or 0)*(bear and .0008 or .0012)
     -- Apply temporary stats before class conversions. A use at pull can
     -- contribute even if its cooldown exceeds the entire 180s encounter.
     local procDPS,lash,sky=0,0,0
@@ -75,7 +90,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 if (p.id==12802 or ns.MeleeOnlyProc[p.id]) and not melee then rate=0 end
                 if ns.LightningShieldProc[p.id] then
                     -- Trigger 13959 rolls on incoming attacks, not weapon swings.
-                    rate=(model=="Prot Warrior" or model=="Protection") and .8*p.chance/enemySwing or 0
+                    rate=(model=="Prot Warrior" or model=="Protection") and hitTaken*p.chance/enemySwing or 0
                 end
                 rate=rate/(1+rate*p.icd)
                 up=min(1,rate*p.duration)
@@ -223,7 +238,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         if model=="Prot Warrior" then
             -- Defensive Stance and the expected Enrage from incoming swings.
             local dodge=agi*.0005
-            local avoidance=.10+dodge+pct("Deflection")+.0012*(a[22]+talentValue("Anticipation")-15)
+            local avoidance=.10+dodge+pct("Deflection")+.0012*(a[22]+talentValue("Anticipation")-15)+itemAvoid
             local enraged=1-(1-pct("Enrage",2)*(1-avoidance))^6
             physical=physical*.90*(1+enraged*pct("Enrage"))
         end
@@ -289,6 +304,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     if bear or model=="Prot Warrior" then
         local conversion=.0091107836*63*63+3.225598133*63+4.2652911
         s.regen=2.5*.6*2601*1.25/conversion/enemySwing
+        -- Preserve the reference mitigation and adjust only for temporary gear.
+        if itemAvoid>0 or s.badgeArmor then
+            s.regen=s.regen*hitTaken/(bear and .70 or .80)/(1+(s.badgeArmor or 0)*.6/5755)
+        end
     end
     if class=="WARRIOR" then
         -- Bloodrage, Anger Management, Berserker Rage.
@@ -336,7 +355,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         if model=="Prot Warrior" then
             -- Parry haste saves up to 40% of a swing, with a 20%
             -- remaining-time floor. Uniform swing phases save 24% on average.
-            local parry=.05+pct("Deflection")+.0004*(talentValue("Anticipation")+a[22]-15)
+            local parry=.05+pct("Deflection")+.0004*(talentValue("Anticipation")+a[22]-15)+(s.itemParry or 0)
             white.cd=white.cd/(1+.24*white.cd*parry/enemySwing)
         end
         if not hunter then white.glance=.4 end
@@ -357,7 +376,14 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         local pet=passive(s.guardian.name,s.guardian.damage/90,2)
         pet.miss,pet.glance,pet.crit=.145,.4,.05
     end
-    if s.reflect then procDPS=procDPS+s.reflect*.8/enemySwing end
+    if s.reflect then procDPS=procDPS+s.reflect*hitTaken/enemySwing end
+    if s.tower and shield then
+        -- Average the refresh chance over prior incoming swings. Use
+        -- the Nature school in the spell row, not the physical tooltip.
+        local v=s.tower
+        local uptime=1-(1-hitTaken*v.chance)^(math.ceil(v.duration/enemySwing)-1)
+        procDPS=procDPS+(v.tower+uptime*v.thorn)*hitTaken*s.magicTaken/enemySwing
+    end
     if s.perfected then procDPS=procDPS+s.perfected*physical end
     if procDPS>0 then
         local d=passive("Gear procs",procDPS/physical*3,3)
@@ -516,8 +542,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             end
         end
         -- Expected incoming swings after avoidance on the raid boss.
-        if raid("thorns",1)>0 then passive("Thorns",18,enemySwing/.70,true).crit=0 end
-        if raid("retAura",1)>0 then passive("Retribution Aura",20,enemySwing/.70,true).crit=0 end
+        if raid("thorns",1)>0 then passive("Thorns",18,enemySwing/hitTaken,true).crit=0 end
+        if raid("retAura",1)>0 then passive("Retribution Aura",20,enemySwing/hitTaken,true).crit=0 end
     elseif hunter then
         -- The default weave walks from 13.19 to 4.99 yards and back.
         -- Budget the round trip, shot windup and reaction time in the auto clocks.
@@ -530,6 +556,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         local map=b.AttackPower+a[14]+str+agi+raid("shout",115)+raid("might",112)+party("ap",185)+90*rank("Trueshot Aura")
         local weapon=(main[7]+main[8])/2+map*main[6]/14+a[37]+(s.mainBonus or 0)
         local weave=passive("Melee",weapon,max(main[6]/haste,walk))
+        if s.ravager then
+            s.ravager.ranged=auto
+            s.ravager.weapon=weapon
+        end
         weave.miss,weave.glance=miss+max(0,.065-a[21]/1000),.4
         -- Raptor Strike replaces the next swing when ready and affordable.
         local raptor=passive("Raptor Strike",weapon+70,6)
@@ -1018,8 +1048,16 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             s.actions[strike.wind].amount=(swing+246*speed/14)*physical
         end
         -- Retaliate only against swings that were not avoided.
-        local avoided=.15+pct("Deflection")+.0012*defense
+        local avoided=.15+pct("Deflection")+.0012*defense+itemAvoid
         passive("Retribution Aura",20,enemySwing/(1-avoided),true).crit=0
+        if s.dragonMark then
+            -- One raid boss hit consumes the 500 absorb. A tick requires
+            -- avoiding every preceding swing. Average only surviving ticks.
+            local v=s.dragonMark
+            for tick=v.period,179,v.period do
+                s.regen=s.regen+v.shieldMana*avoided^floor(tick/enemySwing)/180
+            end
+        end
         if raid("thorns",1)>0 then passive("Thorns",18,enemySwing/(1-avoided),true).crit=0 end
         if s.exorcism then spell(10314,9,15) end
     elseif class=="WARRIOR" then
@@ -1036,7 +1074,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             s.regen=s.regen-(shield and 10/5 or 0)-10/30-10/120
             -- Revenge has priority over Shield Slam. Without Shield Block,
             -- wait for a dodge or parry plus half the five-second cooldown.
-            local avoid=.05+pct("Deflection")+agi*.0005+.0008*(a[22]+talentValue("Anticipation")-15)
+            local avoid=.05+pct("Deflection")+agi*.0005+.0008*(a[22]+talentValue("Anticipation")-15)+itemAvoid
             local interval=shield and 5 or 2.5+enemySwing/avoid
             local revenge=ranks[c.bookRevenge and 25288 or 11601][5]
             attack("Revenge",(revenge[1]+(s.revengeBonus or 0)+revenge[4]*ap)*(1+pct("Improved Revenge")),interval,5)
@@ -1050,7 +1088,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             if dual then rend() end
             attack("Sunder Armor",0,dual and 0 or 7,15).miss=0
             if not dual and (shield or rank("Shield Slam")==0) then rend() end
-            passive("Retaliation",swing,enemySwing/(1-.15-.05)).untilTime=15
+            passive("Retaliation",swing,enemySwing/hitTaken).untilTime=15
         else
             -- Fury APL. Fill the five Sunder stacks before spending on
             -- damage and leave the aura alone until it expires.
@@ -1102,6 +1140,16 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         s.actions[1].queue=heroic
         s.actions[1].threshold=prot and 20+.25*s.regen or 40
     else error("Unknown damage model") end
+    if s.ravager and (hunter or melee) then
+        local r=s.ravager
+        r.tick=passive("Bladestorm",(r.weapon or swing)+r.bonus,r.interval)
+        r.tick.trigger=true
+        ns.DamageIcons.Bladestorm=9632
+        for i,name in ipairs(s.sources) do
+            if name=="White" or name=="Melee" then r.auto=s.actions[i] end
+        end
+        r.tick.miss=r.auto.miss
+    end
     -- Windfury Totem hears main hand hits and melee specials, including Shank.
     -- Off-hand white swings and periodic effects cannot trigger it.
     if usesTotem then
@@ -1197,7 +1245,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         spike.miss,spike.crit=0,0
     end
     if s.retaliate and (bear or model=="Protection" or model=="Prot Warrior") then
-        passive("Retricutioner",s.retaliate,enemySwing/.8,true).crit=0
+        passive("Retricutioner",s.retaliate,enemySwing/hitTaken,true).crit=0
     end
     if s.castEnchant and s.castEnchant.cast then
         local e=s.castEnchant
@@ -1216,7 +1264,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     if hunter then
         for i,d in ipairs(s.actions) do
             local name=s.sources[i]
-            if name=="Melee" or name=="Raptor Strike" or name=="Windfury" then
+            if name=="Melee" or name=="Raptor Strike" or name=="Windfury" or name=="Bladestorm" then
+                if s.ravager and d~=s.ravager.tick then d.ravager=s.ravager end
                 fatal(d,s.fatalMain,main)
                 if s.mainEnchant then
                     d.ppmDamage=s.mainEnchant*max(0,1-resist)*(1+.5*spellCrit)
@@ -1266,6 +1315,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                     d.crit=d.crit+pct("Hack and Slash")
                 end
                 d.offhand,d.sword=oh,sword(hand)
+                if s.ravager and not oh and d~=s.ravager.tick then d.ravager=s.ravager end
                 if s.ppmIndex then
                     local enchant=oh and (s.offEnchant or 0) or (s.mainEnchant or 0)
                     d.ppmDamage=(d.doubleStack and 2 or 1)*((lash+(oh and 0 or sky))*hand[6]+enchant)*max(0,1-resist)*(1+.5*spellCrit)
@@ -1512,6 +1562,7 @@ local function destructionTicks(f,stop,totals,duration)
 end
 
 function ns.DamageFight(s,seed,totals)
+    if s.ravager then ns.ResetRavager(s.ravager,seed) end
     local nextTick,left,tick,bleed,charges,recklessEnd=0,0,0,0,0,0
     local returnStance,retain=181,0
     local sunderStacks,sunderEnd,overpowerEnd,queued,wrathSeed=0,0,0,false,seed
@@ -2096,7 +2147,12 @@ function ns.DamageFight(s,seed,totals)
                     if ready>gcd then gcd=ready end
                 end
             end
+            if s.ravager and d==s.ravager.tick then ns.AdvanceRavager(s.ravager) end
             if landed then
+                if d.ravager then
+                    local finish=ns.StartRavager(d.ravager,time)
+                    if finish then gcd=max(gcd,finish) end
+                end
                 if d.armorScale then landed=landed*d.armorScale[time<sunderEnd and sunderStacks or 0] end
                 if d==s.sunder then
                     sunderStacks=time<sunderEnd and sunderStacks+1 or 1

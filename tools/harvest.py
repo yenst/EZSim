@@ -137,6 +137,7 @@ for cls,line in armor.items():
 # Preserve reviewed proc weapons, armor and Shaman quest rewards that
 # level 60 characters can still have equipped below the usual ilvl cutoff.
 low_ilvl_items = {
+    869, 1204, 5079, 7717,
     744, 4264, 7515, 7726, 7747, 9425, 10760, 274603, 274608,
     867, 870, 899, 1982, 3336, 3822, 4449, 5752, 6831, 7284, 9449,
     10758, 10761, 10772, 13051, 13054, 274484, 274609, 274952, 274963,
