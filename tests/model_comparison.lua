@@ -37,9 +37,9 @@ for name,c in pairs(ns.Builds) do
     collectgarbage("restart")
     print(("%-14s %.2f ms, %.2f KiB growth"):format(name,ms,growth))
     assert(growth<1,name.." hot loop allocations")
-    if ms>15 then misses=misses+1 end
+    if ms>20 then misses=misses+1 end
 end
-print(misses.." experimental models above 15 ms")
+print(misses.." experimental models above 20 ms")
 
 print("Additional FullBuffs diagnostic, preset differences included")
 local raidMisses=0

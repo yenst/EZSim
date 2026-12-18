@@ -186,14 +186,18 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         physical=5500/(5500+max(0,armor*(1-pct("Hack and Slash",2))-a[20]))
     end
     if class=="WARRIOR" then
-        -- Both APLs rebuild Sunder after expiry. Fury stacks every global,
-        -- Protection fills between cooldowns. Each ramp loses 4+3+2+1 stacks.
-        local sunder=2250
-        if c.preset=="self" then
-            local gap=model=="Prot Warrior" and 4.5 or 1.5
-            sunder=sunder*(1-2*gap/(30+4*gap))
+        local armor=max(raid("armor",raidArmor),party("armor",2250))
+        if model=="Prot Warrior" then
+            -- Protection fills between cooldowns, averaging a 4.5s gap.
+            armor=max(armor,2250*(c.preset=="self" and (1-9/48) or 1))
+        elseif armor==0 then
+            -- Fury builds five 450-armor stacks. Apply the ratio to
+            -- physical hits only, leaving bleeds and magic unchanged.
+            local initial=5500+max(0,3731-a[20])
+            s.sunderScale={}
+            for n=0,5 do s.sunderScale[n]=initial/(5500+max(0,3731-a[20]-450*n)) end
         end
-        physical=5500/(5500+max(0,3731-max(sunder,raid("armor",raidArmor))-a[20]))
+        physical=5500/(5500+max(0,3731-armor-a[20]))
         if s.lacerations then s.lacerations.armor=physical end -- Flat damage follows attacker multipliers.
         if model=="Prot Warrior" then
             -- Defensive Stance and the expected Enrage from incoming swings.
@@ -248,6 +252,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         elseif model=="Balance" then
             -- Full Spirit and 400% extra regen, less the normal ticks already credited.
             s.restore=20*(4*(spiritRegen+a[31]/5)+s.rest)
+            s.innervateCost=floor(b.Mana*.05)
             s.channel=1.5
         elseif class=="PRIEST" then
             s.restore=(c.race=="Undead" or c.race=="Scourge") and (5*ranks[1277328][6][1]+spirit) or nil
@@ -367,8 +372,12 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         -- Maintain Moonfire and Insect Swarm with the extended tick counts.
         local duration=12+3*rank("Nature's Splendor")
         local moon=sp+a[6]
-        local moonfire=attack("Moonfire",((139.6+.15*moon)*pierce+(60+.13*moon)*duration/3*(1+pct("Genesis")))*(1+pct("Moon and Stars")),duration,375,0,true)
-        moonfire.dot=duration
+        local direct=(139.6+.15*moon)*pierce
+        local burn=(60+.13*moon)*duration/3*(1+pct("Genesis"))
+        local moonfire=attack("Moonfire",(direct+burn)*(1+pct("Moon and Stars")),duration,375,0,true)
+        moonfire.dot,moonfire.period=duration,3
+        moonfire.direct=direct/(direct+burn)
+        s.moonfire=moonfire
         moonfire.crit=moonfire.crit+pct("Moon and Stars")
         moonfire.bonus=.5+.1*rank("Vengeance")
         moonfire.cost=moonfire.cost*(1+pct("Moonglow"))
@@ -376,7 +385,9 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             local swarmDuration=12+2*rank("Nature's Splendor")
             if ranged then swarmDuration=swarmDuration+(ranged.swarmSeconds or 0) end
             local swarm=attack("Insect Swarm",(31+.158*(sp+a[10]))*swarmDuration/2*(1+pct("Genesis")),swarmDuration,160,0,true)
-            swarm.dot,swarm.crit=swarmDuration,0
+            swarm.dot,swarm.period,swarm.direct=swarmDuration,2,0
+            swarm.cost=swarm.cost*(1+pct("Moonglow"))
+            swarm.bonus=moonfire.bonus
         end
         local star=attack("Starfire",477.4+moon,0,315,3.5+cast+talentValue("Eclipse",2)/1000,true)
         local wrath=spell(9912,10,0,cast)
@@ -390,7 +401,6 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 s.omenICD=10-5*form
             end
         end
-        wrath.amount=wrath.amount*(1+pct("Moon and Stars"))
         star.eclipse=rank("Eclipse")>0
         wrath.charges=talentValue("Eclipse",3)
         wrath.crit=wrath.crit+pct("Eclipse",5)
@@ -543,7 +553,9 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             local fireStart=#s.actions+1
             if rank("Pyroblast")>0 and rank("Heating Up")>0 then
                 local pyro=spell(18809,7,12,-ranks[18809][3])
-                pyro.amount=pyro.amount+4*(ranks[18809][6][1]+.15*(sp+a[7]))*s.magicTaken
+                local direct=pyro.amount
+                pyro.amount=direct+4*(ranks[18809][6][1]+.15*(sp+a[7]))*s.magicTaken
+                pyro.directShare=direct/pyro.amount
             end
             local blast=attack("Fire Blast",453+.429*(sp+a[7]),8+talentValue("Improved Fire Blast")/1000,340,0,true)
             blast.amount=blast.amount*(1+pct("Improved Fire Blast",2))
@@ -554,6 +566,13 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             -- Rank 11 burns for 14 every two seconds over eight seconds.
             local ball=attack("Fireball",(451+sp+a[7])*pierce+4*14,0,395,3.5+talentValue("Accelerant")/1000,true)
             ball.directScaled=true
+            ball.directShare=1-56*s.magicTaken/ball.amount
+            local ignite=pct("Ignite")
+            if ignite>0 then
+                s.ignite=#s.sources+1
+                s.sources[s.ignite]="Ignite"
+                ns.DamageIcons.Ignite=412538
+            end
             local vulnerability=1+.03*5*pct("Improved Scorch")
             for i=fireStart,#s.actions do
                 local d=s.actions[i]
@@ -561,7 +580,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 local burns=8/12+12/12+min(1,4*blast.crit/1.5)
                 d.amount=d.amount*(1+burns*pct("Fire Power"))*vulnerability
                 d.crit=d.crit+pct("Critical Mass")+.1*rank("Combustion")*3*10/180
-                d.bonus=.5+.12*rank("Ignite")
+                -- Only the direct crit feeds Ignite, never the bundled burn.
+                if s.ignite then d.ignite=ignite*(d.directShare or 1) end
             end
         elseif tree=="Arcane" then
             if rank("Arcane Blast")>0 then spell(1239700,6,6) end
@@ -605,47 +625,65 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         s.tap=(424+spirit)*(1+pct("Improved Life Tap")+(s.tapBonus or 0))
         resist=max(0,resist-pct("Suppression"))
         spellCrit=spellCrit+pct("Malevolence")
-        -- Default to the Sayaad used by the SM/Ruin preset.
+        -- Sayaad inherits the owner's best school, spell hit and crit.
+        -- Pet Scaling (416189) reduces only autos. Malevolence covers Lash.
         local petPower=sp+max(a[7],a[11])
-        local pet=passive("Succubus",.698*72.5435*2+(186+.17*petPower)/7,2)
-        pet.amount=pet.amount*(1+pct("Unholy Power"))
+        local petMult=1+pct("Unholy Power")
+        local pet=passive("Succubus",.698*72.543495*2+(186+.17*petPower)/7,2/haste)
+        pet.amount=pet.amount*.83*petMult
+        pet.glance=.4
+        pet.miss=.065+max(0,.08-max(0,.17-resist)*8/17)
+        pet.crit=max(0,spellCrit-pct("Malevolence")-.048)
         local lash=ranks[11780][5]
-        passive("Lash of Pain",lash[1]+lash[2]*.1*petPower,12,true)
+        local pain=passive("Lash of Pain",lash[1]+lash[2]*.1*petPower,12,true)
+        pain.amount=pain.amount*petMult
         if rank("Wrack")>0 then
             spell(1316697,11,6)
             spell(11713,11,24)
             spell(25311,11,18,talentValue("Improved Corruption")/1000)
         else
             local shadow=sp+a[11]
-            local periodic=(1+pct("Shadow Mastery"))*(1+spellCrit*pct("Pandemic"))
+            local periodic=(1+pct("Shadow Mastery"))*(1+spellCrit*.5*(1+pct("Pandemic")))
+            -- SM/Ruin opens with Doom, then switches to Agony when the
+            -- remaining window cannot fit Doom or its application missed.
+            local doom=spell(603,11,60)
+            local agony=spell(11713,11,24)
+            doom.doom,doom.agony=true,agony
+            agony.endPhase,agony.amplify=true,rank("Amplify Curse")>0
+            agony.amount=agony.amount*periodic*(1+pct("Improved Bane of Agony"))
+            doom.amount=doom.amount*(1+pct("Shadow Mastery"))
+            -- Pandemic covers Doom (mask word 1 bit 1). Its single
+            -- periodic hit uses the same crit bonus as the other Banes.
+            doom.bonus=.5*(1+pct("Pandemic"))
+            local corruption=attack("Corruption",6*(57+.2*shadow)*periodic*(1+pct("Improved Corruption",2)),18,290,2+talentValue("Improved Corruption")/1000,true)
+            corruption.crit,corruption.dot=0,18
             if rank("Siphon Life")>0 then
                 local siphon=spell(18881,11,30)
                 siphon.amount=siphon.amount*periodic
+                siphon.untilTime=160
             end
-            local corruption=attack("Corruption",6*(57+.2*shadow)*periodic*(1+pct("Improved Corruption",2)),18,290,2+talentValue("Improved Corruption")/1000,true)
-            corruption.crit,corruption.dot=0,18
             local immolate=attack("Immolate",((146+.2*(sp+a[7]))*pierce+5*(52+.13*(sp+a[7])))*(1+pct("Agonizing Flames")),15,370,2+talentValue("Bane")/1000,true)
             immolate.cost=immolate.cost*(1+pct("Cataclysm"))
             immolate.dot=15
-            local doom=spell(603,11,60)
-            doom.doom=true
-            local agony=spell(11713,11,24)
-            agony.endPhase=true
-            agony.amount=agony.amount*periodic*(1+pct("Improved Bane of Agony"))
-            doom.amount=doom.amount*(1+pct("Shadow Mastery"))*(1+.5*rank("Amplify Curse")/3)
+            -- Skip final refreshes too short to beat a Shadow Bolt.
+            corruption.untilTime,immolate.untilTime=170,167
         end
         if rank("Incinerate")>0 then
             spell(25309,7,15,0,6)
             spell(1293813,7,0)
         else
             local d=spell(11661,11,0,talentValue("Bane")/1000)
-            -- Shadow Vulnerability lasts 12s from a Shadow Bolt critical hit.
-            local up=1-(1-d.crit)^(12/d.cast)
-            for _,aura in ipairs(s.actions) do
-                if not aura.passive then aura.amount=aura.amount*(c.preset=="raid" and 1 or 1.10) end
+            -- 17794 affects this caster's Shadow school only. A second
+            -- Shadow Bolt crit refreshes the 12s window without stacking.
+            d.vulnerability=pct("Improved Shadow Bolt")
+            for i,aura in ipairs(s.actions) do
+                if not aura.passive then
+                    aura.amount=aura.amount*(c.preset=="raid" and 1 or 1.10)
+                    if s.sources[i]~="Immolate" then aura.shadow=d.vulnerability end
+                end
             end
             d.cost=d.cost*(1+pct("Cataclysm"))
-            d.amount=d.amount*(1+pct("Shadow Mastery"))*(1+up*pct("Improved Shadow Bolt"))
+            d.amount=d.amount*(1+pct("Shadow Mastery"))
             -- Corruption ticks roll Nightfall, turning the next Shadow Bolt instant.
             local procsPerSecond=pct("Nightfall")/3
             local saved=(d.lock-1.5)*procsPerSecond
@@ -894,32 +932,45 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             if not dual and (shield or rank("Shield Slam")==0) then rend() end
             passive("Retaliation",swing,2/(1-.15-.05)).untilTime=15
         else
-            rend()
-            if rank("Reckless Swings")>0 then
-                s.reckless=attack("Reckless Swings",0,15,0)
-                s.reckless.lock,s.reckless.miss,s.reckless.crit=1,0,0
+            -- Fury APL. Fill the five Sunder stacks before spending on
+            -- damage and leave the aura alone until it expires.
+            s.fury=true
+            s.wrathChance=pct("Unbridled Wrath")
+            if s.sunderScale then
+                s.sunder=attack("Sunder Armor",0,0,15)
             end
-            if raid("armor",3360)==0 and party("armor",2250)==0 then
-                attack("Sunder Armor",0,6,15).miss=0
-            end
-            local execute=attack("Execute",ranks[20662][5][1],0,15+talentValue("Improved Execute")/10)
-            execute.execute=15*physical
             local normalized=swing+((s.two and 3.3 or main[4]==2 and 1.7 or 2.4)-speed)*ap/14
+            if rank("Improved Overpower")>0 then
+                local overpower=attack("Overpower",normalized+35,5,5)
+                overpower.stanceCap=retained
+                overpower.crit=max(0,overpower.crit-.03)+pct("Improved Overpower")
+                overpower.miss=max(0,miss-dodge)
+                s.overpower=overpower
+            end
             if rank("Spearing Strike")>0 then
                 local spear=attack("Spearing Strike",normalized*.75,15,0)
                 spear.returnPower,spear.untilTime,spear.stanceCap=15,144,retained
                 spear.crit=max(0,spear.crit-.03)
             end
-            if rank("Improved Overpower")>0 then
-                local dodgeRate=.065*(haste/speed+(dual and haste/off[6] or 0))
-                local overpower=attack("Overpower",normalized+35,5+1/dodgeRate,5)
-                overpower.stanceCap=retained
-                overpower.crit=max(0,overpower.crit-.03)+pct("Improved Overpower")
-            end
-            if rank("Mortal Strike")>0 then attack("Mortal Strike",normalized+ranks[21553][6][1],6,30)
-            elseif rank("Bloodthirst")>0 then attack("Bloodthirst",ranks[23894][5][1]+ap*.45,6,30) end
             local whirl=normalized+(dual and s.actions[2].amount/physical or 0)
-            attack("Whirlwind",whirl*(1+pct("Improved Whirlwind",2)),10+talentValue("Improved Whirlwind")/1000,(s.setCounts[474] or 0)>=5 and 22 or 25)
+            local whirlwind=attack("Whirlwind",whirl*(1+pct("Improved Whirlwind",2)),10+talentValue("Improved Whirlwind")/1000,(s.setCounts[474] or 0)>=5 and 22 or 25)
+            local execute=attack("Execute",ranks[20662][5][1],0,15+talentValue("Improved Execute")/10)
+            execute.execute=15*physical
+            if rank("Mortal Strike")>0 then attack("Mortal Strike",normalized+ranks[21553][6][1],6,30)
+            elseif rank("Bloodthirst")>0 then s.bloodthirst=attack("Bloodthirst",ranks[23894][5][1]+ap*.45,6,30) end
+            rend()
+            if s.windfury and s.bloodthirst then
+                ns.DamageIcons.Hamstring=7373
+                local gloves=s.classGloves and s.classGloves.hamstring or 0
+                local neck=s.classNeck and s.classNeck.hamstring or 0
+                local filler=attack("Hamstring",45,0,10-gloves-neck)
+                filler.waitFor,filler.untilTime=whirlwind,144
+            end
+            if rank("Reckless Swings")>0 then
+                s.reckless=attack("Reckless Swings",0,15,0)
+                s.reckless.opener=13.5
+                s.reckless.lock,s.reckless.miss,s.reckless.crit=1,0,0
+            end
         end
         -- Old profiles have no spellbook data. Use the reference rank for
         -- their rotation, but always respect explicit live spellbook values.
@@ -1117,7 +1168,16 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         end
         for i,d in ipairs(s.actions) do
             local name=s.sources[i]
-            d.feedsRage=s.reckless and (d.rage or name=="Heroic Strike")
+            d.feedsRage=(s.reckless or s.wrathChance) and (d.rage or name=="Heroic Strike")
+            if s.fury then
+                if s.sunderScale and not d.dot and not d.magic and d.amount>0 and name~="Gear procs" then
+                    d.armorScale=s.sunderScale
+                end
+                if name=="Rend" or name=="Hamstring" or name=="Bloodthirst" or name=="Overpower" or name=="Sunder Armor" or name=="Mortal Strike" then
+                    d.missRefund=.8*d.cost
+                end
+                if not d.magic and name~="Gear procs" and name~="Overpower" then d.dodgeAt=d.miss-dodge end
+            end
             if share>0 and d.amount>0 and not d.dot and not d.magic and name~="Gear procs" and name~="Shield Spike" then
                 local hand=d.offhand and off or main
                 d.wound=share*((hand[7]+hand[8])/2+(d.offhand and a[79] or s.mainBonus or 0))
@@ -1213,12 +1273,17 @@ end
 
 function ns.DamageFight(s,seed,totals)
     local nextTick,left,tick,bleed,charges,recklessEnd=0,0,0,0,0,0
+    local returnStance,retain=181,0
+    local sunderStacks,sunderEnd,overpowerEnd,queued,wrathSeed=0,0,0,false,seed
+    if s.reckless then charges,recklessEnd=4,6.5 end
+    local burnAt,burnTick,burnLeft,ignite=0,0,0,0
     local lacerations=s.lacerations
     if lacerations then ns.ResetLacerations(lacerations,seed) end
     local cold,tea=s.coldBlood,s.thistleTea
     local stackCount,stackExpiry,stackSeed=0,0,seed
     local totemSeed,totemReady=seed*69621%M,0
     local flaw,focus=false,false
+    local vulnerabilityEnd,amplified=0,false
     local omenReady,omenEnd=0,0
     local focusSeed=seed*48271%M
     if s.poisons then ns.ResetPoisons(s.poisons,seed) end
@@ -1236,7 +1301,7 @@ function ns.DamageFight(s,seed,totals)
     local time,gcd,power,combo,sum,wind=0,0,s.start,0,0,0
     local mana,manaAt,spent,innervate=s.catMana,0,-5,0
     local shift,restore,gem,lastSpend=0,s.restore,s.gems and 0 or 181,-5
-    local eclipse,stacks,expiry=0,0,0
+    local eclipse,stacks,expiry,eclipseEnd=0,0,0,0
     local waterCharges=s.water and 3 or 0
     local clocks,priority,regen=s.clocks,s.priority,s.regen
     local pool,rest,tap,shifting,frenzy=s.pool,s.rest,s.tap,s.shift,s.bloodFrenzy==2
@@ -1244,7 +1309,7 @@ function ns.DamageFight(s,seed,totals)
     local lowPower=pool*.2
     -- Skip all recovery checks for non-mana users and nearly full mana bars.
     -- The Elemental APL calls Mana Tide below 50%, downranking below 20%.
-    local restoreAt=s.masteryChain and pool*.5 or lowPower
+    local restoreAt=s.masteryChain and pool*.5 or s.moonfire and pool*.4 or lowPower
     local itemThreshold=rest and max(restoreAt,pool-1100) or -1
     local nclocks,ncasts=#clocks,#priority
     local builderCost,shank=s.builderCost,s.shank
@@ -1277,7 +1342,18 @@ function ns.DamageFight(s,seed,totals)
                 power=power+ranks[gem==0 and 10058 or 10057][5][1]
                 gem=time+120
             end
-            if restore and power<restoreAt then
+            if restore and power<restoreAt and s.innervateCost then
+                -- Innervate (29166) starts after the current cast. It boosts
+                -- Spirit and MP5, leaving periodic external returns alone.
+                local start=max(time,gcd)
+                if power+(start-time)*regen>=s.innervateCost then
+                    power=power-s.innervateCost
+                    lastSpend,innervate=start,start+20
+                    gcd=start+s.channel
+                    restore=nil
+                    if totals then totals.innervates=(totals.innervates or 0)+1 end
+                end
+            elseif restore and power<restoreAt then
                 -- Evocation restores the missing Spirit share until the
                 -- five-second rule ends. Normal regen covers the remainder.
                 if s.gems then restore=restore+max(0,lastSpend+5-time)*rest end
@@ -1309,6 +1385,8 @@ function ns.DamageFight(s,seed,totals)
                 if totals then totals.innervates=(totals.innervates or 0)+1 end
             end
         end
+        -- A queued strike can be paid from less rage than the queue threshold.
+        if s.fury and (power>60 or time<144 and power>=actions[1].threshold) then queued=true end
         local wake,index=duration,nil
         if c1 and c1.ready<wake then index,wake=c1.index,c1.ready end
         if c2 and c2.ready<wake then index,wake=c2.index,c2.ready end
@@ -1333,6 +1411,7 @@ function ns.DamageFight(s,seed,totals)
             for i=1,ncasts do
                 local d=priority[i]
                 local ready=d.ready
+                if d==s.moonfire and ready>duration-2.5 then ready=duration-2.5 end
                 if ready<=wake then
                     -- Finish with three points if the fight is about to end.
                     if combo<d.minCombo then
@@ -1353,6 +1432,16 @@ function ns.DamageFight(s,seed,totals)
                                 if affordable>ready then ready=affordable end
                             else ready=181 end
                         end
+                        if d.eclipse and ready>=eclipseEnd then ready=181 end
+                        if d.period and ready>=duration-8 then
+                            ready=d==s.moonfire and max(ready,duration-2.5) or 181
+                        end
+                        if s.fury then
+                            -- Choose on the affordable cast time. The Windfury
+                            -- filler cannot delay Whirlwind or Bloodthirst.
+                            if d.waitFor and (ready>=144 or ready+1.5>min(d.waitFor.ready,s.bloodthirst.ready)) then ready=181 end
+                            if d==s.overpower and (ready>=overpowerEnd or power>40) then ready=181 end
+                        end
                         if d.rip and ready<duration-8 and d.rip.ready<ready+4 then ready=181 end
                         if d.slice and ready>=duration-6 then ready=181 end
                         if ready<wake or (ready==wake and index and d.index<index) then
@@ -1365,8 +1454,20 @@ function ns.DamageFight(s,seed,totals)
         end
         if not index then break
         else
-            if rest and wake>lastSpend+5 then power=power+rest*(wake-max(time,lastSpend+5)) end
-            if regen>0 then power=power+(wake-time)*regen end
+            if rest then
+                if s.innervateCost and innervate>time then
+                    local seconds=max(0,min(wake,innervate)-max(time,innervate-20))
+                    power=power+seconds*s.restore/20
+                end
+                local full=max(lastSpend+5,innervate)
+                if wake>full then power=power+rest*(wake-max(time,full)) end
+            end
+            if wake>=returnStance then
+                -- Battle and Berserker Stance share a 1s lockout. Switching
+                -- back also discards rage above Tactical Mastery retention.
+                power=min(retain,power+(returnStance-time)*regen)+(wake-returnStance)*regen
+                returnStance=181
+            elseif regen>0 then power=power+(wake-time)*regen end
             if power>pool then power=pool end
             time=wake
             local d=actions[index]
@@ -1413,7 +1514,9 @@ function ns.DamageFight(s,seed,totals)
                 power=min(pool,power+tap)
                 gcd=time+1.5
             else
-                if d.queue and power>=d.threshold and (not d.queue.queued or d.queue.ready<=time) then
+                local useQueue=d.queue and (s.fury and queued and power>=d.queue.cost or not s.fury and power>=d.threshold)
+                if d.queue then queued=false end
+                if useQueue and (not d.queue.queued or d.queue.ready<=time) then
                     d.ready=time+d.cd
                     d=d.queue
                     index=d.index
@@ -1439,13 +1542,21 @@ function ns.DamageFight(s,seed,totals)
                     end
                     if time==0 and d.totemCast then cost=0 end
                     if rest and cost>0 then lastSpend=time end
+                    if d==s.overpower then overpowerEnd=0 end
                     if d==s.reckless then charges,recklessEnd=4,time+8 end
-                    if d.stanceCap then power=min(power,d.stanceCap) end
+                    if d.stanceCap then
+                        retain,returnStance=d.stanceCap,time+1
+                        power=min(power,retain)
+                    end
                     power=power-cost
                     if power<0 then power=0 end
                     if d.eclipse then eclipse=eclipse-1 end
                     if d==s.maelstrom then stackCount=0 end
                     d.ready=time+d.cd
+                    if d.doom then
+                        d.agony.ready=d.ready
+                        if d.ready+60>duration then d.ready=181 end
+                    end
                     if d.untilTime and d.ready>=d.untilTime then d.ready=181 end
                     if d.swift and d.swift.ready==181 then d.swift.ready=time end
                     gcd=time+d.lock
@@ -1462,11 +1573,15 @@ function ns.DamageFight(s,seed,totals)
                 end
                 seed=seed*16807%M
                 local roll=seed/M
+                if d.dodgeAt and roll>=d.dodgeAt and roll<d.miss then overpowerEnd=time+5 end
                 if roll>=d.miss and time<=d.lastCast then
                     local amount=low and d.amount*d.lowRatio or d.amount
                     if d.modifies then
                         if d.masteryCD then flameEnd=time+d.dot end
-                        if d.charges then eclipse=eclipse+d.charges end
+                        if d.charges then
+                            eclipse=min(4,(time+d.cast<eclipseEnd and eclipse or 0)+d.charges)
+                            eclipseEnd=time+d.cast+15
+                        end
                         if d.bleedStacks then amount=time<expiry and amount*stacks or 0 end
                         if d.returnPower then
                             power=power+d.returnPower
@@ -1479,7 +1594,15 @@ function ns.DamageFight(s,seed,totals)
                         end
                         if d.doom and time+60>duration then amount=0 end
                         if d.execute then amount=amount+power*d.execute power=0 end
-                        if d.dot then amount=amount*min(1,(duration-time-d.cast)/d.dot) end
+                        if d.period then
+                            -- Full ticks only. A periodic crit is independent of
+                            -- the application roll, so use its expectation.
+                            local ticks=floor(min(d.dot,duration-time)/d.period)
+                            local periodic=amount*(1-d.direct)*d.period/d.dot*ticks*(1+d.crit*d.bonus)
+                            amount=amount*d.direct
+                            sum=sum+periodic
+                            if totals then totals[index]=(totals[index] or 0)+periodic/duration end
+                        elseif d.dot then amount=amount*min(1,(duration-time-d.cast)/d.dot) end
                     end
                     if d.biteEnergy then
                         amount=amount*(1+power*d.biteEnergy)
@@ -1495,12 +1618,31 @@ function ns.DamageFight(s,seed,totals)
                     if flaw and d.reveals then critical,flaw=true,false end
                     if glance then amount=amount*.65
                     elseif critical then amount=amount*d.critFactor end
+                    if critical and d.ignite then
+                        -- 412538 pays two ticks. A fresh crit rolls unpaid damage
+                        -- into a new four-second window and restarts the timer.
+                        local impact=time+d.cast
+                        if burnLeft>0 and impact>=burnAt then
+                            local paid=impact>=burnAt+2 and 2 or 1
+                            ignite=ignite+paid*burnTick
+                            burnLeft=burnLeft-paid
+                        end
+                        burnTick=(burnLeft*burnTick+amount*d.ignite)/2
+                        burnAt,burnLeft=impact+2,2
+                    end
                     if critical and d.wound then
                         local dealt
                         nextTick,left,dealt=settle(nextTick,left,tick,time)
                         bleed=bleed+dealt
                         if left==0 then nextTick=time+3 end
                         tick,left=(left*tick+d.wound)/4,4
+                    end
+                    if d.amplify and not amplified then
+                        amount,amplified=amount*1.5,true
+                    end
+                    if d.shadow then
+                        if time+d.cast<vulnerabilityEnd then amount=amount*(1+d.shadow) end
+                        if critical and d.vulnerability then vulnerabilityEnd=time+d.cast+12 end
                     end
                     if critical and d.refund and (not s.water or waterCharges>0) then
                         power=min(pool,power+d.refund)
@@ -1525,6 +1667,10 @@ function ns.DamageFight(s,seed,totals)
                         if seed/M<.2 then actions[d.wind].ready=time wind=time+(s.windICD or 3) end
                     end
                     landed=amount
+                elseif d.period then
+                    d.ready=time
+                elseif d.doom then
+                    d.agony.ready=time
                 elseif d.missRefund and roll<d.miss then
                     if not free then power=min(pool,power+d.missRefund) end
                     -- Missed bleeds do not start a refresh timer.
@@ -1537,6 +1683,16 @@ function ns.DamageFight(s,seed,totals)
                 end
             end
             if landed then
+                if d.armorScale then landed=landed*d.armorScale[time<sunderEnd and sunderStacks or 0] end
+                if d==s.sunder then
+                    sunderStacks=time<sunderEnd and sunderStacks+1 or 1
+                    sunderEnd=time+30
+                    if sunderStacks==5 then d.ready=sunderEnd end
+                end
+                if d.feedsRage and s.wrathChance then
+                    wrathSeed=wrathSeed*48271%M
+                    if wrathSeed<s.wrathChance*M then power=min(pool,power+1) end
+                end
                 if charges>0 and d.feedsRage and time<recklessEnd then
                     charges=charges-1
                     power=min(pool,power+5)
@@ -1593,6 +1749,13 @@ function ns.DamageFight(s,seed,totals)
                 if totals then totals[index]=(totals[index] or 0)+landed/duration end
             end
         end
+    end
+    if s.ignite then
+        if burnLeft>0 and duration>=burnAt then
+            ignite=ignite+burnTick*(duration>=burnAt+2 and 2 or 1)
+        end
+        sum=sum+ignite
+        if totals then totals[s.ignite]=(totals[s.ignite] or 0)+ignite/duration end
     end
     if s.wounds then
         local _,_,dealt=settle(nextTick,left,tick,duration)

@@ -507,3 +507,9 @@ ns.EquipmentEffects[13243]={blockChance=.18,ppm=.5,duration=10,icd=20,undead=2}
 ns.Relics[263411]={shiftDiscount=40} -- Idol of Shifting Tides, before percent modifiers
 -- Hand of Edward the Odd, Focus 18803 on the next nonzero cast.
 ns.EquipmentEffects[2243]={edward=true,ppm=1,duration=4}
+
+-- Warrior Hamstring cost modifiers from sim/warrior/item_armor.go.
+for _,id in ipairs({16406,16484,16510,16548,22868,23286,272478,272513,272717,272793}) do
+    ns.Relics[id]={hamstring=3}
+end
+ns.Relics[19577]={hamstring=2}

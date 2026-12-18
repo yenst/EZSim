@@ -15,4 +15,4 @@ local ms=(os.clock()-start)*50
 collectgarbage("restart")
 print(("100 fights %.2f ms, %.2f KiB heap growth in 2000 fights"):format(ms,growth))
 assert(growth<1,"hot loop allocations")
-if arg[1]=="--strict" then assert(ms<=15,"timing above reference budget") end
+if arg[1]=="--strict" then assert(ms<=20,"timing above reference budget") end

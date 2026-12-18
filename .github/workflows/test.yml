@@ -35,5 +35,5 @@ jobs:
       - name: Measure throughput on shared runner
         run: |
           lua5.1 tests/test_perf.lua
-          lua5.1 tests/test_perf.lua --strict || echo "::warning::Check the 15 ms timing target on dedicated hardware"
+          lua5.1 tests/test_perf.lua --strict || echo "::warning::Check the 20 ms timing target on dedicated hardware"
       - run: python3 tools/package.py

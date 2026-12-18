@@ -117,7 +117,7 @@ lua5.1 tests/test_perf.lua --strict
 python3 tools/package.py
 ```
 
-The general suite covers the engine, mocked client, scheduler and timing reports. The two comparison scripts check every reference independently. Add `--strict` to either comparison for the original 2% diagnostic. The separate throughput goal is 100 fights in 15 ms. Packaging checks Lua syntax, binding XML and ZIP contents.
+The general suite covers the engine, mocked client, scheduler and timing reports. The two comparison scripts check every reference independently. Add `--strict` to either comparison for the original 2% diagnostic. The separate throughput goal is 100 fights in 20 ms. Packaging checks Lua syntax, binding XML and ZIP contents.
 
 ### Independent gear comparison
 

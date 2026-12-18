@@ -67,3 +67,32 @@ end
 assert(woundAt(2)==0 and woundAt(4)==10)
 assert(math.abs(woundAt(7)-27.5)<1e-8 and woundAt(9)==45)
 print("Reckless Swings eligibility and Deep Wounds rollover passed")
+
+assert(fury["Sunder Armor"].index<fury.Overpower.index and fury["Sunder Armor"].cd==0)
+assert(fury.Overpower.index<fury["Spearing Strike"].index)
+assert(fury.Whirlwind.index<fury.Execute.index and fury.Execute.index<fury.Bloodthirst.index)
+assert(fury.Bloodthirst.missRefund==24 and fury.Overpower.missRefund==4)
+assert(fury.Overpower.cd==5 and fury["Reckless Swings"].start==13.5)
+assert(not fury.Hamstring)
+c.preset="raid"
+local wind=actions()
+assert(wind.Hamstring.cost==10 and wind.Hamstring.waitFor==wind.Whirlwind)
+assert(wind.Hamstring.untilTime==144 and wind.Hamstring.wind==wind.Windfury.index)
+assert(not wind["Sunder Armor"])
+assert(actions(2,19577).Hamstring.cost==8)
+c.gear[2]=ns.Parse("item:19577")
+for _,id in ipairs({16406,16484,16510,16548,22868,23286,272478,272513,272717,272793}) do
+    assert(actions(10,id).Hamstring.cost==5,id)
+end
+local withNeck=ns.Build(c)
+local totals={}
+local dps=ns.Fight(withNeck,12345,totals)
+assert(totals[wind.Hamstring.index]>0 and dps==ns.Fight(withNeck,12345))
+print("Fury priority, refunds, Windfury weave and Hamstring reductions passed")
+c.preset="self"
+local armor=actions()
+local scale=armor.White.armorScale
+assert(scale[0]==1 and scale[5]>scale[4] and scale[4]>scale[1])
+assert(armor.Execute.armorScale==scale and not armor.Rend.armorScale)
+assert(not wind.White.armorScale)
+print("Sunder Armor changes physical hits only while building stacks")

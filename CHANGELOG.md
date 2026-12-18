@@ -1,5 +1,7 @@
 # EZSim 0.9.8
 
+- Track Ignite separately, resolve Balance periodic crits and improve Warlock pets and Shadow Vulnerability.
+- Update Fury priorities, Sunder stacks, Overpower and Hamstring weaving with Windfury.
 - Track Warrior Deep Wounds ticks and award Reckless Swings rage from landed swings and queued strikes.
 - Track Cat mana, Clearcasting and Ferocious Bite ranks. Resave Druid profiles to record the learned rank.
 - Model Mutilator, Argent Defender, Hand of Edward the Odd and Idol of Shifting Tides. Retribution now tracks Jom Gabbar stacks and Hammer of Wrath timing.

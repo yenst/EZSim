@@ -82,3 +82,61 @@ equal(first,ns.Fight(moonkin,7919))
 ns.Items[999999]={11,0,{[31]=5},0,0,0,0,0,0}
 equal(ns.Build(balance,11,ns.Parse("item:999999")).restore-moonkin.restore,80)
 print("Omen of Clarity, Innervate and paired replay passed")
+
+mage.talents={Ignite=5,Pyroblast=1,["Heating Up"]=1}
+local fire=spells(mage,0)
+equal(fire["Fire Blast"].ignite,.4)
+equal(fire["Fire Blast"].bonus,.5)
+for _,name in ipairs({"Pyroblast","Fireball"}) do
+    assert(fire[name].ignite>0 and fire[name].ignite<.4,"Periodic damage must not trigger Ignite")
+end
+mage.talents.Ignite=nil
+assert(not ns.Build(mage).ignite)
+local function igniteAt(duration)
+    local s={pool=100,start=100,regen=0,sources={"One","Two","Ignite"},ignite=3,actions={}}
+    for i=1,2 do
+        s.actions[i]={amount=100,crit=1,bonus=.5,ignite=.4,lock=3,cast=0,cd=181,cost=0,miss=0}
+    end
+    ns.PrepareActions(s,duration)
+    local totals={}
+    local damage=ns.Fight(s,42,totals)
+    equal(damage,(totals[1] or 0)+(totals[2] or 0)+totals[3])
+    equal(damage,ns.Fight(s,42))
+    return totals[3]*duration
+end
+-- First hit pays 30 at 2s. At 3s the next crit rolls the remaining 30
+-- into 60 new damage, restarting the two-second clock.
+equal(igniteAt(1),0)
+equal(igniteAt(4),30)
+equal(igniteAt(5),75)
+equal(igniteAt(7),120)
+print("Fire Mage Ignite rollover, final ticks and paired replay passed")
+
+-- Moon and Stars modifies both halves of Moonfire, not Wrath.
+local stars=spells(balance,0)
+balance.talents["Moon and Stars"]=nil
+local plain=spells(balance,0)
+equal(stars.Wrath.amount,plain.Wrath.amount)
+assert(stars.Moonfire.amount>plain.Moonfire.amount)
+assert(stars.Moonfire.direct>0 and stars.Moonfire.direct<1 and stars.Moonfire.period==3)
+local swarm=stars["Insect Swarm"]
+equal(swarm.cost,120)
+assert(swarm.direct==0 and swarm.period==2 and swarm.crit>0)
+equal(moonkin.innervateCost,62)
+
+-- Six two-second ticks. The final partial tick contributes nothing.
+local function periodicAt(duration,miss)
+    local d={amount=600,lock=1.5,cast=0,cd=12,dot=12,period=2,direct=0,
+        crit=.25,bonus=1,cost=0,miss=miss}
+    local s={actions={d},sources={"Insect Swarm"},pool=100,start=100,regen=0}
+    ns.PrepareActions(s,duration)
+    local totals={}
+    local damage=ns.Fight(s,42,totals)
+    equal(damage,totals[1] or 0)
+    return damage*duration
+end
+equal(periodicAt(9,0),500)
+equal(periodicAt(12,0),750)
+-- First roll misses, the retry at 1.5s lands and ticks five times.
+equal(periodicAt(12,.01),625)
+print("Balance periodic crits, retries, talent masks and Innervate cost passed")

@@ -60,3 +60,27 @@ for i=1,100 do
 end
 assert(gain>0,"Elemental 5pc should gain damage on the reference loadout")
 print("Protection rating, Mage Clearcasting and Elemental Mastery passed")
+
+local lock=kit("Warlock")
+local function warlockActions()
+    local s=ns.Build(lock)
+    local byName={}
+    for i,d in ipairs(s.actions) do byName[s.sources[i]]=d end
+    return byName,s
+end
+local w,build=warlockActions()
+local pet,lash=w.Succubus,w["Lash of Pain"]
+assert(pet.glance==.4 and math.abs(pet.miss-(.065+.08-(.17-lash.miss)*8/17))<1e-8)
+assert(w["Bane of Doom"].agony==w["Bane of Agony"] and w["Bane of Agony"].amplify)
+assert(w["Bane of Doom"].bonus==1 and w["Shadow Bolt"].vulnerability==.2)
+assert(w.Corruption.shadow==.2 and not w.Immolate.shadow and not lash.shadow)
+local first={}
+local dps=ns.Fight(build,12345,first)
+assert(first[pet.index]>0 and dps==ns.Fight(build,12345))
+lock.talents["Malevolence"]=0
+lock.talents["Pandemic"]=0
+lock.talents["Amplify Curse"]=0
+local plain=warlockActions()
+assert(plain.Succubus.crit==pet.crit and plain["Lash of Pain"].crit<lash.crit)
+assert(not plain["Bane of Agony"].amplify and plain["Bane of Doom"].bonus==.5)
+print("Warlock Sayaad inheritance, vulnerability mask, Bane and Pandemic checks passed")
