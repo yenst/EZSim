@@ -31,6 +31,7 @@ if not arg[1] then
 end
 local all,significant,correct,within=0,0,0,0
 local loaded={}
+local counts,matches={0,0,0,0},{0,0,0,0}
 local function average(s)
     local sum=0
     for i=1,100 do sum=sum+ns.Fight(s,i*104729+7919) end
@@ -50,6 +51,13 @@ for line in io.lines(arg[1]) do
     local nextDps=average(ns.Build(c,slot,ns.Parse("item:"..id)))
     local ref=(swap-base)/base
     local predicted=nextDps/old.dps-1
+    for i=1,4 do
+        if math.abs(ref)>=i/100 then
+            counts[i]=counts[i]+1
+            if predicted*ref>0 then matches[i]=matches[i]+1 end
+        end
+    end
+    if arg[2]=="--all" then print(name,id,ref,predicted) end
     all=all+1
     local error=math.abs(nextDps/swap-1)
     if error>worst then worst,example=error,name.." item "..id end
@@ -73,3 +81,4 @@ for name in pairs(ns.Builds) do
 end
 print(("Worst absolute error %.1f%% (%s). Upgrades found %d/%d"):format(worst*100,example,hits,upgrades))
 print(("Within 5%% absolute DPS %d/%d. Direction correct for >=5%% changes %d/%d"):format(within,all,correct,significant))
+for i=1,4 do print(("Direction correct for >=%d%% changes %d/%d"):format(i,matches[i],counts[i])) end

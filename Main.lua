@@ -180,7 +180,7 @@ function ns.EditProfile(action,raw)
     local ok,c=pcall(ns.Snapshot,true)
     if not ok then return nil,tostring(c):gsub("^.-:%d+: ","") end
     if not c.gear[16] or not next(c.talents) then return nil,"Equip a weapon and load talents" end
-    local saved={bookEvis=c.bookEvis,class=c.class,model=c.model,links={},talents=c.talents,name=name,owner=ns.owner,character=ns.character,race=c.race}
+    local saved={professions=c.professions,bookEvis=c.bookEvis,class=c.class,model=c.model,links={},talents=c.talents,name=name,owner=ns.owner,character=ns.character,race=c.race}
     for slot,item in pairs(c.gear) do saved.links[slot]=item.link end
     if c.omitted then
         for slot in pairs(c.omitted) do saved.links[slot]=GetInventoryItemLink("player",slot) end

@@ -258,3 +258,146 @@ ns.CasterEffects={
     [272438]={crit=.05,duration=15}, -- Weakness Analyzer
     [22268]={sp=35,duration=20,cooldown=60}, -- Draconic Infused Emblem
 }
+
+-- Hand-written registrations in sim/common/forever/items_sets.go. Empty
+-- entries activate the encounter, resource or attack effects in OtherSets.
+do
+    local function register(id,bonuses)
+        if ns.Sets[id] then ns.Sets[id][2]=bonuses end
+    end
+    local crit={[54]=1,[55]=1}
+    local hit2={[52]=2,[53]=2}
+    local attack={[14]=10,[15]=10}
+    for _,id in ipairs({471,486}) do register(id,{[2]={[2]=5},[3]={[54]=1}}) end
+    register(321,{[2]={},[3]={[52]=1,[53]=1},[5]={[0]=20},[6]=crit})
+    register(1968,{[3]={[0]=20},[5]=hit2,[6]={[9]=29}})
+    register(121,{[3]=attack,[5]=hit2})
+    register(122,{[2]={[17]=5},[3]={},[5]={[5]=23}})
+    register(123,{[2]=attack,[3]={},[5]={[18]=21}})
+    register(124,{[2]={},[3]={},[5]={[21]=20}})
+    register(2135,{[3]={}})
+    register(2136,{[3]={[2]=15},[4]={},[5]={}})
+    register(65,{[2]={}})
+    register(2071,{[2]={}})
+    register(2131,{[2]={[0]=22}}) -- Angry has no measured rate in Go
+    register(1,{[3]={[14]=20,[15]=20},[4]={},[5]=crit})
+    register(161,{[3]={},[4]={},[5]={}})
+    register(163,{[3]={},[4]={},[5]={[52]=1,[53]=1}})
+    register(2133,{[3]={[3]=10},[4]={}})
+    register(2134,{[3]={[13]=10},[4]={},[5]={}})
+end
+ns.OtherSetProcs={
+    [1]={{.072,0,0,10,0,{[19]=50},0}},
+    [2071]={{.10,0,0,15,0,{[14]=40,[15]=40},0}},
+    [2136]={{0,1,10,20,0,{[18]=28},0}},
+}
+
+-- SpellProc rates from Forever db.json and enchants_auto_gen.go.
+-- Weapon effects are evaluated on hits from the enchanted hand only.
+ns.WeaponEnchants={
+    [36]={chance=.15,damage=11}, -- Fiery Blaze, single target
+    [803]={ppm=6,damage=40}, -- Fiery Weapon
+    [1898]={ppm=4,damage=30}, -- Lifestealing
+    [912]={ppm=1.2,damage=100,mob=2}, -- Demonslaying
+    [249]={flat=2,mob=1},[853]={flat=6,mob=1},[854]={flat=6,mob=4},
+    [7941]={power=140,mana=400,chance=.07,duration=20},
+    [7942]={power=70,mana=400,chance=.07,duration=20},
+    [8216]={spirit=1,chance=.35,duration=10}, -- Insight
+    [7210]={cast=75,chance=.30,mob=7}, -- Dismantle
+}
+ns.ShieldSpikes={[43]=10,[463]=18,[1704]=25}
+ns.Retricutioner={[7223]=9}
+
+-- Hand-written Forever weapon and trinket scripts. Jom Gabbar starts at
+-- one stack and ticks through ten equal 2s windows. Average within the use.
+ns.Custom[23570]={{0,0,0,20,120,{[14]=65*5.5,[15]=65*5.5},0}}
+ns.Custom[13393]={{0,2,0,20,0,{[0]=53},0}} -- Malown's Slam, 17499
+ns.Custom[18203]={{0,1.5,0,6,0,{[19]=100},0}} -- Eskhandar's Rage
+-- Guardian attacks are integrated at build time. Keep these records out
+-- of ns.Guardians so a second summon does not overwrite Battle Chicken.
+ns.SpecialEffects={
+    [13353]={swings=30,hit=72.543495*2,cd=900}, -- Summoned Skeleton
+    [17067]={swings=30,hit=72.543495*2,cd=900},
+    [16022]={swings=25,hit=115,cd=3600,buffets=3,breaths=1}, -- Arcanite Dragonling
+    [10847]={ppm=4.5,icd=45,spits=3,hit=68.327675*4.3852307}, -- Emerald Dragon Whelp
+    [13382]={cd=300,duration=10,damage=6*112,mob=8,mult=2,always=true}, -- Scarlet Cannon
+    [10455]={cd=600,duration=20,damage=9*140,family=9,mult=2}, -- Chained Essence
+    [280032]={chance=.15,icd=3,damage=.75*60,family=17,mult=3}, -- Bolt's Charged Eyeball
+    [22458]={ppm=1.6,icd=.01,damage=91,cast=true}, -- Moonshadow
+    [13952]={chill=40.7}, -- Iceblade Hacker's extra every-hit effect
+}
+
+-- Generated set stats are unconditional. Register the scripted thresholds
+-- separately so drop comparisons include the affected abilities and procs.
+ns.ShockSets={[301]=4,[386]=3,[538]=4}
+for id=2088,2097 do ns.ShockSets[id]=id%2==0 and 4 or 3 end
+for id,n in pairs(ns.ShockSets) do ns.Sets[id][2][n]={} end
+for id,n in pairs({[141]=3,[142]=2,[241]=2,[261]=2,[444]=3,[474]=5,[477]=5,
+    [478]=5,[490]=3,[497]=5,[498]=3,[520]=3,[533]=3,[534]=3,[535]=3,[536]=3,[2130]=3}) do
+    ns.Sets[id][2][n]={}
+end
+ns.Sets[142][2][3]={}
+ns.Sets[520][2][3]={[12]=5}
+ns.SetDamageProcs={
+    [141]={{.05,0,0,0,0,{},40}},
+    [142]={{.10,0,0,0,0,{},20}},
+    [2130]={{.15,0,45,0,0,{},140}},
+}
+
+-- Caster PvP, Zul'Gurub, AQ and Naxxramas effects which affect the
+-- single-target DPS rotations. Utility, healing and threat omitted.
+do
+    local power,hybrid={[5]=23},{[5]=15}
+    for _,id in ipairs({345,346,541,547}) do ns.Sets[id][2]={[2]=power,[4]={}} end
+    for _,id in ipairs({391,392}) do ns.Sets[id][2]={[3]={},[6]=power} end
+    for _,id in ipairs({344,549}) do ns.Sets[id][2]={[2]=power} end
+    for _,id in ipairs({389,390}) do ns.Sets[id][2]={[6]=power} end
+    for _,id in ipairs({2072,2075}) do ns.Sets[id][2]={[2]=hybrid} end
+    for _,id in ipairs({2073,2074}) do ns.Sets[id][2]={[6]=hybrid} end
+    ns.Sets[481][2]={[2]={[5]=12},[3]={}}
+    ns.Sets[482][2]={[2]={[5]=12}}
+    ns.Sets[499][2]={[3]={},[5]={}}
+    ns.Sets[500][2]={[3]={}}
+    ns.Sets[501][2]={[3]={}}
+    ns.Sets[503][2]={[5]={}}
+    ns.Sets[508][2]={[3]={}}
+    ns.Sets[525][2]={[8]={}}
+    ns.Sets[526][2]={[6]={}}
+    ns.Sets[527][2]={[2]={},[4]={}}
+    ns.Sets[529][2]={[4]={}}
+end
+
+-- Class registrations from druid, hunter, rogue and warrior. Omit threat,
+-- healing and utility bonuses. The stamina entries preserve PvP thresholds.
+do
+    local stamina={[2]=20}
+    local function pvp(id,sp,epic)
+        ns.Sets[id][2]={[epic and 6 or 2]={[5]=sp},[epic and 2 or 6]=stamina}
+    end
+    for _,id in ipairs({539,551,2076,2077}) do pvp(id,15,id>=2076) end
+    for _,id in ipairs({2080,2081,2079,2078}) do pvp(id,23,id<=2079) end
+    ns.Sets[479][2]={[2]={[31]=4},[5]={}}
+    ns.Sets[494][2]={[3]={}}
+    ns.Sets[509][2]={[3]={},[5]={}}
+    ns.Sets[510][2]={[3]={}}
+    ns.Sets[530][2]={[2]={},[4]={},[6]={},[8]={}}
+    ns.Sets[524][2]={[4]={},[8]={}}
+    ns.Sets[496][2]={[3]={},[5]={}}
+    ns.Sets[523][2]={[2]={},[6]={}}
+end
+-- Felstriker, 0.5 ppm for 3s. Approximate the guaranteed crit window
+-- by averaging its remaining non-critical hit share during the buff.
+ns.Custom[12590]={{0,.5,0,3,0,{[54]=75},0}}
+
+-- Single-target averages over the fixed 180s encounter. Countdown items
+-- lose one charge per eligible hit. Use the midpoint of the charge range.
+ns.UseBonuses={
+    [11819]={mana=630},[18637]={mana=304},[20512]={mana=340},[23027]={mana=500},
+    [19339]={haste=.33*20/180},[19343]={haste=.25*20/180},
+    [22954]={haste=.20*30/180},
+    [19949]={physical=2*10.5*40/180},[19950]={sp=17*6.5*40/180},
+    [19951]={resource=30},[19954]={resource=60},
+    [19342]={poison=.30*20/180},[19344]={nature=.20*20/180},
+    [19337]={pet=30/180},[19336]={detonation=200},[19957]={destruction=.10*20/180},
+    [19169]={vulnerability=.15*(1-math.exp(-2*5/60))},
+}

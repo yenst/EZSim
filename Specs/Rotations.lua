@@ -37,7 +37,7 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair,offSpeed,physical)
     if not ability then return end
     local slice=c.useSlice and spells["Slice and Dice"]
     if slice then
-        local d=attack("Slice and Dice",0,0,slice.cost)
+        local d=attack("Slice and Dice",0,0,slice.cost-((s.setCounts and s.setCounts[498] or 0)>=3 and 10 or 0))
         d.slice,d.miss,d.crit=true,0,0
         d.ruthless,d.relentless=pct("Ruthlessness"),pct("Relentless Strikes")
         s.sliceHaste=1+slice.base/100
@@ -50,7 +50,7 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair,offSpeed,physical)
         -- Composure modifies the single-use Poised opener, never recurring finishers.
         local cost=max(0,fin.cost-(s.evisDiscount or 0)-15*(c.talents["Flawless Execution"] or 0))
         -- Go pctModTable applies each SPELLMOD_DAMAGE percentage multiplicatively.
-        local d=attack("Eviscerate",amount*aggression*(1+pct("Coup de Grace")),0,cost)
+        local d=attack("Eviscerate",amount*aggression*(1+pct("Coup de Grace"))*((s.setCounts and s.setCounts[497] or 0)>=5 and 1.15 or 1),0,cost)
         d.combo,d.ruthless,d.missRefund=-5,pct("Ruthlessness"),.8*cost
         d.relentless=pct("Relentless Strikes")
         if (c.talents["Cold Blood"] or 0)>0 then

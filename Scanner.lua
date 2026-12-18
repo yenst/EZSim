@@ -88,12 +88,37 @@ function ns.HasLoadout()
     return ns.db.activeProfile~=nil or UnitLevel("player")==60
 end
 
+-- Use skill line IDs for localized clients. Classic clients also expose
+-- profession ranks through the spellbook.
+local function professions()
+    local known={}
+    local ids={[197]="Tailoring",[165]="Leatherworking",[164]="Blacksmithing"}
+    if GetProfessions and GetProfessionInfo then
+        local first,second=GetProfessions()
+        for _,index in pairs({first,second}) do
+            local skill=select(7,GetProfessionInfo(index))
+            if ids[skill] then known[ids[skill]]=true end
+        end
+    end
+    local has=C_SpellBook and C_SpellBook.IsSpellKnown or IsSpellKnown
+    if has then
+        for name,ranks in pairs({Tailoring={3908,3909,3910,12180},Leatherworking={2108,3104,3811,10662},
+            Blacksmithing={2018,3100,3538,9785}}) do
+            for _,spell in ipairs(ranks) do
+                if has(spell) then known[name]=true break end
+            end
+        end
+    end
+    return known
+end
+
 function ns.Snapshot(forceLive)
     local saved=not forceLive and ns.profiles[ns.db.activeProfile]
     local class,model=ns.CurrentModel(forceLive)
     assert(model and (saved and not saved.live or not saved and UnitLevel("player")==60),"Select a supported level 60 loadout.")
     local c = {class=class,model=model,gear={},talents={},race=saved and saved.race or select(2,UnitRace("player")),
         preset=ns.db.preset,mob=ns.db.mob,family=ns.db.family,areas=ns.db.areas,consumables=ns.db.consumables}
+    c.professions=saved and (saved.professions or {}) or professions()
     if class=="ROGUE" then
         c.useSlice=ns.db.useSlice==true
         if saved then c.bookEvis=saved.bookEvis

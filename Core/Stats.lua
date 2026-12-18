@@ -91,12 +91,38 @@ function ns.Build(c, slot, replacement, omit)
                     end
                 end
                 add(a,ns.Enchants[g.enchant])
+                local enchant=ns.WeaponEnchants[g.enchant]
+                if enchant and enchant.mob and enchant.mob~=mob then enchant=nil end
+                local flat=ns.EnchantDamage[g.enchant] or (enchant and enchant.flat)
+                if flat then
+                    if i==16 then
+                        s.min,s.max=s.min+flat,s.max+flat
+                        s.mainBonus=flat
+                    elseif i==17 then a[79]=a[79]+flat
+                    elseif i==18 then s.rangedBonus=flat end
+                end
+                if i==17 and item[4]==7 then s.spike=ns.ShieldSpikes[g.enchant] end
+                if i==5 then s.retaliate=ns.Retricutioner[g.enchant] end
+                if enchant and (i==16 or i==17) and item[6]>0 then
+                    if enchant.damage then
+                        -- Expected damage per landed hit, including this hand's PPM normalization.
+                        local value=(enchant.chance or enchant.ppm*item[6]/60)*enchant.damage*s.magicTaken
+                        if i==16 then s.mainEnchant=value else s.offEnchant=value end
+                    elseif enchant.power or enchant.spirit or enchant.cast then
+                        s.castEnchant=enchant
+                    end
+                end
                 if g.enchant==1900 then
                     effects(s,ns.Crusader,true,1900)
                     s.procs[#s.procs].hand=i
                 end
-                effects(s,ns.Custom[g.id] or ns.Procs[g.id],i==16,g.id,condition and condition.proc)
+                -- Protection schedules its own Siphon Health from seal hits.
+                if not (c.model=="Protection" and i==16 and ns.SiphonHealth[g.id]) then
+                    effects(s,ns.Custom[g.id] or ns.Procs[g.id],i==16,g.id,condition and condition.proc)
+                end
                 if not ns.Custom[g.id] then effects(s,ns.OnUse[g.id],false,g.id,condition and condition.use) end
+                if ns.UseBonuses[g.id] then ns.UseBonus(s,a,ns.UseBonuses[g.id]) end
+                ns.SpecialItem(s,c,a,g.id,i,effects,omit)
                 if i==18 then libram=g.id end
                 if i==10 then gloves=g.id end
             end
@@ -105,7 +131,7 @@ function ns.Build(c, slot, replacement, omit)
     for id,n in pairs(counts) do
         local set = ns.Sets[id]
         for threshold,bonus in pairs(set[2]) do
-            if n>=threshold then
+            if n>=threshold and (not set[3] or c.professions and c.professions[set[3]]) then
                 s.bonuses[set[1].." "..threshold.."pc"]=true
                 add(a,bonus)
             end
@@ -116,6 +142,9 @@ function ns.Build(c, slot, replacement, omit)
     s.setCounts=counts
     ns.DungeonStats(s,c,a)
     ns.TierOneStats(s,c,a)
+    ns.OtherSetStats(s,c,a,effects)
+    ns.ClassSetStats(s,c,a)
+    ns.CasterSetStats(s,c,a)
     local justice = counts[2106] or 0
     if (counts[1673] or 0)>=4 or (counts[188] or 0)>=5 then effects(s,ns.Soulforge,false) end
     if c.consumables then
@@ -124,6 +153,13 @@ function ns.Build(c, slot, replacement, omit)
         if type(omit)=="table" then
             for stat,value in pairs(omit) do a[stat]=a[stat]-value end
         end
+    end
+    local castEnchant=s.castEnchant
+    if castEnchant and castEnchant.power then
+        -- Approximate nonstacking refreshes at the usual spell cadence.
+        local casts=c.class=="PALADIN" and .25 or .5
+        a[5]=a[5]+castEnchant.power*(1-(1-castEnchant.chance)^(casts*castEnchant.duration))
+        a[31]=a[31]+5*casts*castEnchant.chance*castEnchant.mana
     end
     if s.generic then
         if c.consumables then ns.ResourceItems(s,c.model,omit) end
@@ -149,6 +185,9 @@ function ns.Build(c, slot, replacement, omit)
     s.mana = 1232+15*int+a[30]
     -- Reverence retains a fraction of Spirit regeneration while casting.
     local spirit=floor((75+a[13]+mark+(raid and 40 or 0))*kings)
+    if castEnchant and castEnchant.spirit then
+        spirit=spirit*(1+castEnchant.spirit*(1-(1-castEnchant.chance)^(.25*castEnchant.duration)))
+    end
     s.regen = a[31]/5+(t.Reverence or 0)*.15*(6.25+spirit/8)+(omit=="mana" and 0 or raid and 58 or party and 17 or 0)
     s.eternal = (counts[506] or 0)>=3
     local instant = 1-.02*(t.Benediction or 0)
@@ -179,5 +218,11 @@ function ns.Build(c, slot, replacement, omit)
     s.shockCrit = libram==279248 and .06 or 0
     s.damageMult = libram==249397 and mob==8 and 1.01 or 1
     ns.Prepare(s)
+    if s.mainEnchant then
+        s.weaponFlat=s.weaponFlat+s.mainEnchant*(1-math.max(0,.17-s.spellhit))*(1+.5*s.spellcrit)
+    end
+    if castEnchant and castEnchant.cast then
+        s.castProc=castEnchant.cast*castEnchant.chance*s.magicTaken
+    end
     return s
 end

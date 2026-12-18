@@ -9,7 +9,7 @@ function ns.PreparePoisons(s,c,ap,spellCrit,hit,omit)
     local curves=ns.Classes.ROGUE.curves
     local improved=c.talents["Improved Poisons"]
     local vile=c.talents["Vile Poisons"]
-    local extra=(curves["Improved Poisons"][1][improved] or 0)/100
+    local extra=(s.poisonBonus or 0)+(curves["Improved Poisons"][1][improved] or 0)/100
     -- Combine proc and spell hit rolls. Crit and Instant's whole-hit
     -- variance use their means, as neither changes the poison stack state.
     local land=M*(1-max(0,.17-hit))

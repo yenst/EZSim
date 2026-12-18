@@ -80,7 +80,10 @@ end
 -- Level 60, behind a level 63 boss. Timers advance to the next event in
 -- seconds. Independent gear rolls keep a new proc from shifting every swing.
 function ns.Fight(s,seed,totals)
-    if s.sources then return ns.DamageFight(s,seed,totals) end
+    if s.sources then
+        local dps=ns.DamageFight(s,seed,totals)
+        return s.undeadSlaying and dps*1.02 or dps
+    end
     local d, procs, ready, expires = s.damage,s.procs,s.procReady,s.procEnd
     local triggered,waiting=s.triggered,s.waiting
     local count=#triggered
@@ -298,6 +301,7 @@ function ns.Fight(s,seed,totals)
                     else
                         ground=time+8
                         if mana>=s.groundCost and mana>=reserve then
+                            if s.castProc then d[12]=d[12]+s.castProc end
                             mana=mana-s.groundCost
                             local pulses=time<172 and 8 or floor(179.999999-time)
                             tickEnd=time+pulses
@@ -310,6 +314,7 @@ function ns.Fight(s,seed,totals)
                     if cast<gcd then cast=gcd end
                 end
                 if kind>0 then
+                    if s.castProc and kind~=6 then d[12]=d[12]+s.castProc end
                     seed=(seed*48271)%M
                     if seed>=M*fail then
                         seed=(seed*48271)%M
@@ -410,5 +415,5 @@ function ns.Fight(s,seed,totals)
         sum=sum+d[i]
         if totals then totals[i]=(totals[i] or 0)+d[i]/180 end
     end
-    return sum/180
+    return sum/180*(s.undeadSlaying and 1.02 or 1)
 end

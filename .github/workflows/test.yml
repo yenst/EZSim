@@ -26,6 +26,7 @@ jobs:
           python3 tools/harvest.py upstream
           git diff --exit-code -- Data tests
       - run: sudo apt-get update -qq && sudo apt-get install -y lua5.1
+      - run: lua5.1 tools/coverage.lua
       - run: lua5.1 tests/run_all.lua
       - run: lua5.1 tests/test_parity.lua
       - run: lua5.1 tests/model_comparison.lua

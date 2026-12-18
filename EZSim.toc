@@ -18,6 +18,7 @@ Data/Decode.lua
 Data/Suffixes.lua
 Data/SuffixPoints.lua
 Data/Enchants.lua
+Data/EnchantDamage.lua
 Data/Spells.lua
 Data/Talents.lua
 Data/TalentTrees.lua
@@ -33,10 +34,14 @@ Data/CustomEffects.lua
 Specs/Models.lua
 Specs/Dungeon.lua
 Specs/TierOne.lua
+Specs/OtherSets.lua
+Specs/ClassSets.lua
+Specs/CasterSets.lua
 Specs/PaladinRet.lua
 Specs/Rotations.lua
 Specs/Poisons.lua
 Specs/Damage.lua
+Specs/Special.lua
 Core/Stats.lua
 Core/Runner.lua
 Scanner.lua

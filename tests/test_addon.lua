@@ -128,6 +128,11 @@ assert(not ns.ProfileSpec({talents={Conviction=3,Precision=3}}))
 assert(ns.SpecIcon("Retribution"):find("Spell_Holy_AuraOfLight"))
 assert(ns.SpecIcon(nil)=="")
 ns.SelectProfile(nil)
+GetProfessions=function() return 1,2 end
+GetProfessionInfo=function(i) return "localized",0,300,300,0,0,i==1 and 197 or 165 end
+local jobs=ns.Snapshot().professions
+assert(jobs.Tailoring and jobs.Leatherworking and not jobs.Blacksmithing)
+GetProfessions,GetProfessionInfo=nil,nil
 local commission=ns.Snapshot()
 assert(commission.gear[14].id==12846 and not commission.omitted)
 assert(#ns.Candidates(commission,"item:11815")==2)

@@ -34,8 +34,12 @@ def stats(values):
 
 def attributes(record, values):
     out = stats(values)
-    for k,v in enumerate(record.get('pseudoStats',[])):
-        if v and k in (9,12,13,14,15,20,27,38):
+    pseudo = record.get('pseudoStats',[])
+    for k,v in enumerate(pseudo):
+        # Forever's ranged totals include the physical hit/crit already applied.
+        if k in (24,25):
+            v -= pseudo[12 if k==24 else 14]
+        if v and k in (9,12,13,14,15,20,24,25,27,38):
             out[40+k] = v
     return out
 
@@ -64,7 +68,7 @@ for line in (root/'sim/core/spelldata/spells_auto_gen.go').open():
             spells.setdefault(sid,[]).append([field(line,x) for x in ('BasePoints','PPL','BaseLevel','SPCoef')])
 
 
-def bonus(ids):
+def bonus(ids, is_set=False):
     out = {}
     for sid in ids:
         for line in effects.get(sid,[]):
@@ -75,9 +79,14 @@ def bonus(ids):
             keys = {'ATTACK_POWER':[14], 'STAT':range(4) if misc==-1 else [misc],
                     'DAMAGE_DONE':[5] if misc==126 else [9] if misc==2 else [],
                     'RATING':[k for bit,k in [(6,17),(9,18),(17,19)] if misc & (1<<bit)]}.get(kind,[])
+            if is_set:
+                keys = {'HIT_CHANCE':[52], 'SPELL_HIT_CHANCE':[53],
+                        'WEAPON_CRIT_PERCENT':[54], 'SPELL_CRIT_CHANCE':[55],
+                        'CRIT_PCT':[54,55], 'POWER_REGEN':[31],
+                        'RANGED_ATTACK_POWER':[15]}.get(kind,keys)
             for k in keys:
                 out[k] = out.get(k,0)+int(field(line,'BasePoints'))
-    return stats(out)
+    return out if is_set else stats(out)
 
 
 def conditional_proc(effect, damage):
@@ -138,7 +147,7 @@ for i in db['items']:
     if not mask:
         continue
     opt = i.get('scalingOptions',{}).get('0',{})
-    if slot!=14 and opt.get('ilvl',0)<45 and i['id'] not in (9449,10758):
+    if slot!=14 and opt.get('ilvl',0)<45 and i['id'] not in (9449,10758) and i.get('setId') not in (161,163,2131,2133,2134):
         continue
     key, group = i['id'], i.get('setId',0)
     if group:
@@ -163,9 +172,21 @@ for i in db['items']:
             p['ppm'] = rate['rate']
         sid = e.get('buffId')
         st = stats(e.get('scalingOptions',{}).get('0',{}).get('stats',{})) or bonus([sid])
-        damage = sum(field(l,'BasePoints') for l in effects.get(sid,[]) if 'E_SCHOOL_DAMAGE,' in l)
+        damage = extra = 0
+        for line in effects.get(sid,[]):
+            base = field(line,'BasePoints')
+            if 'E_SCHOOL_DAMAGE,' in line or 'E_HEALTH_LEECH,' in line:
+                damage += base
+            elif 'A_PERIODIC_DAMAGE,' in line or 'A_PERIODIC_LEECH,' in line:
+                period = field(line,'PeriodMs')
+                if period:
+                    damage += base * (e.get('effectDurationMs',0)//period)
+            elif 'E_ADD_EXTRA_ATTACKS,' in line:
+                extra += int(base)
+            elif 'A_MOD_ARMOR_NO_MODS,' in line and base < 0:
+                st[20] = -base
         cd = e.get('onUse',{}).get('cooldownMs',0)/1000
-        if not (st or damage):
+        if not (st or damage or extra):
             continue
         rule = conditional_proc(e,damage)
         rows = (uses if cd else procs).setdefault(key,[])
@@ -173,13 +194,18 @@ for i in db['items']:
             conditional.setdefault(key,{}).setdefault('use' if cd else 'proc',{})[len(rows)+1] = rule
         rows.append([
             p.get('procChance',0),p.get('ppm',0),p.get('icdMs',0)/1000,
-            e.get('effectDurationMs',0)/1000,cd,st,damage])
+            e.get('effectDurationMs',0)/1000,cd,st,damage] + ([extra] if extra else []))
 
 source = (root/'sim/common/forever/item_sets_auto_gen.go').read_text()
-for group,body in re.findall(r'^\s*shared.NewParsedItemSet\((\d+),[^\n]*\n(.*?)\n\s*\}\)',source,re.M|re.S):
+for group,body in re.findall(r'^\s*shared\.NewParsed(?:Profession)?ItemSet\((\d+),[^\n]*\n(.*?)\n\s*\}\)',source,re.M|re.S):
     if int(group) in sets:
-        for n,ids in re.findall(r'(\d+):\s*\{([\d, ]+)\}',body):
-            sets[int(group)][1][int(n)] = bonus(map(int,re.findall(r'\d+',ids)))
+        for n,ids in re.findall(r'^\s*(\d+):\s*\{([\d, ]+)\}',body,re.M):
+            values = bonus(map(int,re.findall(r'\d+',ids)), is_set=True)
+            if values:
+                sets[int(group)][1][int(n)] = values
+for group, profession in re.findall(r'^\s*shared\.NewParsedProfessionItemSet\((\d+), [^,]+, proto.Profession_(\w+)',source,re.M):
+    if int(group) in sets:
+        sets[int(group)].append(profession)
 packed = {}
 for key,row in items.items():
     values = row.pop(2)
@@ -190,6 +216,7 @@ emit('Packed',packed,'Data/Items.lua')
 emit('Suffixes',{x['id']:attributes(x,x['stats']) for x in db['randomSuffixes']})
 emit('SuffixPoints',{i['id']:i['scalingOptions']['0']['randPropPoints'] for i in db['items']
      if i['id'] in items and i.get('randomSuffixOptions') and i.get('scalingOptions',{}).get('0',{}).get('randPropPoints')})
+emit('EnchantDamage',{e['effectId']:e['weaponDamage'] for e in db['enchants'] if e.get('weaponDamage')})
 emit('Enchants',{e['effectId']:attributes(e,e.get('stats',[])) for e in db['enchants'] if attributes(e,e.get('stats',[]))})
 emit('Conditions',conditional)
 emit('Procs',procs)
@@ -267,8 +294,10 @@ emit('Golden',{k:float(v) for k,v in re.findall(r'key: "TestRetribution-Settings
 meta = {'sha':sha}
 old = Path('Data/Meta.lua')
 previous = old.read_text() if old.exists() else ''
-for pattern in ('sim/paladin/item_*.go','sim/common/forever/items_*.go'):
+for pattern in ('sim/*/item*.go','sim/common/forever/*.go'):
     for path in root.glob(pattern):
+        if path.name.endswith("_test.go"):
+            continue
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         meta[str(path.relative_to(root))] = digest
         if digest not in previous:

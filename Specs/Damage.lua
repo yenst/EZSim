@@ -85,6 +85,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     local agi=floor((b.Agility+(race.Agility or 0)+a[1]+mark+raid("air",77))*kings)
     local int=floor((b.Intellect+(race.Intellect or 0)+a[3]+mark+raid("int",31))*kings)
     local spirit=(b.Spirit+(race.Spirit or 0)+a[13]+mark)*kings*(1+.03*rank("Dark Inspiration"))
+    if s.castEnchant and s.castEnchant.spirit then
+        local e=s.castEnchant
+        spirit=spirit*(1+e.spirit*(1-(1-e.chance)^(.5*e.duration)))
+    end
     local spiritRegen=min(50,spirit)/4+max(0,spirit-50)/8
     local function casterItem(i)
         local g=slot==i and replacement or c.gear[i]
@@ -144,6 +148,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     local missBase=.08-hit-a[52]/100
     local dodge=hunter and 0 or max(0,.065-a[21]/1000-a[67]/100-pct("Weapon Expertise"))
     local miss=max(0,missBase)+dodge
+    if class=="WARRIOR" then s.warriorMiss=max(0,missBase) end
     local mh=slot==16 and replacement or c.gear[16]
     local ranged,chest=casterItem(18),casterItem(5)
     for i=13,14 do
@@ -188,8 +193,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     local swing=((weapon[7]+weapon[8])/(2*weapon[6])+ap/14)*speed+a[37]
     if hunter then
         -- Thorium ammunition, Ancient Sinew quiver, Rapid Fire averaged over one use.
-        swing=(swing+17.5*speed)*(1+pct("Ranged Weapon Specialization"))
-    end
+        swing=(swing+(s.rangedBonus or 0)+17.5*speed)*(1+pct("Ranged Weapon Specialization"))
+    elseif not cat and not bear then swing=swing+(s.mainBonus or 0) end
     local energy=cat or class=="ROGUE"
     local rage=bear or class=="WARRIOR"
     s.pool=(energy or rage) and 100 or b.Mana+15*int-280+a[30]
@@ -395,7 +400,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         -- A melee swing is required before walking back out to shoot.
         auto.cd=max(auto.cd,walk,main[6]/haste)
         local map=b.AttackPower+a[14]+str+agi+raid("shout",115)+raid("might",112)+party("ap",185)+90*rank("Trueshot Aura")
-        local weapon=(main[7]+main[8])/2+map*main[6]/14+a[37]
+        local weapon=(main[7]+main[8])/2+map*main[6]/14+a[37]+(s.mainBonus or 0)
         local weave=passive("Melee",weapon,max(main[6]/haste,walk))
         weave.miss,weave.glance=miss+max(0,.065-a[21]/1000),.4
         -- Raptor Strike replaces the next swing when ready and affordable.
@@ -410,7 +415,11 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         local sting=spell(25295,10,15)
         sting.amount=100*5*s.magicTaken
         local arcane=attack("Arcane Shot",196,6+talentValue("Improved Arcane Shot")/1000,-ranks[14287][2]*b.Mana/100,0,true)
+        if s.detonation then passive("Arcane Detonation",s.detonation,120,true) end
         ns.HunterShots(sting,arcane,ap,miss,meleeCrit,pct("Improved Stings"),s.magicTaken)
+        if (s.setCounts[477] or 0)>=5 then
+            sting.amount,sting.cd,sting.dot=sting.amount*1.2,18,18
+        end
         -- Aimed Shot and Multi-Shot share the six second cooldown.
         local normalized=swing+(2.8-speed)*ap/14+9
         if rank("Aimed Shot")+rank("Sniper Shot")>0 then
@@ -422,7 +431,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         else attack("Multi-Shot",normalized*(1+pct("Barrage")),6,-ranks[2643][2]*b.Mana/100,.5) end
         if rank("Lone Wolf")>0 then
             for _,d in ipairs(s.actions) do d.amount=d.amount*1.15 end
-        else passive("Pet", (90+.09*ap)*(1+.04*rank("Unleashed Fury")),2) end
+        else passive("Pet", (90+.09*ap+(s.petSetAP or 0)*2/14)*(1+.04*rank("Unleashed Fury")),2) end
     elseif model=="Mage" then
         if tree=="Fire" then
             -- Deep Fire refreshes Arcane Blast before its 18 second expiry.
@@ -549,7 +558,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         end
     elseif model=="Elemental" then
         -- Replace the utility totems once and Searing twice; Mana Tide replaces Mana Spring.
-        s.start=s.start-(225+250+2*100+2*170)*(1+pct("Totemic Focus"))
+        s.start=s.start-(225+250+2*100+2*170)*(1+pct("Totemic Focus")+(s.totemDiscount or 0))
         for i=13,14 do
             local trinket=casterItem(i)
             if trinket and trinket.prism then
@@ -591,7 +600,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         -- One totem on pull, recast from available regeneration.
         local uptime=min(1,(1+floor(s.regen*180/650))*20/180)
         passive("Magma Totem",(73+.033*(sp+a[7]))*fire,2/uptime,true)
-        local upkeep=(225+250+100+650*(uptime*9-1))*(1+pct("Totemic Focus"))
+        local upkeep=(225+250+100+650*(uptime*9-1))*(1+pct("Totemic Focus")+(s.totemDiscount or 0))
         -- Charge future recasts to regen if the opening pool cannot cover all of them.
         s.regen=max(0,s.regen-max(0,upkeep-s.start)/180)
         s.start=max(0,s.start-upkeep)
@@ -656,7 +665,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         local jotc=ns.Spells[20303][1][1]+(relic and relic.id==23203 and 33 or 0)
         -- Defense relative to the level 63 target. Each point adds
         -- 0.04 percentage points each to block, dodge, miss and parry.
-        local defense=talentValue("Anticipation")-15+((s.setCounts[2108] or 0)>=2 and ns.JusticeDefense or 0)
+        local defense=s.setDefense+talentValue("Anticipation")-15+((s.setCounts[2108] or 0)>=2 and ns.JusticeDefense or 0)
         local blocks=shield and (.05+.0004*defense+.30*rank("Holy Shield"))/2 or 0
         local reckon=blocks*pct("Reckoning")
         if reckon>0 then passive("Reckoning",swing,1/reckon) end
@@ -667,6 +676,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         seal.miss,seal.crit,seal.dot=0,meleeCrit,30
         local secondary=slot==17 and replacement or c.gear[17]
         local disk=shield and ns.BlockDamage[secondary.id]
+        s.blockRate=blocks
         if disk then passive("Force Reactive Disk",disk,1/blocks,true) end
         local siphon=ns.SiphonHealth[mh.id]
         if siphon then
@@ -726,7 +736,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             -- Without Shield Block, Revenge must wait for a dodge or parry.
             -- Estimate one avoidance roll per two-second boss swing.
             local interval=shield and 5 or max(5,2/(.10+.01*rank("Deflection")))
-            attack("Revenge",(revenge[1]+revenge[4]*ap)*(1+pct("Improved Revenge")),interval,5)
+            attack("Revenge",(revenge[1]+(s.revengeBonus or 0)+revenge[4]*ap)*(1+pct("Improved Revenge")),interval,5)
             attack("Thunder Clap",103+.07*ap,20,20+talentValue("Improved Thunder Clap")/10)
             passive("Retaliation",swing,2).untilTime=15
         else
@@ -741,7 +751,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             if rank("Mortal Strike")>0 then attack("Mortal Strike",swing+ranks[21553][6][1],6,30)
             elseif rank("Bloodthirst")>0 then attack("Bloodthirst",ranks[23894][5][1]+ap*.45,6,30) end
             local whirl=swing+(dual and s.actions[2].amount/physical or 0)
-            attack("Whirlwind",whirl*(1+pct("Improved Whirlwind",2)),10+talentValue("Improved Whirlwind")/1000,25)
+            attack("Whirlwind",whirl*(1+pct("Improved Whirlwind",2)),10+talentValue("Improved Whirlwind")/1000,(s.setCounts[474] or 0)>=5 and 22 or 25)
         end
         local heroic=passive("Heroic Strike",swing+ranks[25286][5][1],181)
         heroic.trigger,heroic.cost=true,15-rank("Improved Heroic Strike")+talentValue("Focused Rage")/10
@@ -805,6 +815,40 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             end
         end
     end
+    if s.spike and shield and (model=="Protection" or model=="Prot Warrior") then
+        -- Warrior Shield Block covers roughly one incoming attack every five seconds.
+        local spike=passive("Shield Spike",s.spike,1/(s.blockRate or .2))
+        spike.miss,spike.crit=0,0
+    end
+    if s.retaliate and (bear or model=="Protection" or model=="Prot Warrior") then
+        passive("Retricutioner",s.retaliate,2/.8,true).crit=0
+    end
+    if s.castEnchant and s.castEnchant.cast then
+        local e=s.castEnchant
+        for _,d in ipairs(s.actions) do
+            if d.magic and not d.passive then d.castProc=e.cast*e.chance*s.magicTaken end
+        end
+        s.castIndex=#s.sources+1
+        s.sources[s.castIndex]="Dismantle"
+    end
+    if hunter then
+        for i,d in ipairs(s.actions) do
+            local name=s.sources[i]
+            if name=="Melee" or name=="Raptor Strike" or name=="Windfury" then
+                if s.mainEnchant then
+                    d.ppmDamage=s.mainEnchant*max(0,1-resist)*(1+.5*spellCrit)
+                    d.onHit=true
+                end
+            elseif name=="Auto Shot" or name=="Aimed Shot" or name=="Multi-Shot" or name=="Arcane Shot" or name=="Serpent Sting" then
+                d.miss=max(0,d.miss-a[64]/100)
+                if d.crit>0 then d.crit=d.crit+a[65]/100 end
+            end
+        end
+        if s.mainEnchant then
+            s.ppmIndex=#s.sources+1
+            s.sources[s.ppmIndex]="Weapon effects"
+        end
+    end
     if melee then
         local special=class=="ROGUE" and pct("Hack and Slash",3) or 0
         local function sword(w) return w and (w[4]==1 or w[4]==9) end
@@ -815,11 +859,16 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             if p.extra>0 then
                 s.extra=s.extra or {}
                 s.extra[#s.extra+1]=p
+                if p.ppm and p.ppm>0 then
+                    p.offhand=not p.weapon
+                    local hand=p.offhand and off or main
+                    p.chance=p.ppm*hand[6]/60
+                end
                 p.index=#s.sources+1
-                s.sources[p.index]=p.hack and "Hack and Slash" or p.id==11684 and "Ironfoe" or "Hand of Justice"
+                s.sources[p.index]=p.hack and "Hack and Slash" or p.id==11684 and "Ironfoe" or p.id==871 and "Flurry Axe" or p.id==17705 and "Thrash" or "Hand of Justice"
             end
         end
-        if lash+sky>0 then
+        if lash+sky>0 or s.mainEnchant or s.offEnchant then
             s.ppmIndex=#s.sources+1
             s.sources[s.ppmIndex]="Weapon effects"
         end
@@ -827,7 +876,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             local name=s.sources[i]
             if name=="White" then s.white=d end
             if not d.magic and d.amount>0 and not d.dot and not d.bleedStacks and name~="Gear procs"
-                and not (s.guardian and name==s.guardian.name) then
+                and name~="Shield Spike" and not (s.guardian and name==s.guardian.name) then
                 local oh=name=="Off hand" or name=="Shank"
                 local hand=oh and off or main
                 if class=="ROGUE" and (hand[4]==2 or hand[4]==3) then
@@ -835,7 +884,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 end
                 d.offhand,d.sword=oh,sword(hand)
                 if s.ppmIndex then
-                    d.ppmDamage=(lash+(oh and 0 or sky))*hand[6]*max(0,1-resist)*(1+.5*spellCrit)
+                    local enchant=oh and (s.offEnchant or 0) or (s.mainEnchant or 0)
+                    d.ppmDamage=((lash+(oh and 0 or sky))*hand[6]+enchant)*max(0,1-resist)*(1+.5*spellCrit)
                 end
                 d.onHit=s.extra or s.poisons or d.ppmDamage
             end
@@ -848,6 +898,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     end
     ns.DungeonActions(s,c)
     ns.TierOneActions(s,c)
+    ns.OtherSetActions(s,c,main,off)
+    ns.ClassSetActions(s,c)
+    ns.CasterSetActions(s,c)
+    ns.UseActions(s)
     return ns.PrepareActions(s,180)
 end
 
@@ -861,7 +915,7 @@ function ns.PrepareActions(s,duration)
         d.maxCombo=d.combo and d.combo>0 and 4 or 5
         d.start=d.opener or d.queued and 0 or d.trigger and 181 or d.execute and 144 or d.endPhase and 120 or 0
         d.modifies=d.charges or d.bleedStacks or d.returnPower or d.stacking or d.doom or d.execute or d.dot
-        d.simple=d.passive and not d.queue and not d.untilTime and not d.modifies and not d.rage and d.cost==0
+        d.simple=d.passive and not d.refund and not d.queue and not d.untilTime and not d.modifies and not d.rage and d.cost==0
         d.critRoll=1-d.crit
         d.critFactor=1+d.bonus
         d.glanceRoll=d.glance and d.miss+d.glance or 0
@@ -904,7 +958,7 @@ local function extraAttacks(s,d,time,totals,damage)
     local seed,white=s.extraSeed,s.white
     for i=1,#extras do
         local p=extras[i]
-        if time>=p.ready and (not p.hack or d.sword) then
+        if time>=p.ready and (not p.hack or d.sword) and (p.offhand==nil or p.offhand==d.offhand) then
             seed=seed*16807%M
             if seed/M<p.chance then
                 p.ready=time+p.icd
@@ -928,6 +982,7 @@ end
 
 function ns.DamageFight(s,seed,totals)
     local cold,tea=s.coldBlood,s.thistleTea
+    local flaw=false
     if s.poisons then ns.ResetPoisons(s.poisons,seed) end
     if s.extra then
         s.extraSeed=seed*48271%M
@@ -1096,6 +1151,10 @@ function ns.DamageFight(s,seed,totals)
                 if not d.passive then
                     low=d.lowCost and power<lowPower
                     local cost=low and d.lowCost or d.cost
+                    if d.castProc then
+                        sum=sum+d.castProc
+                        if totals then totals[s.castIndex]=(totals[s.castIndex] or 0)+d.castProc/duration end
+                    end
                     if rest and cost>0 then lastSpend=time end
                     power=power-cost
                     if power<0 then power=0 end
@@ -1137,6 +1196,7 @@ function ns.DamageFight(s,seed,totals)
                     local glance=roll<d.glanceRoll
                     local critical=not glance and roll>d.critRoll
                     if cold and d.finisher and combo>=cold then critical,cold=true,nil end
+                    if flaw and d.reveals then critical,flaw=true,false end
                     if glance then amount=amount*.65
                     elseif critical then amount=amount*d.critFactor end
                     if critical and d.refund and (not s.water or waterCharges>0) then
@@ -1144,6 +1204,10 @@ function ns.DamageFight(s,seed,totals)
                         if s.water then waterCharges=waterCharges-1 end
                     end
                     if d.combo then
+                        if d.flawChance then
+                            seed=seed*16807%M
+                            if seed/M<combo*d.flawChance then flaw=true end
+                        end
                         if d.finisher then seed,combo,power=finisher(d,seed,combo,power,pool)
                         else combo=combo+d.combo end
                         if critical and frenzy and d.combo==1 then combo=combo+1 end

@@ -1,5 +1,9 @@
 # EZSim 0.9.8
 
+- Fix missing Devilsaur hit and other crafted, dungeon, PvP and raid bonuses. Resave profiles to capture professions.
+- Add weapon enchants, scopes, periodic damage, extra attacks and estimates for selected trinkets and summons.
+- Check registered Go effects on data updates and report swap direction down to 1%.
+
 - Recalculate damage bonuses for all 36 Forever T0, T0.5 and T1 sets when comparing drops and bag items.
 - Apply creature-specific bonuses using the selected encounter and adjust affected abilities, cooldowns and resource costs.
 - Improve Mage Revelation, Mind Blast timing, Hunter critical strikes and Enhancement attacks.

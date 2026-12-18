@@ -1,0 +1,390 @@
+enchant	1894
+enchant	2613
+enchant	2621
+enchant	44
+enchant	63
+enchant	8220
+enchant	8721
+enchant	8737
+enchant	911
+item	10418
+item	10543
+item	10721
+item	10750
+item	10760
+item	10761
+item	10772
+item	11086
+item	11302
+item	11669
+item	11810
+item	11811
+item	1204
+item	12469
+item	12532
+item	12797
+item	12802
+item	13051
+item	13054
+item	13143
+item	13164
+item	13218
+item	13243
+item	13955
+item	13959
+item	14134
+item	1447
+item	14557
+item	15107
+item	15108
+item	15867
+item	16403
+item	16406
+item	16463
+item	16484
+item	16510
+item	16530
+item	16548
+item	16571
+item	16768
+item	17064
+item	1713
+item	17759
+item	17943
+item	18047
+item	18308
+item	18321
+item	18326
+item	18340
+item	18351
+item	18355
+item	18370
+item	18371
+item	18483
+item	18608
+item	18815
+item	19024
+item	19287
+item	19340
+item	19341
+item	19345
+item	19577
+item	19609
+item	19613
+item	1979
+item	1982
+item	19948
+item	19952
+item	19953
+item	19955
+item	19956
+item	19958
+item	19959
+item	19990
+item	20071
+item	20072
+item	20130
+item	20517
+item	20525
+item	20636
+item	208222
+item	21115
+item	21116
+item	21117
+item	21118
+item	21488
+item	21647
+item	21685
+item	220606
+item	22191
+item	22194
+item	22196
+item	22345
+item	22395
+item	22397
+item	22399
+item	2243
+item	22589
+item	226881
+item	226883
+item	226887
+item	228175
+item	228176
+item	22862
+item	22868
+item	23001
+item	23004
+item	23005
+item	23006
+item	23042
+item	23047
+item	23197
+item	23198
+item	23203
+item	23279
+item	23286
+item	23558
+item	249396
+item	249397
+item	249398
+item	249441
+item	249442
+item	249443
+item	263411
+item	263412
+item	272427
+item	272428
+item	272431
+item	272432
+item	272433
+item	272434
+item	272435
+item	272436
+item	272437
+item	272440
+item	272478
+item	272495
+item	272513
+item	272536
+item	272715
+item	272717
+item	272772
+item	272793
+item	273329
+item	273363
+item	274250
+item	274256
+item	274386
+item	274425
+item	274484
+item	274603
+item	274608
+item	274609
+item	274651
+item	274760
+item	274952
+item	274963
+item	275649
+item	275833
+item	276742
+item	278208
+item	278216
+item	278218
+item	278238
+item	278264
+item	278278
+item	278298
+item	278299
+item	278440
+item	278460
+item	278476
+item	278501
+item	278506
+item	278540
+item	278551
+item	278929
+item	278963
+item	278969
+item	278970
+item	279247
+item	279248
+item	279249
+item	279250
+item	279251
+item	279493
+item	279895
+item	280060
+item	280065
+item	280080
+item	2801
+item	2802
+item	280604
+item	280605
+item	280607
+item	282080
+item	282703
+item	282778
+item	285102
+item	286650
+item	287005
+item	3336
+item	3475
+item	3822
+item	4264
+item	4449
+item	5079
+item	5752
+item	6660
+item	6831
+item	7284
+item	744
+item	7515
+item	7717
+item	7726
+item	7747
+item	7939
+item	833
+item	8345
+item	8346
+item	8367
+item	867
+item	869
+item	870
+item	899
+item	9379
+item	9425
+set	121	4
+set	122	4
+set	123	4
+set	124	4
+set	161	2
+set	162	2
+set	162	3
+set	163	2
+set	1667	2
+set	1667	5
+set	1669	2
+set	1671	2
+set	1673	2
+set	1675	2
+set	1676	2
+set	1679	2
+set	1681	2
+set	1681	4
+set	1778	2
+set	182	2
+set	183	2
+set	183	5
+set	184	2
+set	185	2
+set	185	4
+set	186	2
+set	187	2
+set	188	2
+set	189	2
+set	1968	2
+set	1968	4
+set	2072	4
+set	2072	6
+set	2073	2
+set	2073	3
+set	2074	2
+set	2074	3
+set	2075	4
+set	2075	6
+set	2082	4
+set	2083	3
+set	2084	4
+set	2085	3
+set	2086	4
+set	2087	3
+set	2098	3
+set	2099	3
+set	2100	3
+set	2101	3
+set	2102	3
+set	2103	2
+set	2103	3
+set	2103	5
+set	2104	3
+set	2104	5
+set	2105	3
+set	2106	3
+set	2107	3
+set	2108	3
+set	2108	5
+set	2109	3
+set	2109	5
+set	2110	3
+set	2111	3
+set	2112	3
+set	2112	5
+set	2113	2
+set	2113	3
+set	2113	5
+set	2114	3
+set	2115	3
+set	2133	2
+set	2134	2
+set	2135	2
+set	2135	4
+set	2135	5
+set	2136	2
+set	221	6
+set	281	4
+set	282	4
+set	343	4
+set	344	4
+set	344	6
+set	345	6
+set	346	6
+set	348	4
+set	361	4
+set	362	4
+set	383	3
+set	384	3
+set	387	3
+set	388	3
+set	389	2
+set	389	3
+set	390	2
+set	390	3
+set	391	2
+set	392	2
+set	393	3
+set	394	3
+set	395	3
+set	396	3
+set	401	4
+set	402	3
+set	474	2
+set	474	3
+set	475	3
+set	475	5
+set	476	3
+set	476	5
+set	477	3
+set	478	3
+set	479	3
+set	480	2
+set	480	3
+set	480	5
+set	481	5
+set	482	3
+set	482	5
+set	491	2
+set	493	3
+set	493	5
+set	495	3
+set	497	3
+set	501	5
+set	502	3
+set	504	3
+set	505	3
+set	507	5
+set	520	2
+set	521	4
+set	522	4
+set	523	4
+set	523	8
+set	524	6
+set	525	2
+set	525	6
+set	526	2
+set	526	8
+set	527	8
+set	528	4
+set	528	8
+set	529	6
+set	537	4
+set	541	6
+set	542	4
+set	543	4
+set	544	4
+set	545	4
+set	546	4
+set	547	6
+set	548	4
+set	549	4
+set	549	6
+set	550	4
