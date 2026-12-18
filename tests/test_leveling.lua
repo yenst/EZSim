@@ -19,9 +19,14 @@ local env=setmetatable({
     IsSpellKnown=trainSelected,
 },{__index=_G})
 setfenv(assert(loadfile("Scanner.lua")),env)("EZSim",ns)
+local function estimateSheet(c)
+    local r=ns.Run(c,"equipped",{},500,function() end)
+    r.snapshot=c
+    return r
+end
 local function estimate()
     local c=ns.LiveLeveling()
-    local r=ns.LevelingEstimate(c)
+    local r=estimateSheet(c)
     local total=0
     for _,v in pairs(r.breakdown) do total=total+v end
     assert(math.abs(total-r.dps)<1e-8 and r.dps>0 and r.dps<10000)
@@ -72,10 +77,10 @@ assert(shank.breakdown.Shank and shank.snapshot.spells.Shank.extra==15)
 local c=shank.snapshot
 c.dagger=true
 c.spells.Backstab={base=10,cost=60}
-assert(ns.LevelingEstimate(c).breakdown.Backstab)
+assert(estimateSheet(c).breakdown.Backstab)
 c.offDagger=true
 c.spells.Mutilate={cost=60,extra=88}
-assert(ns.LevelingEstimate(c).breakdown.Mutilate)
+assert(estimateSheet(c).breakdown.Mutilate)
 env.UnitAttackSpeed=function() return 2 end
 env.UnitDamage=function() return 10,30 end
 env.IsSpellKnown=nil
@@ -104,10 +109,45 @@ local ret=estimate()
 assert(ret.breakdown.Command and ret.breakdown.Judgement and not ret.breakdown.Righteousness)
 assert(ret.snapshot.spells.Judgement.id==20965)
 ret.snapshot.talents["Improved Seals"]=3
-assert(ns.LevelingEstimate(ret.snapshot).dps>ret.dps)
+assert(estimateSheet(ret.snapshot).dps>ret.dps)
 class="SHAMAN"
 ns.db.liveModel="Enhancement"
 assert(estimate().breakdown["Earth Shock"])
+class,level="ROGUE",21
+env.GetInventoryItemLink=function(_,slot)
+    if slot==16 then return "item:25" elseif slot==11 then return "item:1156" end
+end
+env.UnitAttackPower=function() return 100,0,0 end
+env.C_UnitAuras={GetPlayerAuraBySpellID=function(id) return id==5242 or id==23028 end}
+local live=ns.Snapshot()
+assert(live.active.arcane and live.preset=="self" and not live.consumables)
+assert(#ns.Candidates(live,"item:1076")==2)
+assert(not pcall(ns.Candidates,live,"item:13098"))
+local raid=ns.LevelProfile(live,{levelPreset="raid",levelConsumes=true})
+local list=ns.Candidates(raid,"item:25")
+list[2]=ns.Candidates(raid,"item:1482")[1]
+local result=ns.RunPlan(raid,{buffs=true,consumes=true},list,100,function() end)
+assert(result.rows[1].delta>0 and result.rows[2].delta==0)
+assert(#result.buffs.entries==4 and #result.consumes.entries==2)
+assert(result.buffs.total>0 and result.consumes.total>0)
+for _,e in ipairs(result.buffs.entries) do
+    if e.name=="Battle Shout" then assert(e.dps==0) end
+end
+assert(live.gear[16].id==25 and live.ap==100 and live.preset=="self")
+class,form="DRUID",1
+env.UnitAttackSpeed=function() return 1 end
+env.GetInventoryItemLink=function(_,slot) if slot==16 then return "item:19323" end end
+local catSheet=ns.Snapshot()
+local paw=ns.Build(catSheet).actions[1].amount
+catSheet.preset,catSheet.buffList="party",{{stats={[14]=14}}}
+assert(math.abs(ns.Build(catSheet).actions[1].amount-paw-.75)<.00001)
+class,form="HUNTER",nil
+env.C_UnitAuras=nil
+local hunter=ns.LevelProfile(ns.Snapshot(),{levelPreset="raid"})
+assert(hunter.spells["Arcane Shot"].cost>0)
+local shot=ns.Build(hunter).actions[1].amount
+assert(ns.Build(hunter,nil,nil,hunter.buffList[3].stats).actions[1].amount<shot)
+assert(ns.Build(hunter,nil,nil,hunter.buffList[1].stats).actions[1].amount==shot)
 level=60
 assert(not ns.Leveling())
 print("Leveling estimates passed for nine classes")

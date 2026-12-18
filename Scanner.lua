@@ -66,6 +66,7 @@ function ns.CurrentModel(forceLive)
     local saved=not forceLive and ns.profiles[ns.db.activeProfile]
     local class=saved and (saved.class or "PALADIN") or select(2,UnitClass("player"))
     local choices=ns.db.profileModels or {}
+    if saved and saved.live then return class,saved.live.model end
     local choice
     if saved then choice=choices[ns.db.activeProfile] or saved.model
     else choice=ns.db.liveModel end
@@ -79,6 +80,12 @@ end
 
 function ns.Snapshot(forceLive)
     local saved=not forceLive and ns.profiles[ns.db.activeProfile]
+    if saved and saved.live then return ns.LevelProfile(saved.live,ns.db) end
+    if not saved and UnitLevel("player")<60 then
+        local c=ns.LiveLeveling(forceLive)
+        if forceLive then return c end
+        return ns.LevelProfile(c,ns.db)
+    end
     local class,model=ns.CurrentModel(forceLive)
     assert(model and (saved or UnitLevel("player")==60),"Select a supported level 60 loadout.")
     local c = {class=class,model=model,gear={},talents={},race=saved and saved.race or select(2,UnitRace("player")),
@@ -115,6 +122,16 @@ function ns.Candidates(c,link)
         local g = ns.Parse(raw)
         local item = g and ns.Items[g.id]
         if not item or seen[g.key] then return end
+        if c.level then
+            local limit=ns.ItemLimits[g.id] or 0
+            local armor=limit%10
+            local required=math.floor(limit/10)
+            local info=C_Item and C_Item.GetItemInfo or GetItemInfo
+            if required==0 and info then required=select(5,info(raw)) or 0 end
+            if required>c.level then return end
+            if c.level<40 and (armor==4 or armor==3 and (c.class=="HUNTER" or c.class=="SHAMAN")) then return end
+            if g.suffix>0 and (not ns.Suffixes[g.suffix] or not ns.SuffixPoints[g.id]) then return end
+        end
         local class=c.class or "PALADIN"
         if item[10] and math.floor(item[10]/ns.Classes[class].bit)%2==0 then return end
         seen[g.key]=true
@@ -126,9 +143,11 @@ function ns.Candidates(c,link)
             local old = c.gear[slot]
             local other = #targets==2 and c.gear[targets[1]+targets[2]-slot]
             local blocked = slot==17 and c.gear[16] and ns.Items[c.gear[16].id][5]==4
+            if c.level and slot==17 and item[6]>0 and not c.dual then blocked=true end
+            if c.level and slot==18 and c.class=="HUNTER" and not c.ranged then blocked=true end
             -- An unmodelled item is not an empty slot. Avoid overstating gains
             -- from replacing it, including a two-hander removing the off hand.
-            if c.omitted and (c.omitted[slot] or (slot==16 and item[5]==4 and c.omitted[17])) then
+            if c.omitted and (c.omitted[slot] or (slot==17 and c.omitted[16]) or (slot==16 and item[5]==4 and c.omitted[17])) then
                 blocked=true
             end
             if not blocked and not (other and other.id==g.id and item[9]==1)
@@ -139,7 +158,7 @@ function ns.Candidates(c,link)
     end
     if link then
         consider(link)
-        assert(#list>0,"Use a supported item link that fits your loadout.")
+        assert(#list>0,c.level and "Choose a supported item for this level and loadout." or "Use a supported item link that fits your loadout.")
     else
         local bags = C_Container or _G
         for bag=0,NUM_BAG_SLOTS or 4 do
@@ -153,7 +172,11 @@ function ns.Candidates(c,link)
 end
 
 function ns.Leveling()
-    if not ns.db or ns.db.activeProfile then return false end
+    if not ns.db then return false end
+    if ns.db.activeProfile then
+        local profile=ns.profiles[ns.db.activeProfile]
+        return profile and profile.live~=nil or false
+    end
     local level=UnitLevel("player")
     return level and level>0 and level<60
 end
@@ -172,16 +195,41 @@ function ns.LiveDruidModel()
     return "Balance"
 end
 
-function ns.LiveLeveling()
-    local class,model=ns.CurrentModel()
+function ns.LiveLeveling(forceLive)
+    local class,model=ns.CurrentModel(forceLive)
     local group=assert(ns.LevelingRanks[class],"Unsupported leveling class.")
     local level=UnitLevel("player")
     if class=="DRUID" then model=ns.LiveDruidModel() end
     local cat,bear=model=="Feral Cat",model=="Feral Bear"
     local c={level=level,class=class,model=model,spells={},cat=cat,bear=bear,
-        mana=UnitPowerMax("player",0),caster=class=="MAGE" or class=="PRIEST" or class=="WARLOCK"
-            or (class=="DRUID" and not cat and not bear) or model=="Elemental"}
-    c.talents={}
+        mana=UnitPowerMax("player",0),caster=ns.LevelCaster(class,model)}
+    c.gear,c.talents,c.active={},{},{}
+    c.race=UnitRace and select(2,UnitRace("player"))
+    for slot=1,18 do
+        if slot%8==0 then ns.Checkpoint() end
+        if slot~=4 then
+            local link=GetInventoryItemLink and GetInventoryItemLink("player",slot)
+            local g=ns.Parse(link)
+            if g and ns.Items[g.id] and (g.suffix==0 or ns.Suffixes[g.suffix] and ns.SuffixPoints[g.id]) then
+                c.gear[slot]=g
+            elseif link then
+                c.omitted=c.omitted or {}
+                c.omitted[slot]=names[slot]
+            end
+        end
+    end
+    ns.Checkpoint()
+    local aura=C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
+    if aura then
+        for id,key in pairs(ns.LevelAuraAliases) do
+            if aura(id) then c.active[key]=true end
+        end
+        for key,rows in pairs(ns.LevelPresets) do
+            for _,row in ipairs(rows) do
+                if aura(row[5]) then c.active[key]=true break end
+            end
+        end
+    end
     if level>=10 then readTalents(c.talents,class,true) end
     local low,high,offLow,offHigh=UnitDamage("player")
     local speed,offSpeed=UnitAttackSpeed("player")
@@ -191,6 +239,7 @@ function ns.LiveLeveling()
     if offSpeed and offSpeed>0 and offHigh and offHigh>0 then
         c.offSpeed,c.off=offSpeed,((offLow or 0)+offHigh)/2
     end
+    c.dual=c.offSpeed~=nil or trained(674)
     if class=="ROGUE" then
         local function dagger(slot)
             local link=GetInventoryItemLink and GetInventoryItemLink("player",slot)
@@ -205,19 +254,17 @@ function ns.LiveLeveling()
         local energy=UnitPowerMax("player",3)
         if energy and energy>=100 and energy<200 then c.energy=energy end
     end
-    if class=="ROGUE" or cat then
-        if UnitAttackPower then
-            local ap,pos,neg=UnitAttackPower("player")
-            c.ap=ap+pos+neg
-        end
+    if UnitAttackPower then
+        local ap,pos,neg=UnitAttackPower("player")
+        c.ap=ap+pos+neg
     end
     if class=="HUNTER" and UnitRangedDamage then
-        if UnitRangedAttackPower then
-            local ap,pos,neg=UnitRangedAttackPower("player")
-            c.ap=ap+pos+neg
-        end
         local interval,lo,hi=UnitRangedDamage("player")
         if interval and interval>0 and lo and hi and hi>0 then
+            if UnitRangedAttackPower then
+                local ap,pos,neg=UnitRangedAttackPower("player")
+                c.ap=ap+pos+neg
+            end
             c.speed,c.ranged=interval,(lo+hi)/2
             c.crit=(GetRangedCritChance and GetRangedCritChance()/100) or c.crit
         end
@@ -238,10 +285,16 @@ function ns.LiveLeveling()
             if info and info.castTime and info.castTime>=0 then cast=info.castTime/1000 end
         end
         local a=ns.RankData(row)
+        if a.cost<0 then
+            local costs=C_Spell and C_Spell.GetSpellPowerCost and C_Spell.GetSpellPowerCost(id)
+            a.cost=costs and costs[1] and costs[1].cost or math.floor(-a.cost*c.mana/100)
+        end
+        a.school,a.coef=school,coef
         a.id,a.base,a.bonus,a.damage=id,value,bonus,value+bonus
         a.cast,a.period,a.crit,a.rank=cast,period,crit,row[1]
         c.spells[name]=a
     end
+    ns.Checkpoint()
     for name,rows in pairs(group) do
         if not name:match("^Judgement") then
             for _,row in ipairs(rows) do
@@ -262,7 +315,7 @@ function ns.LiveLeveling()
         end
     end
     local command=c.spells["Seal of Command"]
-    if command then command.bonus=.29*(GetSpellBonusDamage and GetSpellBonusDamage(2) or 0) end
+    if command then command.coef=.29 command.bonus=.29*(GetSpellBonusDamage and GetSpellBonusDamage(2) or 0) end
     local seal=command or c.spells["Seal of Righteousness"]
     if seal and trained(20271) then
         local ranks=group[command and "Judgement of Command" or "Judgement of Righteousness"]

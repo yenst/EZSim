@@ -15,6 +15,20 @@ local rings=ns.Candidates(c,"|cff00ff00|Hitem:13098:0:0|h[Ring]|h|r")
 assert(#rings==2 and #ns.Candidates(c,"item:11815")==2)
 local equal=ns.Run(c,"compare",ns.Candidates(c,"item:647:1900"),500,function() end).rows[1]
 assert(equal.delta==0 and equal.ci==0 and equal.iterations==100)
+-- A noisy 2% gain at 100 samples still needs another paired block.
+do
+    local build,fight=ns.Build,ns.Fight
+    local count=0
+    ns.Build=function(_,slot) return {swap=slot,bonuses={}} end
+    ns.Fight=function(model)
+        if not model.swap then return 100 end
+        count=count+1
+        return count%2==0 and 152 or 52
+    end
+    local row=ns.Run(c,"compare",{{index=16}},200,function() end).rows[1]
+    ns.Build,ns.Fight=build,fight
+    assert(row.iterations==200 and row.ci>row.delta)
+end
 local n=0
 for id=280925,280930 do
     local item=ns.Items[id]

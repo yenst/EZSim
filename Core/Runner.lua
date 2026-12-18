@@ -11,6 +11,7 @@ end
 -- Cache each baseline fight once per job, including for paired extensions.
 function ns.Run(c,mode,list,cap,progress)
     local base = ns.Build(c)
+    ns.Checkpoint()
     local result = {model=c.model,mode=mode,rows={},breakdown={},partial=c.omitted~=nil}
     local totals, baseline = {}, {}
     local function sample(s,limit)
@@ -31,7 +32,7 @@ function ns.Run(c,mode,list,cap,progress)
             m2=m2+diff*(value-mean)
             if i%100==0 then
                 ci=1.96*sqrt(m2/(i*(i-1)))
-                if s and (abs(mean)>ci or abs(mean)>=.015*result.dps or ci==0) then
+                if s and (abs(mean)>ci or ci==0) then
                     return mean,ci,i
                 end
                 if mode=="equipped" and not s then progress(i,limit) end
@@ -41,6 +42,7 @@ function ns.Run(c,mode,list,cap,progress)
     end
     local n=mode=="equipped" and cap or 100
     result.dps,result.ci=sample(nil,n)
+    if c.level then assert(result.dps>0,"No usable attack found. Check gear and trained spells.") end
     if base.sliceHaste then result.sliceUptime=100*(totals.slice or 0)/n end
     if mode=="equipped" then
         result.profile,result.baseline=c,baseline
@@ -50,6 +52,7 @@ function ns.Run(c,mode,list,cap,progress)
     end
     for i,row in ipairs(list) do
         local swap=ns.Build(c,row.index,row.gear)
+        ns.Checkpoint()
         row.delta,row.ci,row.iterations=sample(swap,mode=="quick" and 100 or cap)
         row.percent=100*row.delta/result.dps
         row.sets=changes(base.bonuses,swap.bonuses)
@@ -63,6 +66,7 @@ end
 -- Compare each omission against the same equipped fights, including their seeds.
 -- Publish only completed tabs so cancellation leaves the previous view intact.
 local function activeEffects(c,mode)
+    if c.level then return mode=="buffs" and c.buffList or c.consumeList end
     local effects
     if mode=="buffs" then effects=ns.BuffsFor(c)
     elseif mode=="consumes" and c.consumables then effects=ns.ConsumablesFor(c.model) end
@@ -99,6 +103,7 @@ function ns.MeasureGains(result,mode,progress)
     local effects=activeEffects(c,mode)
     local n=#baseline
     local function measure(s,index)
+        ns.Checkpoint()
         local mean,m2=0,0
         for i=1,n do
             local value=baseline[i]-ns.Fight(s,(i*104729+(c.seed or 7919))%2147483647)
@@ -117,7 +122,7 @@ function ns.MeasureGains(result,mode,progress)
     tab.total,tab.ci=measure(ns.Build(without),0)
     for i,e in ipairs(effects) do
         local gain,ci=measure(ns.Build(c,nil,nil,e.stats or e.id),i)
-        tab.entries[i]={name=e.name,spell=e.spell,item=e.stats and e.id,dps=gain,ci=ci}
+        tab.entries[i]={name=e.name,spell=e.spell,item=e.item or (not e.spell and e.stats and e.id),dps=gain,ci=ci}
     end
     table.sort(tab.entries,function(a,b)
         if a.dps==b.dps then return a.name<b.name end

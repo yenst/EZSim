@@ -2,7 +2,21 @@ local name, ns = ...
 local running, done, total, last, hasResult
 local cache, count, serial = {},0,0
 
+-- Compare snapshots only when a new live leveling job completes. This keeps
+-- bag tooltip results across comparisons without polling buffs every frame.
+local function matches(a,b)
+    if a==b then return true end
+    if type(a)~="table" or type(b)~="table" then return false end
+    for k,v in pairs(a) do if not matches(v,b[k]) then return false end end
+    for k in pairs(b) do if a[k]==nil then return false end end
+    return true
+end
+
 local function remember(result)
+    if result.snapshot.level and not ns.db.activeProfile and count>0 then
+        local _,lastEntry=next(cache)
+        if not matches(lastEntry.snapshot,result.snapshot) then cache,count={},0 end
+    end
     -- Store both slots together. Sorted rows put the best swap first.
     local grouped={}
     for _,row in ipairs(result.rows) do
@@ -177,15 +191,15 @@ function ns.EditProfile(action,raw)
         return nil,"Replace "..old.name.." on "..old.character.."?",old.name
     end
     if action~="save" and (action~="replace" or not existing) then return nil,"Choose a profile" end
-    if UnitLevel("player")<60 then return nil,"Saving profiles requires level 60." end
     local ok,c=pcall(ns.Snapshot,true)
     if not ok then return nil,tostring(c):gsub("^.-:%d+: ","") end
-    if not c.gear[16] or not next(c.talents) then return nil,"Equip a weapon and load talents" end
+    if not c.level and (not c.gear[16] or not next(c.talents)) then return nil,"Equip a weapon and load talents" end
     local saved={class=c.class,model=c.model,links={},talents=c.talents,name=name,owner=ns.owner,character=ns.character,race=c.race}
+    if c.level then saved.live=c end
     for slot,item in pairs(c.gear) do saved.links[slot]=item.link end
     if c.omitted then
         for slot in pairs(c.omitted) do saved.links[slot]=GetInventoryItemLink("player",slot) end
-        print("EZSim – Saved with unsupported items. Estimates will be partial.")
+        print("EZSim – Some equipped slots cannot be compared.")
     end
     local id=existing or allocateID()
     ns.profiles[id]=saved
@@ -214,9 +228,10 @@ function ns.NextModel()
 end
 
 function ns.Configure(preset,consumables)
-    if preset~=ns.db.preset or consumables~=ns.db.consumables then
-        ns.db.preset=preset
-        ns.db.consumables=consumables
+    local p,k="preset","consumables"
+    if ns.Leveling() then p,k="levelPreset","levelConsumes" end
+    if preset~=ns.db[p] or consumables~=ns.db[k] then
+        ns.db[p],ns.db[k]=preset,consumables
         invalidate()
     end
 end
@@ -252,9 +267,10 @@ end
 
 function ns.Start(mode,link,plan,replay,historical)
     if running then return false end
+    local liveLevel=ns.Leveling() and not ns.db.activeProfile
     ns.quick=mode=="quick"
     if mode=="quick" or mode=="compare" then
-        local hit=not replay and lookup(link)
+        local hit=not replay and not liveLevel and lookup(link)
         if hit and (mode=="quick" or not hit.quick) then
             ns.Finish({mode=mode,dps=hit.dps,ci=hit.ci,partial=hit.partial,snapshot=hit.snapshot,rows=hit.rows,breakdown={}})
             return true
@@ -264,10 +280,6 @@ function ns.Start(mode,link,plan,replay,historical)
     running,done,total,last=true,0,1,GetTime()
     ns.Progress(done,total,false)
     ns.Schedule(function()
-        if not replay and ns.Leveling() then
-            assert(mode=="plan" or mode=="equipped","Item comparisons require a level 60 loadout.")
-            return ns.LevelingEstimate(ns.LiveLeveling(),progress)
-        end
         local c
         if replay then
             c={}
@@ -282,7 +294,8 @@ function ns.Start(mode,link,plan,replay,historical)
             for i=1,18 do
                 if c.omitted[i] then slots[#slots+1]=c.omitted[i] end
             end
-            print("EZSim – Partial estimate. Skipped gear and swaps for "..table.concat(slots,", ")..".")
+            local prefix=c.level and "Live stats include these slots, but swaps are unavailable for " or "Partial estimate. Skipped gear and swaps for "
+            print("EZSim – "..prefix..table.concat(slots,", ")..".")
         end
         local list={}
         if replay then

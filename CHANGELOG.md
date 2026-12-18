@@ -1,9 +1,10 @@
 # EZSim 0.9.7
 
-- Added a compact Live DPS estimate for levels 1–59. Resim reads your character again.
+- Added a Live DPS estimate for levels 1–59. Resim reads your character again.
 - Leveling uses 500 short fights with live ranks and the shared combat engine.
 - Click Rogue on General to toggle Slice and Dice. See its uptime on Results.
-- Saved level 60 profiles retain the full gear and buff reports.
+- Compare drops, scan bags and save cross-character profiles while leveling.
+- Added level-based buff and consumable reports, encounter options, speed controls and performance monitoring to leveling sims.
 
 # EZSim 0.9.6
 

@@ -8,11 +8,13 @@ Sim your DPS in WoW Forever. Check drops before you loot them, scan your bags fo
 
 **Would that trinket be an upgrade for your off-spec?** Open its link in chat and click **Sim drop** below the tooltip. EZSim compares it against both trinket slots and shows the estimated DPS change for each swap. You can do this before the item ever reaches your bags.
 
-EZSim runs entirely in game on **WoW Forever**. Gear comparisons and full reports use level 60 loadouts. No character export or external app required.
+EZSim runs entirely in game on **WoW Forever**. No character export or external app required.
 
 ### Still leveling?
 
-At levels 1–59, open `/ezs`, select **Live** and press **Run sim** for a rough DPS estimate against a same-level enemy over 20 seconds. **Resim** reads your stats and trained attacks again. The estimate covers selected abilities and excludes pets and item procs.
+At levels 1–59, open `/ezs`, select **Live** and press **Run sim** for a rough DPS estimate against a same-level enemy over 20 seconds. Check **Bag upgrades**, compare a linked drop, or save your current gear and stats for another character. Choose **Eco**, **Balanced** or **Fast** and enable the performance monitor from General. **Resim** refreshes a current Live report. Saved profiles keep their original level and stats.
+
+**Self** starts with your current buffs. **Party**, **Raid** and **Consumables** add a limited selection of level-appropriate bonuses. For a clearer gain report, start unbuffed. Gear changes are approximate. The estimate covers selected abilities and excludes pets and item procs.
 
 **Playing a Rogue?** Click the Rogue label on General to switch between maintaining Slice and Dice (**SnD**) and spending points on Eviscerate alone (**Evis**). Results show Slice and Dice uptime when modeled.
 

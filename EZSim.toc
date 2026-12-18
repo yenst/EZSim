@@ -14,6 +14,9 @@ embeds.xml
 Init.lua
 Data/Meta.lua
 Data/Items.lua
+Data/LevelItems.lua
+Data/ItemLimits.lua
+Data/LevelPresets.lua
 Data/Decode.lua
 Data/Suffixes.lua
 Data/SuffixPoints.lua
@@ -36,6 +39,7 @@ Specs/Rotations.lua
 Specs/Damage.lua
 Core/Stats.lua
 Core/Runner.lua
+Core/LevelGear.lua
 Core/Leveling.lua
 Scanner.lua
 Scheduler.lua

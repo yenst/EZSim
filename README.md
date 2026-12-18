@@ -8,7 +8,7 @@ An experimental, on-demand DPS estimator for leveling characters and gear simula
 
 ## Leveling
 
-At levels 1–59 select **Live** and press **Run sim**. The compact view estimates a 20-second pull against a same-level enemy. **Resim** reads your character again. Use the same buffs and form when comparing scores before and after equipping an item. Druids use their current form. Shamans can switch between Elemental and Enhancement in the header.
+At levels 1–59 select **Live** and press **Run sim**. The leveling model estimates a 20-second pull against a same-level enemy. **Resim** reads your character again. Use the same buffs and form when comparing scores before and after equipping an item. Druids use their current form. Shamans can switch between Elemental and Enhancement in the header.
 
 The score uses current weapon damage and speed, crit, available school bonuses, selected talents and trained ranks of a limited set of attacks. It assumes full starting mana, approximate resource use, hit chances and physical mitigation. Temporary stat buffs can affect the entire estimate. Pets, item procs and many rotational abilities are excluded. Each run samples 500 short fights. The confidence interval measures random variation. Leveling accuracy has not been validated against combat logs.
 
@@ -20,7 +20,9 @@ Click the Rogue label on General to switch between **SnD** and **Evis**. The fir
 
 Leveling defaults to SnD. Level 60 defaults to Evis, matching the pinned test rotation. The two preferences are remembered separately per character. The 5% reference check covers only the default level 60 setting. Poisons are not modeled.
 
-Saving builds, comparing drops, scanning bags and testing buffs require level 60 loadouts. You can still select a saved level 60 profile on a lower-level character.
+Use **Bag upgrades**, a linked drop or a saved profile at any level. A saved leveling profile freezes the level, form, gear, trained ranks and sheet stats, including temporary buffs. Save it again after leveling. Equipment comparisons estimate differences in weapon damage, static stats, supported enchants, suffixes and sets. Stat conversions and equip restrictions are approximate. Unknown equipped slots remain in the sheet baseline and cannot be replaced in a comparison.
+
+**Self** uses the captured sheet. **Party** adds Battle Shout and Arcane Intellect. **Raid** adds Might and Mark of the Wild as well. **Consumables** uses selected level-appropriate elixirs or scrolls. Gains measure only the simulated additions. Recognized active effects are skipped when the aura API is available. Start unbuffed for the clearest comparison. Encounter settings apply supported conditional gear stats. Speed and monitoring work as at level 60.
 
 ## Level 60 damage models
 

@@ -2,7 +2,7 @@ local _,ns=...
 local min,max=math.min,math.max
 
 -- Adapt sheet stats and learned ranks to the same event queue as level 60.
--- A short same-level pull starts with full mana/energy and no raid presets.
+-- A short same-level pull starts with full mana/energy and optional stat bonuses.
 function ns.PrepareLeveling(c)
     local spells,class=c.spells,c.class
     local energy=class=="ROGUE" or c.cat
@@ -27,7 +27,7 @@ function ns.PrepareLeveling(c)
         local a=spells[name]
         if not a then return end
         local d=attack(name,a.damage*(mult or 1),cd,a.cost,a.cast,true)
-        d.crit=a.crit
+        d.crit,d.spellHit=a.crit,true
         if a.period>0 then
             d.dot,d.crit,d.cd=a.duration,0,a.duration
             d.amount=d.amount*a.duration/a.period
@@ -61,6 +61,8 @@ function ns.PrepareLeveling(c)
         swing("Auto Shot",c.ranged,c.speed)
         local sting=spell("Serpent Sting",0)
         local shot=spell("Arcane Shot",6+talent("Improved Arcane Shot")/1000)
+        if shot then shot.spellHit=false end
+        if sting then sting.spellHit=false end
         ns.HunterShots(sting,shot,c.ap or 0,.05,c.crit,pct("Improved Stings"))
     else
         local white=swing("White",c.weapon,c.speed)
@@ -74,7 +76,8 @@ function ns.PrepareLeveling(c)
             local name=c.bear and "Maul" or rage and "Heroic Strike" or "Raptor Strike"
             local a=spells[name]
             if white and a then
-                local cost=rage and (a.cost+talent("Improved Heroic Strike"))/10 or a.cost
+                local cost=c.bear and a.cost/10-(c.talents.Ferocity or 0)
+                    or rage and (a.cost+talent("Improved Heroic Strike"))/10 or a.cost
                 local d=attack(name,c.weapon+a.base,rage and 181 or 6,cost)
                 d.passive,d.trigger,d.queued=true,true,not rage
                 white.queue,white.threshold=d,cost
@@ -95,17 +98,12 @@ function ns.PrepareLeveling(c)
             local holy=spell("Holy Strike",8)
             if holy then
                 holy.amount=holy.amount+c.weapon
-                holy.miss,holy.crit,holy.bonus=.1,c.crit,1
+                holy.miss,holy.crit,holy.bonus,holy.spellHit=.1,c.crit,1,false
             end
         end
     end
+    for _,d in ipairs(s.actions) do
+        if not d.slice then d.miss=max(0,d.miss-(d.spellHit and c.spellHit or c.hit or 0)) end
+    end
     return ns.PrepareActions(s,20)
-end
-
-function ns.LevelingEstimate(c,progress)
-    local r=ns.Run(c,"equipped",{},500,progress or function() end)
-    assert(r.dps>0,"No usable attack found. Equip a weapon or check your spellbook.")
-    r.baseline,r.profile=nil,nil
-    r.plan,r.snapshot={damage=true},c
-    return r
 end

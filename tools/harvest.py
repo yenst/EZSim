@@ -125,7 +125,10 @@ for cls,line in armor.items():
     projectiles={enum('RangedWeaponType')[k] for k in re.findall(r'RangedWeaponType\.RangedWeaponType(\w+)',ranged[cls])}
     types={enum('ArmorType')[k] for k in re.findall(r'ArmorType\.ArmorType(\w+)',line)}
     classes[cls.upper()]=(enum('Class')[cls],types|{0},allowed,projectiles)
-for i in db['items']:
+leftover=json.loads((root/'assets/database/leftover_db.json').read_text())
+level_only,limits={},{}
+for idx,i in enumerate(db['items']+leftover['items']):
+    if i['id'] in items: continue
     slot = i.get('type',0)
     if not slot or slot>14 or i.get('reqLvl',0)>60:
         continue
@@ -138,14 +141,16 @@ for i in db['items']:
     if not mask:
         continue
     opt = i.get('scalingOptions',{}).get('0',{})
-    if slot!=14 and opt.get('ilvl',0)<45 and i['id'] not in (9449,10758):
-        continue
+    low=idx>=len(db['items']) or (slot!=14 and opt.get('ilvl',0)<45 and i['id'] not in (9449,10758))
+    if low and (not opt or i['id']==12846): continue
+    limits[i['id']]=i.get('reqLvl',0)*10+i.get('armorType',0)
     key, group = i['id'], i.get('setId',0)
     if group:
         sets[group] = [i['setName'],{}]
     items[key] = [slot,group,attributes(i,opt.get('stats',{})),i.get('weaponType',0),
                   i.get('handType',0),i.get('weaponSpeed',0),opt.get('weaponDamageMin',0),
                   opt.get('weaponDamageMax',0),int(i.get('unique',False)),mask,i.get('rangedWeaponType',0)]
+    if low: level_only[key]=True
     for field_name,kind in [('mobTypeStats','mob'),('areaStats','area')]:
         for entry in opt.get(field_name,[]):
             values = stats(entry.get('stats',{}))
@@ -154,6 +159,7 @@ for i in db['items']:
                     bonus_stats = conditional.setdefault(key,{}).setdefault(kind,{}).setdefault(target,{})
                     for stat,value in values.items():
                         bonus_stats[stat] = bonus_stats.get(stat,0)+value
+    if low: continue
     for e in i.get('itemEffects',[]):
         if 'onUse' not in e and 'proc' not in e:
             continue
@@ -186,9 +192,11 @@ for key,row in items.items():
     for k,v in sorted(values.items()):
         row.extend((k,v))
     packed[key] = ','.join(map(str,row))
+emit('LevelItems',{k:packed.pop(k) for k in level_only})
+emit('ItemLimits',limits)
 emit('Packed',packed,'Data/Items.lua')
-emit('Suffixes',{x['id']:attributes(x,x['stats']) for x in db['randomSuffixes']})
-emit('SuffixPoints',{i['id']:i['scalingOptions']['0']['randPropPoints'] for i in db['items']
+emit('Suffixes',{x['id']:attributes(x,x['stats']) for x in leftover['randomSuffixes']+db['randomSuffixes']})
+emit('SuffixPoints',{i['id']:i['scalingOptions']['0']['randPropPoints'] for i in leftover['items']+db['items']
      if i['id'] in items and i.get('randomSuffixOptions') and i.get('scalingOptions',{}).get('0',{}).get('randPropPoints')})
 emit('Enchants',{e['effectId']:attributes(e,e.get('stats',[])) for e in db['enchants'] if attributes(e,e.get('stats',[]))})
 emit('Conditions',conditional)
@@ -273,6 +281,7 @@ for sid,h in headers.items():
              round(field(e,'PPL'),4),field(e,'BaseLevel'),field(e,'MaxLevel'),
              round(field(e,'SPCoef'),5),max(0,field(h,'CastTimeMs'))/1000,
              field(e,'PeriodMs')/1000,field(h,'DurationMs')/1000,costs.get(sid,0)]
+        if name=='Arcane Shot' and not row[12]: row[12]=-percentages.get(sid,0)
         if cls=='ROGUE':
             extra=field(e,'PointsPerResource')
             if name=='Shank': extra=field(effects[sid][1],'BasePoints')
@@ -287,6 +296,33 @@ for sid,h in headers.items():
         leveling.setdefault(cls,{}).setdefault(name,[]).append(row)
 for group in leveling.values():
     for rows in group.values(): rows.sort(reverse=True)
+# Static leveling options, ordered from the earliest to the strongest rank.
+presets={}
+for kind,ids in {
+    'strength':[2454,3391,9206], 'agility':[2457,3390,8949,9187,13452],
+    'intellect':[955,2290,4419,10308], 'power':[9155,13454],
+}.items():
+    rows=[]
+    for item in db['consumables']:
+        if item['id'] in ids:
+            rows.append([item['lvl'],item['id'],item['name'],attributes(item,item['stats']),item['itemEffects'][0]['buffId']])
+    presets[kind]=sorted(rows)
+for kind,ids,stat in [
+    ('shout',[6673,5242,6192,11549,11550,11551,25289],14),
+    ('might',[19740,19834,19835,19836,19837,19838,25291],14),
+    ('arcane',[1459,1460,1461,10156,10157],3),
+    ('mark',[5232,6756,5234,8907,9884,9885],0),
+]:
+    rows=[]
+    for sid in ids:
+        h=headers[sid]
+        e=next(e for e in effects[sid] if 'A_MOD_STAT,' in e or 'A_MOD_ATTACK_POWER,' in e)
+        value=field(e,'BasePoints')
+        values={stat:value} if kind!='mark' else {k:value for k in range(4)}
+        if kind=='might': values[15]=value  # Match the Hunter raid model.
+        rows.append([field(h,'SpellLevel'),sid,re.search('Name: "([^"]+)',h)[1],values,sid,field(e,'PPL'),field(e,'MaxLevel')])
+    presets[kind]=rows
+emit('LevelPresets',presets)
 emit('LevelingRanks',leveling)
 
 results = (root/'sim/paladin/retribution/TestRetribution.results').read_text()

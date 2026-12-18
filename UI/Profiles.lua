@@ -66,7 +66,7 @@ function ns.CreateProfilePicker(source,button,text,boxed,setFont,close)
             row:SetShown(profile~=nil)
             if profile then
                 row.label:SetText(profile.name)
-                row.ownerLabel:SetText(ns.SpecIcon(ns.ProfileSpec(profile))..profile.character)
+                row.ownerLabel:SetText(ns.SpecIcon(ns.ProfileSpec(profile))..profile.character..(profile.live and " · Level "..profile.live.level or ""))
                 row.tip=profile.name
                 row:SetSelected(id==ns.db.activeProfile)
             end
