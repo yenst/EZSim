@@ -1,3 +1,12 @@
+# EZSim 0.9.9
+
+- On General, click the Rogue rotation name to cycle through Configurable, Combat Backstab and Direct APL. Existing profiles start on Configurable with Slice and Dice enabled. Each loadout remembers its selection.
+- Rogue simulations now estimate Hemorrhage, Rupture, Seal Fate and Death Mark. Presets use your equipped weapons and learned talents. Backstab requires a main-hand dagger.
+- Hunter weaving now considers Multi-Shot and Aimed Shot on their shared cooldown. Shadow Priests cast Shadow Word: Pain before Devouring Plague.
+- Fury, two-handed Fury and Arms now queue Heroic Strike at different rage levels. Arms prioritizes Mortal Strike over Execute.
+
+These are single-target estimates. Cooldown timing, energy pooling and Death Mark damage can differ from WoWSims.
+
 # EZSim 0.9.8
 
 **Resave older profiles** to capture professions and learned ranks of Ferocious Bite, Heroic Strike and Revenge.

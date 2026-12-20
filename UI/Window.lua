@@ -692,13 +692,13 @@ local function renderTitle()
         local model=not state.general and state.result and not state.running and state.result.model or choice
         local cycle=state.general and ns.Models[class] and #ns.Models[class]>1
         if state.general and class=="ROGUE" then
-            local enabled=ns.db.useSlice
-            ui.model.label:SetText(ns.SpecIcon(model)..(enabled and "Rogue · SnD" or "Rogue · Evis"))
+            local rotation=ns.RoguePresets[ns.RoguePreset(ns.profiles[ns.db.activeProfile] or ns.db)]
+            ui.model.label:SetText(ns.SpecIcon(model)..rotation.label)
             ui.model.arrow:Show()
             ui.model.cycle=true
-            ui.model.reason=enabled and "Maintain Slice and Dice when trained. Click for Eviscerate only."
-                or "Spend combo points on Eviscerate. Click to maintain Slice and Dice."
-            ui.model.reason=ui.model.reason.."\nLevel 60 reference uses Eviscerate only."
+            ui.model.reason="Rogue rotation · "..rotation.label.."\n"..rotation.builds..
+                "\nSlice and Dice "..(rotation.slice and "on" or "off")..
+                ". Uses your gear and talents.\nClick for "..ns.RoguePresets[rotation.next].label.."."
         else
             ui.model.label:SetText(ns.SpecIcon(model)..(model or "Select profile"))
             ui.model.cycle=cycle
@@ -1363,6 +1363,9 @@ function ns.Finish(result, err)
         local preset,consumables=currentConfig()
         result.preset=PRESET_LABELS[preset]
         result.setup=result.preset.."  ·  "..(consumables and "Consumables on" or "Consumables off")
+        if result.roguePreset then
+            result.setup=result.setup.."\nRotation · "..ns.RoguePresets[result.roguePreset].label
+        end
         local encounter=encounterSummary(false)
         if encounter then result.setup=result.setup.."\n"..encounter end
         if result.sliceUptime then

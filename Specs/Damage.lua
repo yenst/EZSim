@@ -99,9 +99,11 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                     -- Estimate special attacks from energy income and Shank's cooldown.
                     local shank=dual and 1/(10+talentValue("Flash of Steel",2)/1000) or 0
                     local energy=10+shank*(ns.RotationRanks.ROGUE.Shank.extra+talentValue("Flash of Steel")-ns.RotationRanks.ROGUE.Shank.cost)
-                    local builders=energy/(ns.RotationRanks.ROGUE["Sinister Strike"].cost+talentValue("Efficient Strikes"))
+                    local builder=ns.RogueBuilder(c,main[4]==2,dual and main[4]==2 and off[4]==2)
+                    local ability=ns.RotationRanks.ROGUE[builder] or ns.RogueRanks[builder]
+                    local builders=energy/(ability.cost+talentValue("Efficient Strikes"))
                     local speed=p.hand==17 and off and off[6] or s.speed
-                    local specials=p.hand==17 and shank or builders*(1+(c.useSlice and 0 or .2))
+                    local specials=p.hand==17 and shank or builders*(ns.RoguePresets[ns.RoguePreset(c)].slice and 1 or 1.2)
                     local miss=max(0,.08+(dual and .19 or 0)-a[17]/1000-pct("Precision")-a[52]/100)
                     local swings=(1-miss)*(1+a[19]/1000+a[60]/100)
                     up=1-math.exp(-rate*p.duration*(swings+specials*speed))
@@ -580,13 +582,16 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         end
         -- Aimed Shot and Multi-Shot share the six second cooldown.
         local normalized=swing+(2.8-speed)*ap/14+9
+        local multi=attack("Multi-Shot",normalized*(1+pct("Barrage")),6,-ranks[2643][2]*b.Mana/100,.5)
         if rank("Aimed Shot")+rank("Sniper Shot")>0 then
             local aimed=attack("Aimed Shot",normalized+ranks[20904][5][1],6,310,2/1.15)
             -- The cooldown starts at completion. Wait until the hunter has
             -- finished casting and closed to melee before the next swing.
             aimed.cd=aimed.cd+aimed.cast
             aimed.weave=weave
-        else attack("Multi-Shot",normalized*(1+pct("Barrage")),6,-ranks[2643][2]*b.Mana/100,.5) end
+            -- Max weave prefers Multi when Raptor is ready for the walk in.
+            multi.raptor,multi.sharedShot,aimed.sharedShot=raptor,aimed,multi
+        end
         if rank("Lone Wolf")>0 then
             for _,d in ipairs(s.actions) do d.amount=d.amount*1.15 end
         else passive("Pet", (90+.09*ap+(s.petSetAP or 0)*2/14)*(1+.04*rank("Unleashed Fury")),2) end
@@ -642,12 +647,12 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             d.bonus=.5+.1*rank("Ice Shards")
         end
     elseif model=="DPS Priest" then
+        local pain=spell(10894,11,18+3*rank("Improved Shadow Word: Pain"))
+        pain.amount,pain.dot=pain.amount*pain.cd/18,pain.cd
         if rank("Devouring Contagion")>0 then
             local plague=attack("Devouring Plague",8*(106+.1*(sp+a[11])),24,985*(1+pct("Devouring Contagion")),0,true)
             plague.crit,plague.dot=0,24
         end
-        local pain=spell(10894,11,18+3*rank("Improved Shadow Word: Pain"))
-        pain.amount,pain.dot=pain.amount*pain.cd/18,pain.cd
         local blast=spell(10947,11,8-.5*rank("Improved Mind Blast"))
         blast.cd=blast.cd+blast.cast
         spell(1309636,11,18)
@@ -1112,10 +1117,12 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             end
             local whirl=normalized+(dual and s.actions[2].amount/physical or 0)
             local whirlwind=attack("Whirlwind",whirl*(1+pct("Improved Whirlwind",2)),10+talentValue("Improved Whirlwind")/1000,(s.setCounts[474] or 0)>=5 and 22 or 25)
+            if rank("Mortal Strike")>0 then attack("Mortal Strike",normalized+ranks[21553][6][1],6,30) end
             local execute=attack("Execute",ranks[20662][5][1],0,15+talentValue("Improved Execute")/10)
             execute.execute=15*physical
-            if rank("Mortal Strike")>0 then attack("Mortal Strike",normalized+ranks[21553][6][1],6,30)
-            elseif rank("Bloodthirst")>0 then s.bloodthirst=attack("Bloodthirst",ranks[23894][5][1]+ap*.45,6,30) end
+            if rank("Mortal Strike")==0 and rank("Bloodthirst")>0 then
+                s.bloodthirst=attack("Bloodthirst",ranks[23894][5][1]+ap*.45,6,30)
+            end
             rend()
             if s.windfury and s.bloodthirst then
                 ns.DamageIcons.Hamstring=7373
@@ -1138,7 +1145,9 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         heroic.missRefund=.8*heroic.cost
         heroic.bonus=heroic.bonus+pct("Impale")
         s.actions[1].queue=heroic
-        s.actions[1].threshold=prot and 20+.25*s.regen or 40
+        local arms=rank("Mortal Strike")>0
+        s.actions[1].threshold=prot and 20+.25*s.regen or arms and 80 or s.two and 70 or 40
+        s.executeQueue=arms and math.huge or s.two and 70 or 60
     else error("Unknown damage model") end
     if s.ravager and (hunter or melee) then
         local r=s.ravager
@@ -1385,8 +1394,8 @@ function ns.PrepareActions(s,duration)
     for i,d in ipairs(s.actions) do
         if s.sliceHaste and (s.sources[i]=="White" or s.sources[i]=="Off hand") then d.swing=true end
         d.index=i
-        d.minCombo=d.slice and 1 or d.finisher or (d.combo and d.combo<0 and 5) or 0
-        d.maxCombo=d.combo and d.combo>0 and 4 or 5
+        d.minCombo=d.spendAt or d.slice and 1 or d.finisher or (d.combo and d.combo<0 and 5) or 0
+        d.maxCombo=d.limit or d.combo and d.combo>0 and 4 or 5
         d.start=d.opener or d.queued and 0 or d.trigger and 181 or d.execute and 144 or d.endPhase and 120 or 0
         d.modifies=d.charges or d.bleedStacks or d.returnPower or d.stacking or d.doom or d.execute or d.dot
         d.simple=d.passive and not d.wound and not d.refund and not d.queue and not d.untilTime and not d.modifies and not d.rage and d.cost==0
@@ -1575,6 +1584,10 @@ function ns.DamageFight(s,seed,totals)
     local lacerations=s.lacerations
     if lacerations then ns.ResetLacerations(lacerations,seed) end
     local cold,tea=s.coldBlood,s.thistleTea
+    if s.mark then
+        s.mark.expires,s.garrote.bleedStart=0,nil
+        if s.rupture then s.rupture.bleedStart=nil end
+    end
     local stackCount,stackExpiry,stackSeed=0,0,seed
     local totemSeed,totemReady=seed*69621%M,0
     local flaw,focus=false,false
@@ -1711,7 +1724,7 @@ function ns.DamageFight(s,seed,totals)
             end
         end
         -- A queued strike can be paid from less rage than the queue threshold.
-        if s.fury and (power>60 or time<144 and power>=actions[1].threshold) then queued=true end
+        if s.fury and (power>s.executeQueue or time<144 and power>=actions[1].threshold) then queued=true end
         local wake,index=duration,nil
         if c1 and c1.ready<wake then index,wake=c1.index,c1.ready end
         if c2 and c2.ready<wake then index,wake=c2.index,c2.ready end
@@ -1783,7 +1796,11 @@ function ns.DamageFight(s,seed,totals)
                             if d==s.overpower and (ready>=overpowerEnd or power>40) then ready=181 end
                         end
                         if d.rip and ready<duration-8 and d.rip.ready<ready+4 then ready=181 end
-                        if d.slice and ready>=duration-6 then ready=181 end
+                        if (d.slice or d.spendAt) and ready>=duration-6 then ready=181 end
+                        if d.endOnly then ready=max(ready,duration-6) end
+                        if d.requireBleed and d.requireBleed.ready<ready+3 then ready=181 end
+                        if shank and d==shank and power+(ready-time)*regen>80 then ready=181 end
+                        if d.raptor and ready<d.raptor.ready and power>=d.sharedShot.cost then ready=181 end
                         if ready<wake or (ready==wake and index and d.index<index) then
                             index,wake=d.index,ready
                             if ready==gcd then break end
@@ -1931,6 +1948,7 @@ function ns.DamageFight(s,seed,totals)
                     if time==0 and (d.totemCast or d==s.pyro or f and d==f.open) then gcd=0 end
                     if f and f.demo and d==f.open and f.fireBuild and f.pulled then d.ready=d.ready+d.cast end
                     if time<masteryEnd and d.masteryLock then gcd=time+d.masteryLock end
+                    if d.sharedShot then d.sharedShot.ready=d.ready end
                     if d.weave then
                         actions[1].ready=max(actions[1].ready,time+d.cast)
                         d.weave.ready=max(d.weave.ready,time+d.cast+(13.19-4.99)/7)
@@ -2008,6 +2026,12 @@ function ns.DamageFight(s,seed,totals)
                         amount=amount+d.openingDamage*min(d.dot,s.blockWindow-time)
                     end
                     if d.modifies then
+                        if d==s.rupture then
+                            local r=ns.RogueRanks.Rupture
+                            d.dot=(r.ticks+combo)*r.period
+                            d.ready=time+d.dot
+                            amount=amount*(d.tickBase+combo*r.extra)*(r.ticks+combo)
+                        end
                         if d.masteryCD then flameEnd=time+d.dot end
                         if d.charges then
                             eclipse=min(4,(time+d.cast<eclipseEnd and eclipse or 0)+d.charges)
@@ -2118,8 +2142,17 @@ function ns.DamageFight(s,seed,totals)
                             seed=seed*16807%M
                             if seed/M<combo*d.flawChance then flaw=true end
                         end
-                        if d.finisher then seed,combo,power=finisher(d,seed,combo,power,pool)
+                        if d==s.mark then
+                            d.expires=time+ns.RogueRanks.DeathMark.duration
+                            d.rate=.12*combo*d.factor
+                            d.room=(156+combo*d.capPoint)*d.capScale
+                        end
+                        if d.finisher or d.spendAt then seed,combo,power=finisher(d,seed,combo,power,pool)
                         else combo=combo+d.combo end
+                        if critical and d.sealFate then
+                            seed=seed*16807%M
+                            if seed/M<d.sealFate then combo=combo+1 end
+                        end
                         if critical and frenzy and d.combo==1 then combo=combo+1 end
                         if combo>5 then combo=5 end
                     end
@@ -2219,6 +2252,11 @@ function ns.DamageFight(s,seed,totals)
                 end
                 if d.demon and s.brandCharges>0 and time<s.brandEnd then
                     sum=sum+ns.DemonBrandHit(s,d,time,totals)
+                end
+                if s.mark then
+                    local stored=ns.MarkDamage(s,d,time,landed)
+                    sum=sum+stored
+                    if totals then totals[s.mark.index]=(totals[s.mark.index] or 0)+stored/duration end
                 end
                 sum=sum+landed
                 if totals then totals[index]=(totals[index] or 0)+landed/duration end

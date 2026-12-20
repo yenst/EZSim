@@ -6,6 +6,10 @@ for class,models in pairs(ns.Models) do
     for _,model in ipairs(models) do
         if model~="Retribution" then
             local c=assert(ns.Builds[model],model)
+            if class=="ROGUE" then
+                assert(c.roguePreset=="direct")
+                c.roguePreset=nil -- exercise the live Configurable default first
+            end
             assert(class==c.class and ns.ModelFor(class,model)==model)
             c.preset,c.consumables,c.areas="raid",true,{}
             for slot,g in pairs(c.gear) do
@@ -25,12 +29,21 @@ for class,models in pairs(ns.Models) do
             if class=="MAGE" then
                 assert(not pcall(ns.Candidates,c,"item:19323"),"Mage cannot equip 2H mace")
                 assert(not pcall(ns.Candidates,c,"item:12620"),"Mage cannot equip plate")
+            elseif class=="HUNTER" then
+                assert(r.breakdown["Multi-Shot"] and r.breakdown["Aimed Shot"])
+            elseif class=="PRIEST" then
+                local pain,plague
+                for i,name in ipairs(s.sources) do
+                    if name=="Shadow Word: Pain" then pain=i end
+                    if name=="Devouring Plague" then plague=i end
+                end
+                assert(pain<plague)
             elseif class=="ROGUE" then
-                assert(not r.sliceUptime)
-                c.useSlice=true
-                local slice=ns.Run(c,"equipped",{},100,noop)
-                assert(slice.sliceUptime>0 and slice.sliceUptime<=100 and slice.breakdown.Eviscerate)
-                c.useSlice=nil
+                assert(r.sliceUptime>0 and r.sliceUptime<=100 and r.breakdown.Eviscerate)
+                c.roguePreset="direct"
+                local direct=ns.Run(c,"equipped",{},100,noop)
+                assert(not direct.sliceUptime and direct.breakdown.Eviscerate)
+                c.roguePreset=nil
                 assert(#swaps==2 and not pcall(ns.Candidates,c,"item:19323"))
             end
             if model=="Protection" then

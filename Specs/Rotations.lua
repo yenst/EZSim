@@ -1,6 +1,28 @@
 local _,ns=...
 local max=math.max
 
+-- ui/specs/rogue/dps/presets.ts shares rotation settings across gear tiers.
+-- The builder comes from the actual loadout, never from a preset talent import.
+ns.RoguePresets={
+    configurable={label="Configurable",slice=true,next="backstab",
+        builds="Mutilate, Combat Venom, Combat Sinister Strike, Hemo Seal Fate"},
+    backstab={label="Combat Backstab",slice=true,backstab=true,next="direct",
+        builds="Combat Backstab (requires a main-hand dagger)"},
+    direct={label="Direct APL",slice=false,next="configurable",builds="Subtlety Death Mark"},
+}
+
+function ns.RoguePreset(c)
+    if ns.RoguePresets[c.roguePreset] then return c.roguePreset end
+    return "configurable"
+end
+
+function ns.RogueBuilder(c,dagger,pair)
+    if ns.RoguePresets[ns.RoguePreset(c)].backstab and dagger then return "Backstab" end
+    if pair and (c.talents.Mutilate or 0)>0 then return "Mutilate" end
+    if (c.talents.Hemorrhage or 0)>0 then return "Hemorrhage" end
+    return "Sinister Strike"
+end
+
 function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair,offSpeed,physical)
     local spells=ns.RotationRanks.ROGUE
     local function talent(name,i)
@@ -27,18 +49,38 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair,offSpeed,physical)
         table.insert(s.sources,1,table.remove(s.sources))
         for _,action in ipairs(s.actions) do if action.wind then action.wind=action.wind+1 end end
     end
-    local name="Sinister Strike"
-    if pair and spells.Mutilate and (c.talents.Mutilate or 0)>0 then
-        name="Mutilate"
-    elseif dagger and spells.Backstab and (c.talents.Aggression or 0)==0 then
-        name="Backstab"
-    end
-    local ability=spells[name]
+    local name=ns.RogueBuilder(c,dagger,pair)
+    local ability=spells[name] or ns.RogueRanks[name]
     if not ability then return end
-    local slice=c.useSlice and spells["Slice and Dice"]
+    -- default.apl.json orders Death Mark and Rupture ahead of Slice.
+    local mark=(c.talents["Death Mark"] or 0)>0
+    local flawless=(c.talents["Flawless Execution"] or 0)>0
+    local function spender(d,points)
+        d.combo,d.spendAt,d.missRefund=-5,points,.8*d.cost
+        d.ruthless,d.relentless=pct("Ruthlessness"),pct("Relentless Strikes")
+        d.crit=0
+        return d
+    end
+    if mark then
+        s.garrote=garrote
+        local r=ns.RogueRanks.DeathMark
+        local d=attack("Death Mark",0,r.cd,r.cost)
+        d.factor=(1+pct("Coup de Grace"))
+        d.capScale=1.5*d.factor*(1+(d.crit or 0))
+        d.capPoint=245+.04*ap
+        s.mark=spender(d,4)
+    end
+    if not flawless and (name=="Hemorrhage" or (c.talents["Blood Splatter"] or 0)>0) then
+        local r=ns.RogueRanks.Rupture
+        local d=attack("Rupture",1/physical,0,r.cost)
+        d.dot,d.tickBase=r.period*r.ticks,r.base+.03*1.175*ap
+        s.rupture=spender(d,mark and 4 or 3)
+    end
+    local slice=ns.RoguePresets[ns.RoguePreset(c)].slice and spells["Slice and Dice"]
     if slice then
         local d=attack("Slice and Dice",0,0,slice.cost-((s.setCounts and s.setCounts[498] or 0)>=3 and 10 or 0))
         d.slice,d.miss,d.crit=true,0,0
+        if mark then d.limit=3 end
         d.ruthless,d.relentless=pct("Ruthlessness"),pct("Relentless Strikes")
         s.sliceHaste=1+slice.base/100
         s.sliceBase,s.sliceScale=slice.duration,1+pct("Improved Slice and Dice")
@@ -58,6 +100,8 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair,offSpeed,physical)
         end
         d.finisher=name=="Mutilate" and 3 or name=="Backstab" and 4 or 5
         d.perPoint=d.amount*(fin.extra+ap*.032277)/amount
+        d.endOnly=mark and not flawless
+        if not flawless and (c.talents["Serrated Blades"] or 0)>0 then d.requireBleed=s.rupture end
     end
     -- Go normalizes only the AP component of these special attacks.
     local normalized=swing+((dagger and 1.7 or 2.4)-s.speed)*ap/14
@@ -65,13 +109,38 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair,offSpeed,physical)
     if name=="Mutilate" then
         local normalizedOff=off+(1.7-offSpeed)*ap/28*(1+pct("Dual Wield Specialization"))
         damage=normalized+normalizedOff+ability.extra
+    elseif name=="Hemorrhage" then damage=normalized*(dagger and ability.dagger or ability.weapon)
     elseif name=="Backstab" then damage=(normalized+ability.base)*1.5
     else damage=normalized+ability.base end
     local builder=attack(name,damage*aggression,0,ability.cost+talent("Efficient Strikes"))
     builder.missRefund=.8*builder.cost
+    if pct("Seal Fate")>0 then builder.sealFate=pct("Seal Fate") end
     if fin or slice then builder.combo=name=="Mutilate" and 2 or 1 end
     builder.bonus=builder.bonus+pct("Lethality")
-    if not slice and name=="Sinister Strike" then s.builderCost=builder.cost end
+    if not slice and not mark and not s.rupture and name=="Sinister Strike" then s.builderCost=builder.cost end
+end
+
+-- Bleeds are booked on application in EZSim. Credit only the ticks that
+-- overlap a successful six-second mark, including bleeds already running.
+local function overlap(d,time,expires)
+    if not d or not d.bleedStart then return 0 end
+    local remaining=math.min(expires,d.bleedStart+d.dot)-time
+    return max(0,remaining)*d.bleedDamage/d.dot
+end
+
+function ns.MarkDamage(s,d,time,amount)
+    local m=s.mark
+    if d==s.garrote or d==s.rupture then
+        d.bleedStart,d.bleedDamage=time,amount
+        amount=2*overlap(d,time,m.expires)
+    elseif d==m then
+        amount=2*(overlap(s.garrote,time,m.expires)+overlap(s.rupture,time,m.expires))
+    elseif d.sword==nil then return 0
+    end
+    if time>=m.expires then return 0 end
+    local gain=math.min(m.room,amount*m.rate)
+    m.room=m.room-gain
+    return gain
 end
 
 function ns.CatRotation(s,c,attack,swing,ap,physical,talent)

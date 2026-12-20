@@ -12,9 +12,9 @@ local function actions(speed)
     return s,map,attack
 end
 
-local function rogue(speed,dagger,pair)
+local function rogue(speed,dagger,pair,preset)
     local s,map,attack=actions(speed)
-    local c={useSlice=true,talents={Ruthlessness=3,["Relentless Strikes"]=5,
+    local c={roguePreset=preset,talents={Ruthlessness=3,["Relentless Strikes"]=5,
         ["Cold Blood"]=1,Composure=2,["Flawless Execution"]=1,Mutilate=pair and 1 or 0}}
     -- Fixed 100 MH and 50 OH base damage, 1400 AP, 1.4s off hand.
     ns.RogueRotation(s,c,attack,100+100*speed,50+50*1.4,1400,dagger,pair,1.4,1)
@@ -27,7 +27,11 @@ assert(sword.Garrote.amount==(109+.0291*1.185*1400)*6)
 assert(sword.Shank.miss==0 and sword.Shank.amount==60)
 assert(sword["Sinister Strike"].amount==100+240+68)
 assert(rogue(1.6,false,false)["Sinister Strike"].amount==sword["Sinister Strike"].amount)
-assert(rogue(1.5,true,false).Backstab.amount==(100+170+150)*1.5)
+assert(rogue(1.5,true,false,"backstab").Backstab.amount==(100+170+150)*1.5)
+assert(rogue(1.5,true,false)["Sinister Strike"])
+assert(rogue(2.8,false,false,"backstab")["Sinister Strike"])
+assert(rogue(2.8,false,false,"unknown")["Slice and Dice"])
+assert(not rogue(2.8,false,false,"direct")["Slice and Dice"])
 assert(rogue(1.5,true,true).Mutilate.amount==100+170+50+85+176)
 assert(sword.Eviscerate.cost==20)
 for _,d in ipairs({sword.Eviscerate,sword["Slice and Dice"]}) do

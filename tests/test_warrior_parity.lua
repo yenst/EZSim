@@ -43,7 +43,7 @@ assert(not shield["Gear procs"] and not shield["Off hand"])
 for _,id in ipairs({10626,280023}) do
     local two=actions(16,id)
     local spear=two["Spearing Strike"]
-    assert(not two["Off hand"] and two.White.threshold==40)
+    assert(not two["Off hand"] and two.White.threshold==70)
     assert(spear.untilTime==144 and two.Rend.untilTime==144)
     assert(spear.stanceCap==25 and two.Overpower.stanceCap==25 and two.Rend.stanceCap==25)
     assert(math.abs(two.Bloodthirst.crit-spear.crit-.03)<1e-8)
@@ -96,3 +96,7 @@ assert(scale[0]==1 and scale[5]>scale[4] and scale[4]>scale[1])
 assert(armor.Execute.armorScale==scale and not armor.Rend.armorScale)
 assert(not wind.White.armorScale)
 print("Sunder Armor changes physical hits only while building stacks")
+assert(fury.White.threshold==40)
+c.talents["Mortal Strike"]=1
+local arms=actions(16,10626)
+assert(arms.White.threshold==80 and arms["Mortal Strike"].index<arms.Execute.index)

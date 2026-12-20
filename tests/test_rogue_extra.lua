@@ -34,3 +34,16 @@ local held=ns.Build(c,17,ns.Parse("item:15989"))
 assert(not held.deadlyPoison)
 for _,name in ipairs(held.sources) do assert(name~="Off hand" and name~="Shank") end
 assert(ns.Fight(held,7919)>0)
+
+c.roguePreset="configurable"
+c.talents={Hemorrhage=1,["Seal Fate"]=3,["Serrated Blades"]=3}
+local hemo=ns.Run(c,"equipped",{},100,function() end)
+assert(hemo.breakdown.Hemorrhage>0 and hemo.breakdown.Rupture>0 and hemo.sliceUptime>0)
+c.roguePreset="direct"
+c.talents["Death Mark"]=1
+local mark=ns.Build(c)
+local first=ns.Fight(mark,42)
+ns.Fight(mark,43)
+assert(first==ns.Fight(mark,42))
+local result=ns.Run(c,"equipped",{},100,function() end)
+assert(result.breakdown["Death Mark"]>0 and result.breakdown.Rupture>0 and not result.sliceUptime)

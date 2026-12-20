@@ -12,7 +12,7 @@ EZSim runs entirely in game on **WoW Forever**. No character export or external 
 
 Live sims and profile saves require **level 60**. On a lower-level alt, select a saved level 60 profile from Loadout.
 
-**Playing a Rogue?** Click the Rogue label on General to switch between maintaining Slice and Dice (**SnD**) and spending points on Eviscerate alone (**Evis**). Results show Slice and Dice uptime when modeled. Enable Consumables to include Instant Poison VI, Deadly Poison IV with an off hand, and Thistle Tea. Resave older Rogue profiles to capture Eviscerate IX if learned.
+**Playing a Rogue?** Click the rotation name on General to cycle through Configurable (default), Combat Backstab and Direct APL. The first two maintain Slice and Dice. Direct APL uses the no-Slice settings of Subtlety Death Mark. These estimates use your gear and talents. Backstab requires a main-hand dagger. Resave older profiles to capture Eviscerate IX if learned.
 
 ### Run your first level 60 sim
 

@@ -382,6 +382,12 @@ for model,folder,gear,talents in [
     dps=float(re.search(pattern,reference)[1])
     raid=float(re.search(pattern.replace('NoBuffs','FullBuffs'),reference)[1])
     builds[model]=dict(raid=raid,race=key.split('-')[0],reference=dps,gear=equipment,talents=points,model=model,**{'class':cls.upper()})
+# TestRogue loads the raw default APL, not the live Simple rotation.
+# Carry that choice with the reference gear for DPS, set and swap checks.
+rogue_apl=json.loads((root/'ui/specs/rogue/dps/apls/default.apl.json').read_text())
+slice_flag=next(v for v in rogue_apl['valueVariables'] if v['name']=='Use Slice and Dice')
+assert slice_flag['value']['const']['val']=='false', 'Review the Direct APL preset'
+builds['Rogue']['roguePreset']='direct'
 for variant in ('Wrack','Destruction','DemoFire','DemoShadow'):
     profile=builds.pop(variant)
     profile['model']='Warlock'

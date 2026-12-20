@@ -1,5 +1,12 @@
 local _, ns = ...
 
+-- WoWSims sim/core/spelldata/spells_auto_gen.go, not in RotationRanks yet.
+ns.RogueRanks={
+    Hemorrhage={cost=35,weapon=1.45,dagger=2.10}, -- 16511
+    Rupture={cost=25,base=41,extra=5.58,period=2,ticks=3}, -- 11275
+    DeathMark={cost=25,cd=10,duration=6}, -- 1325758
+}
+
 -- Argent Dawn Commission is a unique quest trinket in WoWSims leftover_db.
 -- Prefer an upstream combat record if one is added in a later patch.
 if not ns.Items[12846] then

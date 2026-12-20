@@ -578,6 +578,24 @@ assert(not ns.profiles[altID] and named("Alt raid").owner=="player-1")
 EZSimDB=altDB
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 assert(not altDB.activeProfile and altDB.preset=="self")
+do
+    function UnitClass() return "Rogue","ROGUE" end
+    local oldEntry=C_Traits.GetEntryInfo
+    local id=next(ns.Classes.ROGUE.names)
+    C_Traits.GetEntryInfo=function() return {definitionID=id} end
+    equipped[16]="item:12590"
+    assert(ns.Snapshot().roguePreset=="configurable")
+    ns.NextModel()
+    assert(ns.Snapshot().roguePreset=="backstab")
+    assert(ns.EditProfile("save","Dagger"))
+    assert(ns.Snapshot().roguePreset=="backstab")
+    ns.NextModel()
+    assert(ns.Snapshot().roguePreset=="direct" and ns.Snapshot(true).roguePreset=="backstab")
+    ns.NextModel()
+    assert(ns.Snapshot().roguePreset=="configurable")
+    assert(ns.SelectProfile(nil))
+    C_Traits.GetEntryInfo=oldEntry
+end
 -- A different class saves its live build and the Paladin reopens it.
 function UnitClass() return "Druid","DRUID" end
 local entryID

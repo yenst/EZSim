@@ -16,17 +16,43 @@ Live sims and profile saves require level 60. On an alt, choose a saved level 60
 
 **Warrior ranks** — Live scans check for Revenge and Heroic Strike book ranks. Resave older Warrior profiles to record them.
 
-**Rogue finishers** — Click the Rogue label on General to switch between Eviscerate only (the reference default) and maintaining Slice and Dice. Results show Slice and Dice uptime. With Consumables enabled, the Combat preset applies Instant Poison VI to the main hand and Deadly Poison IV to the off hand, and uses Thistle Tea. Live scans check for Eviscerate IX. Resave older Rogue profiles to capture the book rank.
+**Rogue rotations** — Click the rotation name on General to cycle through the [WoWSims Rotation tab](https://www.wowsims.com/forever/rogue/dps/) settings. The [build presets](https://github.com/wowsims/forever/blob/master/ui/specs/rogue/dps/presets.ts) share settings across Pre-raid and BiS. EZSim keeps your own gear and talents.
+
+| Rotation | WoWSims builds | Slice and Dice |
+|---|---|---|
+| Configurable (default) | Mutilate, Combat Venom, Combat Sinister Strike, Hemo Seal Fate | On |
+| Combat Backstab | Combat Backstab | On |
+| Direct APL | Subtlety Death Mark uses the same no-Slice settings | Off |
+
+Backstab needs a main-hand dagger. Otherwise the builder follows your talents and weapons, using Mutilate with two daggers, Hemorrhage if learned, or Sinister Strike. The selection is saved separately for live and saved loadouts. Old profiles start on Configurable. Results show the rotation and Slice uptime when enabled. Live scans check for Eviscerate IX. Resave older profiles to capture the book rank.
+
+These are local estimates of the [priority list](https://github.com/wowsims/forever/blob/master/ui/specs/rogue/dps/apls/default.apl.json). Death Mark estimates bleed overlap and excludes extra attack procs. Energy pooling, stealth sequences, cooldowns and talent effects remain approximate. Consumables include Instant Poison VI, Deadly Poison IV with an off hand, and Thistle Tea.
 
 ## Level 60 damage models
 
-EZSim covers the 14 Alpha simulations in [WoWSims Forever](https://github.com/wowsims/forever/tree/452df3a/ui/sim/player/specs). All report single-target DPS only. The four healer gear planners have no damage rotation to port.
+EZSim covers the 14 Alpha simulations in [WoWSims Forever](https://github.com/wowsims/forever/tree/master/ui/specs). All report single-target DPS only. The four healer gear planners have no damage rotation to port.
 
 - Paladin — Retribution, Protection
 - Druid — Balance, Feral Cat, Feral Bear
 - Shaman — Elemental, Enhancement
 - Warrior — DPS Warrior, Prot Warrior
 - Hunter, Mage, DPS Priest, Rogue and Warlock each have one model.
+
+### Rotation coverage
+
+The [live Rotation tabs](https://www.wowsims.com/forever/) separate saved rotations from build configurations. The table summarizes the December 2026 check against [upstream presets](https://github.com/wowsims/forever/tree/master/ui/specs). Only Rogue has a separate rotation selector. All other models infer priorities from the selected model, gear and talents.
+
+| Model | WoWSims rotations | EZSim coverage |
+|---|---|---|
+| Balance, Feral Cat, Feral Bear | Default, Adaptive Cat, Adaptive Bear respectively | One simplified priority per form |
+| Hunter | Simple, Melee Weave (Max and Normal), Clean Weave, Turret (base, Multi-Shot and Hawks), Melee | Max weave only. Multi-Shot takes priority when Raptor Strike is ready and shares a cooldown with Aimed Shot. |
+| Mage | Arcane, Arcane Fire, FFB, Fire, Frost | Dominant tree selects Arcane, Fire or Frost. Hybrid priorities and Frostfire Bolt are missing. |
+| Retribution | Simple, Default, Unsealed Wrath SoR/SoF, Holy Shock | Talents select Shock and seal twisting. No manual seal override. |
+| Protection Paladin, DPS Priest, Elemental, Enhancement | Default for each | One priority per model. Shadow Word: Pain precedes Devouring Plague. |
+| Rogue | Configurable, Direct APL | See the build settings above, including the Backstab variant. |
+| Warlock | Demo (Fire Brand), Demo (Shadow Brand), Destro, SM/Ruin, Aff (Wrack) | Talent-based selection as described below |
+| DPS Warrior | Simple, Fury, Fury 2H, Arms | Heroic Strike uses 40, 70 or 80 rage before execute for Fury, Fury 2H or Arms. Arms prioritizes Mortal Strike over Execute. Slam is missing. |
+| Protection Warrior | Generic | One simplified priority |
 
 Warlocks with Incinerate use the Destruction rotation and Major Firestone. The model assumes a Soul Fire precast, a Succubus and enough shards for the fight. Warlocks with Wrack channel between DoT refreshes. The model assumes an Imp sacrifice when the Wrack build has Demonic Sacrifice. It uses a stationary target and averages Orc Blood Fury for Wrack. Drain channels and arbitrary custom rotations remain outside the model.
 

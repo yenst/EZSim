@@ -136,7 +136,7 @@ function ns.Snapshot(forceLive)
         end
     end
     if class=="ROGUE" then
-        c.useSlice=ns.db.useSlice==true
+        c.roguePreset=ns.RoguePreset(saved or ns.db)
         if saved then c.bookEvis=saved.bookEvis
         else
             local known=C_SpellBook and C_SpellBook.IsSpellKnown or IsSpellKnown
