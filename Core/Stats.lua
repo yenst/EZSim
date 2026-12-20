@@ -240,6 +240,7 @@ function ns.Build(c, slot, replacement, omit)
             s[key]=s[key]*s.costFactor
         end
     end
+    s.rotation=c.rotation
     ns.Prepare(s)
     if s.mainEnchant then
         s.weaponFlat=s.weaponFlat+s.mainEnchant*(1-math.max(0,.17-s.spellhit))*(1+.5*s.spellcrit)

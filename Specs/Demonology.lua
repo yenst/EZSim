@@ -1,10 +1,9 @@
 local _,ns=...
 local ranks=ns.Ranks
 
--- The two Forever single-target presets use opposite sacrifices. Improved
--- Imp distinguishes the fire build when scanning live or saved talents.
+-- The two Forever single-target presets use opposite sacrifices.
 function ns.Demonology(s,c,spell,firePower,shadowPower,crit,rank,pct,value)
-    local fire=rank("Improved Imp")>0
+    local fire=ns.CasterRotation(c)=="demoFire"
     local owner=(1+.03*rank("Soul Link"))*(c.preset=="raid" and 1 or 1.10)
     local school=1+pct("Master Demonologist",fire and 1 or 3)
     if rank("Demonic Pact")>0 and rank("Demonic Sacrifice")>0 then school=school*1.15 end

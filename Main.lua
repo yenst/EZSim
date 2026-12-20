@@ -10,7 +10,7 @@ local function remember(result)
         local entry=grouped[key]
         if not entry then
             serial=serial+1
-            entry={snapshot=result.snapshot,rows={},stamp=serial,dps=result.dps,ci=result.ci,partial=result.partial,quick=result.mode=="quick"}
+            entry={snapshot=result.snapshot,rotationLabel=result.rotationLabel,rows={},stamp=serial,dps=result.dps,ci=result.ci,partial=result.partial,quick=result.mode=="quick"}
             grouped[key]=entry
             if not cache[key] then count=count+1 end
             cache[key]=entry
@@ -181,7 +181,7 @@ function ns.EditProfile(action,raw)
     if not ok then return nil,tostring(c):gsub("^.-:%d+: ","") end
     if not c.gear[16] or not next(c.talents) then return nil,"Equip a weapon and load talents" end
     local saved={professions=c.professions,bookBite=c.bookBite,bookEvis=c.bookEvis,bookRevenge=c.bookRevenge,bookHeroic=c.bookHeroic,class=c.class,model=c.model,links={},talents=c.talents,name=name,owner=ns.owner,character=ns.character,race=c.race}
-    saved.roguePreset=c.roguePreset
+    if ns.Rotations[c.model] then saved.rotations={[c.model]=c.rotation} end
     for slot,item in pairs(c.gear) do saved.links[slot]=item.link end
     if c.omitted then
         for slot in pairs(c.omitted) do saved.links[slot]=GetInventoryItemLink("player",slot) end
@@ -195,15 +195,21 @@ function ns.EditProfile(action,raw)
     return true
 end
 
+function ns.SelectRotation(id)
+    if running then return false end
+    local _,model=ns.CurrentModel()
+    if not ns.Rotations[model] or (id~="auto" and not ns.RotationOption(model,id)) then return false end
+    local settings=ns.profiles[ns.db.activeProfile] or ns.db
+    if ns.RotationChoice(model,settings)==id then return true end
+    settings.rotations=settings.rotations or {}
+    settings.rotations[model]=id
+    invalidate()
+    return true
+end
+
 function ns.NextModel()
     if running then return end
     local class,_,index=ns.CurrentModel()
-    if class=="ROGUE" then
-        local settings=ns.profiles[ns.db.activeProfile] or ns.db
-        settings.roguePreset=ns.RoguePresets[ns.RoguePreset(settings)].next
-        invalidate()
-        return
-    end
     local models=ns.Models[class]
     if not models or #models<2 then return end
     local name=models[index%#models+1]
@@ -261,7 +267,7 @@ function ns.Start(mode,link,plan,replay,historical)
     if mode=="quick" or mode=="compare" then
         local hit=not replay and lookup(link)
         if hit and (mode=="quick" or not hit.quick) then
-            ns.Finish({mode=mode,dps=hit.dps,ci=hit.ci,partial=hit.partial,snapshot=hit.snapshot,rows=hit.rows,breakdown={}})
+            ns.Finish({mode=mode,dps=hit.dps,ci=hit.ci,partial=hit.partial,snapshot=hit.snapshot,rotationLabel=hit.rotationLabel,rows=hit.rows,breakdown={}})
             return true
         end
         if not link and not replay then ns.Finish(nil,"Select an item first.") return false end

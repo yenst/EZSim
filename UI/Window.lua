@@ -334,6 +334,39 @@ local function renderConditions()
     if ui.panel then ui.panel:SetShown(state.expanded==true) end
 end
 
+local function renderRotation()
+    local c,main=ns.RotationPreview()
+    local choices=ns.Rotations[c.model]
+    local label,reason=ns.RotationLabel(c,main)
+    ui.rotation:SetShown(choices~=nil)
+    ui.fixedRotation:SetShown(not choices)
+    if not choices then
+        ui.fixedRotation:SetText(label)
+        ui.rotationMenu:Hide()
+        return
+    end
+    ui.rotation.label:SetText(c.loading and "Loading talents" or label)
+    ui.rotation.reason=reason and ("Saved rotation requires "..reason..". Using Auto.") or
+        "Uses this loadout's gear and talents. Auto follows EZSim's default priorities."
+    ui.rotation:SetDisabled(state.running or c.loading)
+    if state.running or c.loading or state.picking or ui.rotationMenu.model~=c.model then ui.rotationMenu:Hide() end
+    if not ui.rotationMenu:IsShown() then return end
+    ui.rotationMenu:SetHeight(8+24*(#choices+1))
+    for i,row in ipairs(ui.rotationRows) do
+        local option=i==1 and {"auto","Auto"} or choices[i-1]
+        row:SetShown(option~=nil)
+        if option then
+            row.id,row.tip=option[1],option[2]
+            row.label:SetText(option[2])
+            local required=ns.RotationRequirement(option,c.talents,main)
+            local rogue=c.model=="Rogue" and ns.RoguePresets[row.id]
+            row.reason=required and ("Requires "..required..".") or rogue and rogue.builds or nil
+            row:SetDisabled(required~=nil)
+            row:SetSelected(c.rotation==row.id)
+        end
+    end
+end
+
 local function renderOptions()
     ui.generalTab:SetSelected(state.general)
     ui.resultsTab:SetSelected(not state.general)
@@ -346,16 +379,17 @@ local function renderOptions()
     ui.divider:SetShown(ready or not state.general)
     ui.target:SetShown(ready)
     ui.consumables:SetShown(ready)
-    local y=state.general and (editing and -78 or -142) or -82
+    local y=state.general and (editing and -78 or -174) or -82
     ui.divider:ClearAllPoints()
     ui.divider:SetPoint("TOPLEFT",PAD,y)
     ui.divider:SetPoint("TOPRIGHT",-PAD,y)
     ui.form:SetShown(ready and not editing)
+    if ready and state.general and not editing then renderRotation() else ui.rotationMenu:Hide() end
     ui.run:SetShown(ready and not editing)
     ui.compare:SetShown(ready and not editing and not state.running)
     ui.compare:ClearAllPoints()
-    ui.compare:SetPoint("TOPLEFT",state.general and PAD+72 or PAD+233,state.general and -76 or -48)
-    ui.compare:SetPoint("TOPRIGHT",-PAD,state.general and -76 or -48)
+    ui.compare:SetPoint("TOPLEFT",state.general and PAD+72 or PAD+233,state.general and -108 or -48)
+    ui.compare:SetPoint("TOPRIGHT",-PAD,state.general and -108 or -48)
     ui.settings:SetShown(state.general)
     ui.nextRun:SetShown(not state.general)
     local source=ns.ProfileLabel(ns.db.activeProfile)
@@ -691,20 +725,10 @@ local function renderTitle()
         local class,choice,index=ns.CurrentModel()
         local model=not state.general and state.result and not state.running and state.result.model or choice
         local cycle=state.general and ns.Models[class] and #ns.Models[class]>1
-        if state.general and class=="ROGUE" then
-            local rotation=ns.RoguePresets[ns.RoguePreset(ns.profiles[ns.db.activeProfile] or ns.db)]
-            ui.model.label:SetText(ns.SpecIcon(model)..rotation.label)
-            ui.model.arrow:Show()
-            ui.model.cycle=true
-            ui.model.reason="Rogue rotation · "..rotation.label.."\n"..rotation.builds..
-                "\nSlice and Dice "..(rotation.slice and "on" or "off")..
-                ". Uses your gear and talents.\nClick for "..ns.RoguePresets[rotation.next].label.."."
-        else
-            ui.model.label:SetText(ns.SpecIcon(model)..(model or "Select profile"))
-            ui.model.cycle=cycle
-            ui.model.arrow:SetShown(cycle==true)
-            ui.model.reason=(cycle and ("Click to switch to "..ns.Models[class][index%#ns.Models[class]+1]..".\n") or "")..(model=="Retribution" and "DPS only." or "Experimental DPS estimate. Accuracy unverified.")
-        end
+        ui.model.label:SetText(ns.SpecIcon(model)..(model or "Select profile"))
+        ui.model.cycle=cycle
+        ui.model.arrow:SetShown(cycle==true)
+        ui.model.reason=(cycle and ("Click to switch to "..ns.Models[class][index%#ns.Models[class]+1]..".\n") or "")..(model=="Retribution" and "DPS only." or "Experimental DPS estimate. Accuracy unverified.")
     end
     ui.tabs:SetShown(not state.minimized)
     if state.minimized then
@@ -728,7 +752,7 @@ local function render()
     if ui and not state.minimized then
         local h=82
         if state.general then
-            h=ns.HasLoadout() and 210 or 48
+            h=ns.HasLoadout() and 242 or 48
             if state.expanded and ns.HasLoadout() then h=88+ui.panel:GetHeight()+PAD end
         elseif state.running or state.err then
             h=state.err and 142 or 122
@@ -1016,7 +1040,8 @@ local function createWindow()
     settings:SetAllPoints()
     ui.settings=settings
     local form=CreateFrame("Frame",nil,settings)
-    form:SetAllPoints()
+    form:SetPoint("TOPLEFT",0,-32)
+    form:SetPoint("BOTTOMRIGHT")
     ui.form=form
     local function field(parent,label,y)
         local caption=text(parent,11,Theme.muted)
@@ -1026,6 +1051,39 @@ local function createWindow()
     end
     field(settings,"Loadout",12)
     ui.buffLabel=field(settings,"Buffs",44)
+    field(form,"Rotation",44)
+    ui.fixedRotation=text(form,11,Theme.text)
+    ui.fixedRotation:SetPoint("TOPLEFT",PAD+80,-49)
+    ui.rotation=button(form,"Auto",WIDTH-2*PAD-72,24,function()
+        state.picking=false
+        ui.rotationMenu.model=select(2,ns.CurrentModel())
+        ui.rotationMenu:SetShown(not ui.rotationMenu:IsShown())
+        render()
+    end,nil,"Rotation")
+    ui.rotation:SetPoint("TOPLEFT",PAD+72,-44)
+    ui.rotation.icon=glyph(ui.rotation,"down",12,Theme.muted)
+    ui.rotation.icon:SetPoint("RIGHT",-6,0)
+    ui.rotation.label:SetJustifyH("LEFT")
+    ui.rotationMenu=boxed(ui.rotation,Theme.input,Theme.borderControl)
+    ui.rotationMenu:SetPoint("TOPLEFT",ui.rotation,"BOTTOMLEFT",0,-2)
+    ui.rotationMenu:SetFrameStrata("FULLSCREEN_DIALOG")
+    ui.rotationMenu:SetClampedToScreen(true)
+    ui.rotationMenu:EnableMouse(true)
+    ui.rotationMenu:SetWidth(ui.rotation:GetWidth())
+    ui.rotationMenu:Hide()
+    ui.rotationRows={}
+    local count=0
+    for _,choices in pairs(ns.Rotations) do count=max(count,#choices) end
+    for i=1,count+1 do
+        local row=button(ui.rotationMenu,"Auto",ui.rotation:GetWidth()-8,24,function(self)
+            ui.rotationMenu:Hide()
+            ns.SelectRotation(self.id)
+            render()
+        end)
+        row:SetPoint("TOPLEFT",4,-4-(i-1)*24)
+        row.label:SetJustifyH("LEFT")
+        ui.rotationRows[i]=row
+    end
     field(form,"Compare",76)
     field(form,"Speed",108)
     ui.speeds={}
@@ -1072,7 +1130,7 @@ local function createWindow()
         for key,opt in pairs(ui.options) do plan[key]=opt.selected end
         startRun("plan",nil,plan)
     end,"run")
-    ui.run:SetPoint("TOPRIGHT",-PAD,-152)
+    ui.run:SetPoint("TOPRIGHT",-PAD,-184)
     ui.heading=text(body,13,Theme.text)
     ui.heading:SetPoint("TOPLEFT",PAD,-17)
     ui.resim=button(body,"Resim",78,24,function()
@@ -1275,7 +1333,7 @@ local function createWindow()
         ui.rows[i] = row
     end
 
-    frame:SetScript("OnHide",function() state.picking=false end)
+    frame:SetScript("OnHide",function() state.picking=false ui.rotationMenu:Hide() end)
     frame:SetScript("OnShow", render)
     Theme.OnChange(function()
         ACCENT_HEX=Theme.Hex(Theme.accent)
@@ -1363,8 +1421,8 @@ function ns.Finish(result, err)
         local preset,consumables=currentConfig()
         result.preset=PRESET_LABELS[preset]
         result.setup=result.preset.."  ·  "..(consumables and "Consumables on" or "Consumables off")
-        if result.roguePreset then
-            result.setup=result.setup.."\nRotation · "..ns.RoguePresets[result.roguePreset].label
+        if result.rotationLabel then
+            result.setup=result.setup.."\nRotation · "..result.rotationLabel
         end
         local encounter=encounterSummary(false)
         if encounter then result.setup=result.setup.."\n"..encounter end

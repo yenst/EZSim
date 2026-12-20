@@ -160,9 +160,9 @@ local ok,msg=pcall(ns.Snapshot)
 assert(not ok and msg:find("talents"),"missing config must explain why the sim stopped")
 C_ClassTalents.GetActiveConfigID=function() return 7 end
 launcher.OnClick(nil,"LeftButton")
-assert(EZSimWindow.height==240)
+assert(EZSimWindow.height==272)
 if skinTest then
-    assert(shells==1 and closes==1 and buttons==20 and ns.Theme.font=="TestFont")
+    assert(shells==1 and closes==1 and buttons==29 and ns.Theme.font=="TestFont")
     local before=#widgets
     accent=.9
     refresh()
@@ -233,7 +233,7 @@ click("Night")
 click("Ogre")
 assert(ns.db.family==11 and ns.db.areas[12] and not ns.db.areas[11] and snapshot.areas[11])
 click("Done")
-assert(EZSimWindow.height==240)
+assert(EZSimWindow.height==272)
 click("Encounter")
 assert(#widgets==created)
 click("Demon")
@@ -250,7 +250,7 @@ assert(ns.Snapshot().consumables==false)
 click("Consumables")
 click("Damage")
 click("Run sim")
-assert(EZSimWindow.height==240 and not ns.db.reports.damage)
+assert(EZSimWindow.height==272 and not ns.db.reports.damage)
 click("Consumable gains")
 click("Run sim")
 assert(EZSimWindow.height==152)
@@ -341,9 +341,9 @@ assert(scheduler.scripts.OnUpdate)
 drain()
 assert(EZSimWindow.height==damageHeight)
 click("General")
-assert(EZSimWindow.height==240)
+assert(EZSimWindow.height==272)
 click("Profiles")
-assert(EZSimWindow.height==240)
+assert(EZSimWindow.height==272)
 local menu
 for _,w in ipairs(frames) do
     if w.parent and w.parent.tip=="Profiles" and w.scripts.OnEvent then menu=w end
@@ -354,7 +354,7 @@ menu.scripts.OnEvent(menu,"GLOBAL_MOUSE_DOWN")
 assert(visible(menu))
 menu.hovered=false
 menu.scripts.OnEvent(menu,"GLOBAL_MOUSE_DOWN")
-assert(not visible(menu) and EZSimWindow.height==240)
+assert(not visible(menu) and EZSimWindow.height==272)
 click("Profiles")
 click("Profiles")
 click("Results")
@@ -444,6 +444,12 @@ GameTooltip:Show()
 EZSimDrop()
 drain()
 assert(ns.Cached("item:280206").index==16)
+click("General")
+click("Rotation")
+click("Unsealed Wrath SoR/SoF")
+assert(not ns.Cached("item:280206") and ns.Snapshot().rotation=="sorSof")
+click("Rotation")
+click("Auto")
 -- Saving freezes the baseline while the player switches to a different spec.
 local live=ns.Build(ns.Snapshot())
 click("General")
@@ -522,7 +528,7 @@ for _,f in ipairs(frames) do
     if f.scripts.OnMouseWheel then f.scripts.OnMouseWheel(f,-1) end
 end
 ns.ResetView()
-assert(EZSimWindow.height==240)
+assert(EZSimWindow.height==272)
 function GameTooltip:GetItem() return "Ring","item:13098" end
 GameTooltip.line=nil
 GameTooltip:Show()
@@ -584,16 +590,38 @@ do
     local id=next(ns.Classes.ROGUE.names)
     C_Traits.GetEntryInfo=function() return {definitionID=id} end
     equipped[16]="item:12590"
-    assert(ns.Snapshot().roguePreset=="configurable")
-    ns.NextModel()
-    assert(ns.Snapshot().roguePreset=="backstab")
+    assert(ns.Snapshot().rotation=="auto")
+    ns.ResetView()
+    click("Rotation")
+    click("Combat Backstab")
+    assert(ns.Snapshot().rotation=="backstab")
     assert(ns.EditProfile("save","Dagger"))
-    assert(ns.Snapshot().roguePreset=="backstab")
-    ns.NextModel()
-    assert(ns.Snapshot().roguePreset=="direct" and ns.Snapshot(true).roguePreset=="backstab")
-    ns.NextModel()
-    assert(ns.Snapshot().roguePreset=="configurable")
+    assert(ns.Snapshot().rotation=="backstab")
+    click("Rotation")
+    click("Direct APL")
+    assert(ns.Snapshot().rotation=="direct" and ns.Snapshot(true).rotation=="backstab")
+    assert(not ns.SelectRotation("turret"))
+    click("Rotation")
+    click("Auto")
+    assert(ns.Snapshot().rotation=="auto")
     assert(ns.SelectProfile(nil))
+    assert(ns.Snapshot().rotation=="backstab")
+    for _,case in ipairs({
+        {"HUNTER","Turret (Multi-Shot)","multi"},{"MAGE","Arcane Fire","arcaneFire"},
+        {"WARLOCK","SM/Ruin","smRuin"},{"PALADIN","Default","default"},{"WARRIOR","Fury 2H","fury2h"},
+    }) do
+        function UnitClass() return case[1],case[1] end
+        ns.ResetView()
+        click("Rotation")
+        click(case[2])
+        assert(ns.Snapshot().rotation==case[3])
+        if case[1]=="WARRIOR" then
+            click("Damage model")
+            assert(ns.Snapshot().rotation=="auto" and visibleText("Generic"))
+            click("Damage model")
+            assert(ns.Snapshot().rotation==case[3])
+        end
+    end
     C_Traits.GetEntryInfo=oldEntry
 end
 -- A different class saves its live build and the Paladin reopens it.
@@ -643,8 +671,8 @@ assert(not ns.SelectProfile(legacyID) and EZSimAccount.profiles[legacyID])
 assert(not pcall(ns.Snapshot) and not ns.EditProfile("save","Too early"))
 assert(not ns.Start("quick","item:13098") and not scheduler.scripts.OnUpdate)
 assert(ns.SelectProfile(catID) and ns.HasLoadout() and ns.Snapshot().class=="DRUID")
-assert(EZSimWindow.height==240)
+assert(EZSimWindow.height==272)
 assert(ns.SelectProfile(nil))
 UnitLevel=originalLevel
 events.scripts.OnEvent(events,"PLAYER_LEVEL_UP",60)
-assert(ns.HasLoadout() and EZSimWindow.height==240)
+assert(ns.HasLoadout() and EZSimWindow.height==272)

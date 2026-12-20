@@ -88,6 +88,20 @@ function ns.HasLoadout()
     return ns.db.activeProfile~=nil or UnitLevel("player")==60
 end
 
+-- General only needs talents and the main hand to explain Auto.
+function ns.RotationPreview()
+    local class,model=ns.CurrentModel()
+    local saved=ns.profiles[ns.db.activeProfile]
+    local c={model=model,class=class,rotation=ns.RotationChoice(model,saved or ns.db),
+        talents=saved and saved.talents or {}}
+    if not ns.Rotations[model] then return c end
+    if not saved and not pcall(readTalents,c.talents,class) then c.loading=true end
+    local link
+    if saved then link=saved.links[16] else link=GetInventoryItemLink("player",16) end
+    local main=link and ns.Parse(link)
+    return c,main and ns.Items[main.id]
+end
+
 -- Use skill line IDs for localized clients. Classic clients also expose
 -- profession ranks through the spellbook.
 local function professions()
@@ -136,7 +150,6 @@ function ns.Snapshot(forceLive)
         end
     end
     if class=="ROGUE" then
-        c.roguePreset=ns.RoguePreset(saved or ns.db)
         if saved then c.bookEvis=saved.bookEvis
         else
             local known=C_SpellBook and C_SpellBook.IsSpellKnown or IsSpellKnown
@@ -165,6 +178,7 @@ function ns.Snapshot(forceLive)
     else
         readTalents(c.talents,class)
     end
+    c.rotation=ns.RotationChoice(model,saved or ns.db)
     return c
 end
 

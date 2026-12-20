@@ -4,7 +4,7 @@ local max=math.max
 -- sim/warlock/pets.go. The owner's power already includes Demonic
 -- Knowledge. The demon gets its own copy as well as the inherited share.
 function ns.DemonPet(s,c,passive,sp,firePower,shadowPower,spellCrit,resist,haste,rank,pct)
-    local imp=rank("Improved Imp")>0
+    local imp=ns.CasterRotation(c)=="demoFire"
     local best=max(sp,firePower,shadowPower)
     local power=.1*best+60*pct("Demonic Knowledge")
     local mult=(1+pct("Unholy Power"))*(1+.03*rank("Soul Link"))

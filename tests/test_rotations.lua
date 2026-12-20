@@ -1,4 +1,8 @@
 local ns=dofile("tests/load.lua")
+assert(ns.RotationChoice("Rogue",{roguePreset="direct"})=="direct")
+assert(ns.RotationChoice("Rogue",{roguePreset="direct",rotations={Rogue="auto"}})=="auto")
+assert(ns.RoguePreset({rotation="auto",roguePreset="direct"})=="configurable")
+assert(ns.RotationChoice("Rogue",{rotations={Rogue="unknown"}})=="auto")
 -- Isolate the action definitions from hit/crit RNG and raid presets.
 local function actions(speed)
     local s={actions={},sources={},speed=speed}
@@ -43,3 +47,33 @@ for _,name in ipairs({"Rip","Rake","Ferocious Bite","Shred"}) do
     assert(cat[name].missRefund==.8*cat[name].cost)
 end
 print("Rogue weapon normalization, finisher costs and Feral refunds passed")
+
+-- A label such as Auto · Fury must describe the actions actually run.
+assert(loadfile("tests/builds.lua"))("EZSim",ns)
+for model,choices in pairs(ns.Rotations) do
+    local c=ns.Builds[model]
+    if model=="Retribution" then
+        c=ns.Profile(false,"raid")
+        c.class,c.model="PALADIN",model
+    else
+        c.preset,c.consumables,c.areas="raid",true,{}
+        for i,g in pairs(c.gear) do c.gear[i]=ns.Parse("item:"..g[1]..":"..g[2]) end
+    end
+    local main=ns.Items[c.gear[16].id]
+    c.rotation="auto"
+    local label=ns.RotationLabel(c,main)
+    local auto=ns.Fight(ns.Build(c),3571)
+    local found=false
+    for _,option in ipairs(choices) do
+        c.rotation=option[1]
+        local damage=ns.Fight(ns.Build(c),3571)
+        if label=="Auto · "..option[2] then
+            found=true
+            assert(damage==auto,model)
+        end
+        if ns.RotationRequirement(option,c.talents,main) then
+            assert(damage==auto,model.." "..option[1])
+        end
+    end
+    assert(found,model)
+end

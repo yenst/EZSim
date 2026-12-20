@@ -3,6 +3,29 @@ local min,max,floor=math.min,math.max,math.floor
 local ranks=ns.Ranks
 ns.DamageIcons={}
 for id,r in pairs(ranks) do ns.DamageIcons[r[1]]=id end
+for _,r in pairs(ns.MageRanks) do ns.DamageIcons[r.name]=r.id end
+
+local mageChoices={arcane=true,arcaneFire=true,fire=true,ffb=true,frost=true}
+local warlockTalents={demoFire="Demonic Brand",demoShadow="Demonic Brand",destro="Incinerate",wrack="Wrack"}
+
+-- Select only spells the loadout can cast. An incompatible saved selection
+-- falls back to the same talent detection as a new profile.
+function ns.CasterRotation(c)
+    local choice,t=c.rotation,c.talents or {}
+    if c.model=="Mage" then
+        if mageChoices[choice] then return choice end
+        local tree=ns.DominantTree("MAGE",t)
+        return tree=="Fire" and "fire" or tree=="Arcane" and "arcane" or "frost"
+    elseif c.model=="Warlock" then
+        if choice=="smRuin" or (t[warlockTalents[choice]] or 0)>0 then return choice end
+        if (t.Wrack or 0)>0 then return "wrack" end
+        if (t.Incinerate or 0)>0 then return "destro" end
+        if (t["Demonic Brand"] or 0)>0 then
+            return (t["Improved Imp"] or 0)>0 and "demoFire" or "demoShadow"
+        end
+        return "smRuin"
+    end
+end
 
 -- Spell data with a secondary effect on the target uses Forever's binary
 -- hit check. Piercing also affects damage when the spell lands.
@@ -40,7 +63,6 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     -- A held item can carry a nominal swing speed. Go GetOHWeapon skips it.
     local dual=not s.two and off and off[6]>0 and off[4]~=5 and (class=="ROGUE" or class=="WARRIOR")
     local shield=not s.two and off and off[4]==7
-    local tree=ns.DominantTree(class,t)
     local kings=1+raid("kings",.1)
     local mark=raid("mark",16)
     local enemySwing=2
@@ -165,7 +187,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         ap=ap+(model=="Prot Warrior" and 145 or 115)-raid("shout",115)
     elseif hunter then
         -- Aspect of the Hawk, Hunter's Mark, Trueshot Aura.
-        ap=ap+120+90+90*rank("Trueshot Aura")
+        ap=ap+(c.rotation=="melee" and 0 or 120)+90+90*rank("Trueshot Aura")
     elseif model=="Protection" then
         ap=ap+2*floor(str*pct("Divine Strength"))
     end
@@ -547,65 +569,43 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         if raid("thorns",1)>0 then passive("Thorns",18,enemySwing/hitTaken,true).crit=0 end
         if raid("retAura",1)>0 then passive("Retribution Aura",20,enemySwing/hitTaken,true).crit=0 end
     elseif hunter then
-        -- The default weave walks from 13.19 to 4.99 yards and back.
-        -- Budget the round trip, shot windup and reaction time in the auto clocks.
-        local auto=s.actions[1]
-        -- Both legs need a reaction after the attack and another on arrival.
-        -- Budget the 150-350 ms reaction range at its mean.
-        local walk=2*(13.19-4.99)/7+.5+4*.25
-        -- A melee swing is required before walking back out to shoot.
-        auto.cd=max(auto.cd,walk,main[6]/haste)
         local map=b.AttackPower+a[14]+str+agi+raid("shout",115)+raid("might",112)+party("ap",185)+90*rank("Trueshot Aura")
-        local weapon=(main[7]+main[8])/2+map*main[6]/14+a[37]+(s.mainBonus or 0)
-        local weave=passive("Melee",weapon,max(main[6]/haste,walk))
-        if s.ravager then
-            s.ravager.ranged=auto
-            s.ravager.weapon=weapon
-        end
-        weave.miss,weave.glance=miss+max(0,.065-a[21]/1000),.4
-        -- Raptor Strike replaces the next swing when ready and affordable.
-        local raptor=passive("Raptor Strike",weapon+70,6)
-        raptor.miss,raptor.cost,raptor.trigger,raptor.queued=weave.miss,100,true,true
-        weave.queue,weave.threshold=raptor,raptor.cost
-        if s.windfury then
-            local wind=passive("Windfury",weapon+246*main[6]/14,181)
-            wind.miss,wind.trigger=weave.miss,true
-            raptor.wind,weave.wind,s.windICD=#s.actions,#s.actions,.1
-        end
-        local sting=spell(25295,10,15)
-        sting.amount=100*5*s.magicTaken
-        local arcane=attack("Arcane Shot",196,6+talentValue("Improved Arcane Shot")/1000,-ranks[14287][2]*b.Mana/100,0,true)
-        if s.detonation then passive("Arcane Detonation",s.detonation,120,true) end
-        ns.HunterShots(sting,arcane,ap,miss,meleeCrit,pct("Improved Stings"),s.magicTaken)
-        if (s.setCounts[477] or 0)>=5 then
-            sting.amount,sting.cd,sting.dot=sting.amount*1.2,18,18
-        end
-        -- Aimed Shot and Multi-Shot share the six second cooldown.
-        local normalized=swing+(2.8-speed)*ap/14+9
-        local multi=attack("Multi-Shot",normalized*(1+pct("Barrage")),6,-ranks[2643][2]*b.Mana/100,.5)
-        if rank("Aimed Shot")+rank("Sniper Shot")>0 then
-            local aimed=attack("Aimed Shot",normalized+ranks[20904][5][1],6,310,2/1.15)
-            -- The cooldown starts at completion. Wait until the hunter has
-            -- finished casting and closed to melee before the next swing.
-            aimed.cd=aimed.cd+aimed.cast
-            aimed.weave=weave
-            -- Max weave prefers Multi when Raptor is ready for the walk in.
-            multi.raptor,multi.sharedShot,aimed.sharedShot=raptor,aimed,multi
-        end
-        if rank("Lone Wolf")>0 then
-            for _,d in ipairs(s.actions) do d.amount=d.amount*1.15 end
-        else passive("Pet", (90+.09*ap+(s.petSetAP or 0)*2/14)*(1+.04*rank("Unleashed Fury")),2) end
+        if c.rotation=="melee" then map=map+50 end -- Aspect of the Beast
+        ns.HunterRotation(s,c,attack,passive,spell,rank,pct,talentValue,main,map,ap,swing,speed,haste,
+            miss,meleeCrit,b.Mana,a[37],max(0,.065-a[21]/1000))
     elseif model=="Mage" then
-        if tree=="Fire" then
+        local rotation=ns.CasterRotation(c)
+        local hybrid=rotation=="arcaneFire"
+        local ffb=rotation=="ffb"
+        local barrage=pct("Missile Barrage")
+        if (hybrid or rotation=="arcane" and rank("Arcane Blast")>0) and barrage>0 then
+            s.barrage=attack("Arcane Missiles",5*(174.6+.286*(sp+a[6])),181,0,2.5,true)
+            s.barrage.opener=181
+        end
+        local function wrath()
+            local r=ns.MageRanks.wrath
+            local cast=r.cast+talentValue("Accelerant")/1000
+            local d=attack(r.name,r.base+sp+a[6]+r.manaShare*s.pool,r.cd+cast/haste,r.cost,cast,true)
+            if s.barrage then d.barrage=barrage/2 end
+        end
+        local function fireBlast()
+            local blast=attack("Fire Blast",453+.429*(sp+a[7]),8+talentValue("Improved Fire Blast")/1000,340,0,true)
+            blast.amount=blast.amount*(1+pct("Improved Fire Blast",2))
+            blast.crit=blast.crit+pct("Incineration")
+            return blast
+        end
+        if rotation=="fire" or hybrid or ffb then
             -- Deep Fire refreshes Arcane Blast before its 18 second expiry.
-            if rank("Arcane Blast")>0 then
+            if not ffb and rank("Arcane Blast")>0 then
                 sp=sp+.12*int
-                spell(1239700,6,16.5)
-                if rank("Missile Barrage")>0 then
+                local ab=spell(1239700,6,16.5)
+                if s.barrage then ab.barrage=barrage
+                elseif rank("Missile Barrage")>0 then
                     local missiles=attack("Arcane Missiles",5*(174.6+.286*(sp+a[6])),16.5/pct("Missile Barrage"),0,2.5,true)
                     missiles.bonus=.5
                 end
             end
+            if hybrid and rank("Arcane Wrath")>0 then wrath() end
             if chest then s.restore=s.restore+(chest.mana or 0) end
             local fireStart=#s.actions+1
             if rank("Pyroblast")>0 and rank("Heating Up")>0 then
@@ -614,17 +614,29 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 pyro.burn,pyro.interval=(tick[1]+tick[2]*(sp+a[7]))*s.magicTaken,tick[3]
                 s.pyro=pyro
             end
-            local blast=attack("Fire Blast",453+.429*(sp+a[7]),8+talentValue("Improved Fire Blast")/1000,340,0,true)
-            blast.amount=blast.amount*(1+pct("Improved Fire Blast",2))
-            blast.crit=blast.crit+pct("Incineration")
+            local blast=fireBlast()
             s.blast=blast
             local scorch=attack("Scorch",181.4+.429*(sp+a[7]),0,150,1.5,true)
             s.scorch,s.scorchChance=scorch,pct("Improved Scorch")
             scorch.crit=scorch.crit+pct("Incineration")
-            -- Rank 11 burns for 14 every two seconds over eight seconds.
-            local ball=attack("Fireball",451+sp+a[7],0,395,3.5+talentValue("Accelerant")/1000,true)
-            ball.burn,ball.interval=14*s.magicTaken,2
-            s.ball=ball
+            if hybrid then
+                -- Scorch is the repeatable filler in arcaneFireFill.apl.json.
+                s.ball=scorch
+            elseif ffb then
+                local r=ns.MageRanks.ffb
+                local ball=attack(r.name,r.base+r.coef*(sp+max(a[7],a[8])),0,r.cost,r.cast+talentValue("Accelerant")/1000,true)
+                ball.burn,ball.interval,ball.ticks=r.tick*s.magicTaken,r.period,r.ticks
+                ball.bonus=.5+.1*rank("Ice Shards")
+                s.ball=ball
+                -- Stack Improved Scorch before spending Fire Blast.
+                s.actions[#s.actions-2],s.actions[#s.actions-1]=scorch,blast
+                s.sources[#s.actions-2],s.sources[#s.actions-1]="Scorch","Fire Blast"
+            else
+                -- Rank 11 burns for 14 every two seconds over eight seconds.
+                local ball=attack("Fireball",451+sp+a[7],0,395,3.5+talentValue("Accelerant")/1000,true)
+                ball.burn,ball.interval=14*s.magicTaken,2
+                s.ball=ball
+            end
             if rank("Combustion")>0 then s.combustion=3 end
             local ignite=pct("Ignite")
             if ignite>0 then
@@ -638,13 +650,27 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 d.crit=d.crit+pct("Critical Mass")
                 if s.ignite then d.ignite=ignite end
             end
-        elseif tree=="Arcane" then
-            if rank("Arcane Blast")>0 then spell(1239700,6,6) end
+        elseif rotation=="arcane" and rank("Arcane Blast")>0 then
+            if rank("Arcane Wrath")>0 then wrath() end
+            fireBlast()
+            local ab=spell(1239700,6,0)
+            if s.barrage then ab.barrage=barrage end
+        elseif rotation=="arcane" then
+            if rank("Arcane Wrath")>0 then wrath() end
             local d=spell(25346,6,0,5)
             d.amount,d.cost=d.amount*5,ranks[25345][2]
         else
+            if rank("Ice Lance")>0 and rank("Fingers of Frost")>0 then
+                local r=ns.MageRanks.lance
+                local lance=attack(r.name,r.frozen*(r.base+r.coef*(sp+a[8])),r.cd,r.cost,0,true)
+                lance.crit=min(1,lance.crit+pct("Shatter"))
+                lance.bonus=.5+.1*rank("Ice Shards")
+                lance.opener=181
+                s.lance=lance
+            end
             local d=spell(25304,8,0,-.1*rank("Improved Frostbolt"),6)
             d.bonus=.5+.1*rank("Ice Shards")
+            d.lance=s.lance
         end
     elseif model=="DPS Priest" then
         local pain=spell(10894,11,18+3*rank("Improved Shadow Word: Pain"))
@@ -682,8 +708,9 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         spellCrit=spellCrit+pct("Malevolence")
         -- Sayaad inherits the owner's best school, spell hit and crit.
         -- Pet Scaling (416189) reduces only autos. Malevolence covers Lash.
-        local sacrifice=rank("Wrack")>0 and rank("Demonic Sacrifice")>0
-        local demo=rank("Demonic Brand")>0 and rank("Wrack")==0 and rank("Incinerate")==0
+        local rotation=ns.CasterRotation(c)
+        local sacrifice=rotation=="wrack" and rank("Demonic Sacrifice")>0
+        local demo=rotation=="demoFire" or rotation=="demoShadow"
         if demo then
             sp=sp+60*pct("Demonic Knowledge")
             ns.DemonPet(s,c,passive,sp,sp+a[7],sp+a[11],inheritedCrit,resist,haste,rank,pct)
@@ -705,7 +732,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         haste=haste*(1+a[59]/100)
         if demo then
             ns.Demonology(s,c,spell,sp+a[7],sp+a[11],spellCrit,rank,pct,talentValue)
-        elseif rank("Wrack")>0 then
+        elseif rotation=="wrack" then
             -- The upstream aff_wrack preset sacrifices the Imp (18789).
             -- Two 15s Blood Fury windows increase both general and school power.
             if c.race=="Orc" then sp=sp+.1*(sp+a[11])*30/180 end
@@ -739,7 +766,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                     d.tickCrit,d.tickBonus,d.crit=spellCrit,bonus,0
                 end
             end
-        elseif rank("Incinerate")>0 then
+        elseif rotation=="destro" then
             local f={keep=pct("Shadow and Flame",2),shadow=pct("Shadow and Flame",3),fire=pct("Shadow and Flame",4)}
             s.destro=f
             local start=#s.actions+1
@@ -1067,6 +1094,9 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         if s.exorcism then spell(10314,9,15) end
     elseif class=="WARRIOR" then
         local prot=model=="Prot Warrior"
+        local explicit=c.rotation=="fury" or c.rotation=="fury2h" or c.rotation=="arms"
+        local arms=c.rotation=="arms" or not explicit and rank("Mortal Strike")>0
+        local fury2h=c.rotation=="fury2h" or not explicit and s.two
         -- Battle Stance weaves drop Berserker crit and retain only Tactical Mastery rage.
         local retained=10+talentValue("Improved Tactical Mastery")
         local function rend()
@@ -1117,13 +1147,25 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             end
             local whirl=normalized+(dual and s.actions[2].amount/physical or 0)
             local whirlwind=attack("Whirlwind",whirl*(1+pct("Improved Whirlwind",2)),10+talentValue("Improved Whirlwind")/1000,(s.setCounts[474] or 0)>=5 and 22 or 25)
-            if rank("Mortal Strike")>0 then attack("Mortal Strike",normalized+ranks[21553][6][1],6,30) end
+            -- The Arms APL moves Improved Slam ahead of Mortal Strike. The
+            -- untalented version is a filler just after a main-hand swing.
+            local function slam(improved)
+                local r=ns.SlamRank
+                ns.DamageIcons.Slam=r.id
+                local cast=r.cast+talentValue("Improved Slam")/1000
+                local d=attack("Slam",swing+r.bonus,r.cd+talentValue("Improved Slam",3)/1000,r.cost,cast)
+                d.lock=(r.cast+talentValue("Improved Slam",2)/1000)/haste
+                d.untilTime,d.afterSwing=144,not improved
+            end
+            if arms and rank("Improved Slam")>0 then slam(true) end
+            if arms and rank("Mortal Strike")>0 then attack("Mortal Strike",normalized+ranks[21553][6][1],6,30) end
             local execute=attack("Execute",ranks[20662][5][1],0,15+talentValue("Improved Execute")/10)
             execute.execute=15*physical
-            if rank("Mortal Strike")==0 and rank("Bloodthirst")>0 then
+            if not arms and rank("Bloodthirst")>0 then
                 s.bloodthirst=attack("Bloodthirst",ranks[23894][5][1]+ap*.45,6,30)
             end
             rend()
+            if arms and rank("Improved Slam")==0 then slam(false) end
             if s.windfury and s.bloodthirst then
                 ns.DamageIcons.Hamstring=7373
                 local gloves=s.classGloves and s.classGloves.hamstring or 0
@@ -1145,9 +1187,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         heroic.missRefund=.8*heroic.cost
         heroic.bonus=heroic.bonus+pct("Impale")
         s.actions[1].queue=heroic
-        local arms=rank("Mortal Strike")>0
-        s.actions[1].threshold=prot and 20+.25*s.regen or arms and 80 or s.two and 70 or 40
-        s.executeQueue=arms and math.huge or s.two and 70 or 60
+        s.actions[1].threshold=prot and 20+.25*s.regen or arms and 80 or fury2h and 70 or 40
+        s.executeQueue=arms and math.huge or fury2h and 70 or 60
     else error("Unknown damage model") end
     if s.ravager and (hunter or melee) then
         local r=s.ravager
@@ -1180,7 +1221,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         end
     end
     for i,d in ipairs(s.actions) do
-        if hunter and not d.passive then
+        if hunter and not d.passive and not d.hunterMelee then
             d.bonus=d.bonus+pct("Mortal Shots")
             d.cost=d.cost*(1+pct("Efficiency"))
         elseif class=="WARRIOR" and not d.passive then
@@ -1273,14 +1314,14 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     if hunter then
         for i,d in ipairs(s.actions) do
             local name=s.sources[i]
-            if name=="Melee" or name=="Raptor Strike" or name=="Windfury" or name=="Bladestorm" then
+            if name=="Melee" or name=="Raptor Strike" or name=="Windfury" or name=="Bladestorm" or (d.hunterMelee and not d.magic) then
                 if s.ravager and d~=s.ravager.tick then d.ravager=s.ravager end
                 fatal(d,s.fatalMain,main)
                 if s.mainEnchant then
                     d.ppmDamage=s.mainEnchant*max(0,1-resist)*(1+.5*spellCrit)
                     d.onHit=true
                 end
-            elseif name=="Auto Shot" or name=="Aimed Shot" or name=="Multi-Shot" or name=="Arcane Shot" or name=="Serpent Sting" then
+            elseif name=="Auto Shot" or name=="Aimed Shot" or name=="Multi-Shot" or name=="Arcane Shot" or name=="Serpent Sting" or name=="Sniper Shot" then
                 d.miss=max(0,d.miss-a[64]/100)
                 if d.crit>0 then d.crit=d.crit+a[65]/100 end
             end
@@ -1354,7 +1395,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             local name=s.sources[i]
             if not d.magic and not d.dot and d.amount>0 and name~="Gear procs" then
                 d.laceration=s.lacerations.armor or physical
-                d.lacerationHits=(not hunter or name=="Melee" or name=="Raptor Strike" or name=="Windfury") and 1 or 0
+                d.lacerationHits=(not hunter or name=="Melee" or name=="Raptor Strike" or name=="Windfury" or d.hunterMelee and not d.magic) and 1 or 0
             end
         end
     end
@@ -1372,7 +1413,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 if s.sunderScale and not d.dot and not d.magic and d.amount>0 and name~="Gear procs" then
                     d.armorScale=s.sunderScale
                 end
-                if name=="Rend" or name=="Hamstring" or name=="Bloodthirst" or name=="Overpower" or name=="Sunder Armor" or name=="Mortal Strike" then
+                if name=="Rend" or name=="Hamstring" or name=="Bloodthirst" or name=="Overpower" or name=="Sunder Armor" or name=="Mortal Strike" or name=="Slam" then
                     d.missRefund=.8*d.cost
                 end
                 if not d.magic and name~="Gear procs" and name~="Overpower" then d.dodgeAt=d.miss-dodge end
@@ -1479,7 +1520,7 @@ end
 -- through the refresh boundary, independently of the direct crit roll.
 local function fireTicks(d,time,duration,totals)
     if not d or not d.burnStart then return 0 end
-    local damage=d.snapshot*min(4,floor((time-d.burnStart)/d.interval))
+    local damage=d.snapshot*min(d.ticks or 4,floor((time-d.burnStart)/d.interval))
     if totals then totals[d.index]=(totals[d.index] or 0)+damage/duration end
     return damage
 end
@@ -1581,6 +1622,7 @@ function ns.DamageFight(s,seed,totals)
     local combustion,boost=s.combustion,0
     if s.ball then s.ball.burnStart=nil end
     if s.pyro then s.pyro.burnStart=nil end
+    if s.lance then s.lance.cooldown=0 end
     local lacerations=s.lacerations
     if lacerations then ns.ResetLacerations(lacerations,seed) end
     local cold,tea=s.coldBlood,s.thistleTea
@@ -1629,6 +1671,7 @@ function ns.DamageFight(s,seed,totals)
     for i=1,#actions do
         local d=actions[i]
         d.ready=d.start
+        if d.sequenceArcane then d.second=false end
     end
     local time,gcd,power,combo,sum,wind=0,0,s.start,0,0,0
     local mana,manaAt,spent,innervate=s.catMana,0,-5,0
@@ -1762,8 +1805,8 @@ function ns.DamageFight(s,seed,totals)
                 if d==s.pyro and d.ready>0 then
                     ready=heat==3 and heatEnd>max(time,gcd) and time or 181
                 end
-                if d==s.scorch and (s.scorchChance==0 or (scorches==5 and scorchEnd-max(time,gcd)>5)) and
-                    s.blast.ready-max(time,gcd)>=s.ball.cast then ready=181 end
+                if d==s.scorch and d~=s.ball and (s.scorchChance==0 or (scorches==5 and scorchEnd-max(time,gcd)>5)) and
+                    (s.ball.ticks or s.blast.ready-max(time,gcd)>=s.ball.cast) then ready=181 end
                 if d==s.moonfire and ready>duration-2.5 then ready=duration-2.5 end
                 if ready<=wake then
                     -- Finish with three points if the fight is about to end.
@@ -1790,6 +1833,8 @@ function ns.DamageFight(s,seed,totals)
                             ready=d==s.moonfire and max(ready,duration-2.5) or 181
                         end
                         if s.fury then
+                            if d.afterSwing and ready>actions[1].ready-actions[1].cd+.55 then ready=181 end
+                            if d.afterSwing~=nil and ready>=144 then ready=181 end
                             -- Choose on the affordable cast time. The Windfury
                             -- filler cannot delay Whirlwind or Bloodthirst.
                             if d.waitFor and (ready>=144 or ready+1.5>min(d.waitFor.ready,s.bloodthirst.ready)) then ready=181 end
@@ -1934,6 +1979,7 @@ function ns.DamageFight(s,seed,totals)
                     if d==s.maelstrom then stackCount=0 end
                     d.ready=time+d.cd
                     if d==s.pyro then heat,d.ready=0,181 end
+                    if d==s.lance then d.cooldown,d.ready=time+d.cd,181 end
                     if d.doom then
                         d.agony.ready=d.ready
                         if d.ready+60>duration then d.ready=181 end
@@ -1949,6 +1995,10 @@ function ns.DamageFight(s,seed,totals)
                     if f and f.demo and d==f.open and f.fireBuild and f.pulled then d.ready=d.ready+d.cast end
                     if time<masteryEnd and d.masteryLock then gcd=time+d.masteryLock end
                     if d.sharedShot then d.sharedShot.ready=d.ready end
+                    if d.sequenceArcane then
+                        if d.second then d.sequenceArcane.ready,d.ready=d.ready,181 end
+                        d.second=not d.second
+                    elseif d.sequenceHawk then d.sequenceHawk.ready=time+d.sequenceHawk.cd end
                     if d.weave then
                         actions[1].ready=max(actions[1].ready,time+d.cast)
                         d.weave.ready=max(d.weave.ready,time+d.cast+(13.19-4.99)/7)
@@ -2078,6 +2128,17 @@ function ns.DamageFight(s,seed,totals)
                         if critical then combustion=combustion-1 end
                     end
                     if cold and d.finisher and combo>=cold then critical,cold=true,nil end
+                    if d.barrage then
+                        scorchSeed=scorchSeed*48271%M
+                        if scorchSeed<d.barrage*M then s.barrage.ready=time+d.cast end
+                    end
+                    if d.lance then
+                        -- Approximate queuing Lance on the last Fingers of Frost
+                        -- charge with one opportunity per landed Frostbolt proc.
+                        scorchSeed=scorchSeed*48271%M
+                        local impact=time+d.cast
+                        if scorchSeed<.15*M and impact>=d.lance.cooldown then d.lance.ready=impact end
+                    end
                     if flaw and d.reveals then critical,flaw=true,false end
                     if glance then amount=amount*.65
                     elseif critical then amount=amount*d.critFactor end
@@ -2085,7 +2146,7 @@ function ns.DamageFight(s,seed,totals)
                         local impact=time+d.cast
                         if impact>=scorchEnd then scorches=0 end
                         local active=scorches>0 and 1 or 0
-                        if s.ball.burnStart and impact<s.ball.burnStart+8 then active=active+1 end
+                        if s.ball.burnStart and impact<s.ball.burnStart+s.ball.interval*(s.ball.ticks or 4) then active=active+1 end
                         if s.pyro and s.pyro.burnStart and impact<s.pyro.burnStart+12 then active=active+1 end
                         if burnLeft>0 and impact<burnAt+2 then active=active+1 end
                         local scale=(1+.03*scorches)*(1+d.firePower*active)

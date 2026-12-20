@@ -61,6 +61,15 @@ function ns.Prepare(s)
     s.strikeCost=20*(1-.02*(t.Benediction or 0))*(s.costFactor or 1)
     s.twist = (t["Unsealed Wrath"] or 0)>0
     s.shock = (t["Holy Shock"] or 0)>0
+    -- Incompatible selections retain the talent-driven simple rotation.
+    if s.rotation=="default" then
+        s.shock=false
+    elseif s.rotation=="shock" and s.shock then
+        s.twist=false
+    elseif s.rotation=="sorSof" and s.twist then
+        s.furyTwist,s.shock,s.command=true,false,false
+        s.sealCost=s.otherSealCost
+    end
     s.touch = s.race=="Scourge" or s.race=="Undead"
     s.sorBase = righteousness*s.speed*(s.two and 1.2 or .85-.17*max(0,2-s.speed))
     s.sorCoef = s.two and .12 or .10
@@ -226,7 +235,10 @@ function ns.Fight(s,seed,totals)
                     if time>=untilStack then stacks=0 end
                     if time>=gcd and (not twist or judge<=time+s.judgeCD-delay) then
                         local desired=primary
-                        if twist and stored==primary and stacks==3 and judge>=time+1.5/haste then desired=other end
+                        if twist and stored==primary and stacks==3 and judge>=time+1.5/haste then
+                            -- Leave a swing and a GCD to return to Righteousness before Judgement.
+                            if not s.furyTwist or judge>=swing+1.5/haste then desired=other end
+                        end
                         -- A non-twisting Shock build refreshes with ten seconds left.
                         local due=sealEnd-time<=(s.shock and 10 or speed/haste)
                         local cost=desired==3 and s.sealCost or s.otherSealCost
@@ -295,7 +307,10 @@ function ns.Fight(s,seed,totals)
                 end
             else
                 local kind,damage,fail,chance=0,0,miss,crit
-                if time==judge then
+                if time==judge and s.furyTwist and seal==4 then
+                    -- Judgement of Fury taunts. Retry after the next seal swap.
+                    judge=swing
+                elseif time==judge then
                     judge=time+s.judgeCD
                     if mana>=s.judgeCost and time<sealEnd then
                         mana=mana-s.judgeCost

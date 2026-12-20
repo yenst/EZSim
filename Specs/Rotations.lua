@@ -4,15 +4,16 @@ local max=math.max
 -- ui/specs/rogue/dps/presets.ts shares rotation settings across gear tiers.
 -- The builder comes from the actual loadout, never from a preset talent import.
 ns.RoguePresets={
-    configurable={label="Configurable",slice=true,next="backstab",
+    configurable={slice=true,
         builds="Mutilate, Combat Venom, Combat Sinister Strike, Hemo Seal Fate"},
-    backstab={label="Combat Backstab",slice=true,backstab=true,next="direct",
+    backstab={slice=true,backstab=true,
         builds="Combat Backstab (requires a main-hand dagger)"},
-    direct={label="Direct APL",slice=false,next="configurable",builds="Subtlety Death Mark"},
+    direct={slice=false,builds="Subtlety Death Mark"},
 }
 
 function ns.RoguePreset(c)
-    if ns.RoguePresets[c.roguePreset] then return c.roguePreset end
+    local id=c.rotation or c.roguePreset
+    if ns.RoguePresets[id] then return id end
     return "configurable"
 end
 

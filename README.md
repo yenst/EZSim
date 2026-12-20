@@ -16,7 +16,7 @@ Live sims and profile saves require level 60. On an alt, choose a saved level 60
 
 **Warrior ranks** — Live scans check for Revenge and Heroic Strike book ranks. Resave older Warrior profiles to record them.
 
-**Rogue rotations** — Click the rotation name on General to cycle through the [WoWSims Rotation tab](https://www.wowsims.com/forever/rogue/dps/) settings. The [build presets](https://github.com/wowsims/forever/blob/master/ui/specs/rogue/dps/presets.ts) share settings across Pre-raid and BiS. EZSim keeps your own gear and talents.
+**Rogue rotations** — Use **General → Rotation** to select from the [WoWSims Rotation tab](https://www.wowsims.com/forever/rogue/dps/) settings. The [build presets](https://github.com/wowsims/forever/blob/master/ui/specs/rogue/dps/presets.ts) share settings across Pre-raid and BiS. EZSim keeps your own gear and talents.
 
 | Rotation | WoWSims builds | Slice and Dice |
 |---|---|---|
@@ -40,21 +40,21 @@ EZSim covers the 14 Alpha simulations in [WoWSims Forever](https://github.com/wo
 
 ### Rotation coverage
 
-The [live Rotation tabs](https://www.wowsims.com/forever/) separate saved rotations from build configurations. The table summarizes the December 2026 check against [upstream presets](https://github.com/wowsims/forever/tree/master/ui/specs). Only Rogue has a separate rotation selector. All other models infer priorities from the selected model, gear and talents.
+The [live Rotation tabs](https://www.wowsims.com/forever/) separate saved rotations from build configurations. The table summarizes the December 2026 check against [upstream presets](https://github.com/wowsims/forever/tree/master/ui/specs). Use **General → Rotation** to override Auto on the six models with multiple choices. Auto shows the priority selected for the equipped setup. Switching models preserves each selection. Live and saved profiles remember separate choices. An unavailable talent or weapon can disable a choice. If a saved choice becomes unavailable the panel shows the fallback. Other models display their single rotation.
 
 | Model | WoWSims rotations | EZSim coverage |
 |---|---|---|
 | Balance, Feral Cat, Feral Bear | Default, Adaptive Cat, Adaptive Bear respectively | One simplified priority per form |
-| Hunter | Simple, Melee Weave (Max and Normal), Clean Weave, Turret (base, Multi-Shot and Hawks), Melee | Max weave only. Multi-Shot takes priority when Raptor Strike is ready and shares a cooldown with Aimed Shot. |
-| Mage | Arcane, Arcane Fire, FFB, Fire, Frost | Dominant tree selects Arcane, Fire or Frost. Hybrid priorities and Frostfire Bolt are missing. |
-| Retribution | Simple, Default, Unsealed Wrath SoR/SoF, Holy Shock | Talents select Shock and seal twisting. No manual seal override. |
+| Hunter | Simple, Melee Weave (Max and Normal), Clean Weave, Turret (base, Multi-Shot and Hawks), Melee | Auto uses Max weave. All seven playstyles are selectable. Travel time and hawk swings are estimates. Multi-Shot takes priority when Raptor Strike is ready and shares a cooldown with Aimed Shot. |
+| Mage | Arcane, Arcane Fire, FFB, Fire, Frost | Auto follows the dominant tree. Arcane Fire and Frostfire Bolt (FFB) are explicit options. Proc timing and mana use are approximate. |
+| Retribution | Simple, Default, Unsealed Wrath SoR/SoF, Holy Shock | Auto follows talents. Holy Shock and the Righteousness/Fury twist require their respective talents. |
 | Protection Paladin, DPS Priest, Elemental, Enhancement | Default for each | One priority per model. Shadow Word: Pain precedes Devouring Plague. |
 | Rogue | Configurable, Direct APL | See the build settings above, including the Backstab variant. |
-| Warlock | Demo (Fire Brand), Demo (Shadow Brand), Destro, SM/Ruin, Aff (Wrack) | Talent-based selection as described below |
-| DPS Warrior | Simple, Fury, Fury 2H, Arms | Heroic Strike uses 40, 70 or 80 rage before execute for Fury, Fury 2H or Arms. Arms prioritizes Mortal Strike over Execute. Slam is missing. |
+| Warlock | Demo (Fire Brand), Demo (Shadow Brand), Destro, SM/Ruin, Aff (Wrack) | Auto follows talents. Overrides also select the matching demon and weapon stone. |
+| DPS Warrior | Simple, Fury, Fury 2H, Arms | Heroic Strike uses 40, 70 or 80 rage before execute for Fury, Fury 2H or Arms. Arms prioritizes Mortal Strike over Execute. Slam uses an estimated post-swing window. |
 | Protection Warrior | Generic | One simplified priority |
 
-Warlocks with Incinerate use the Destruction rotation and Major Firestone. The model assumes a Soul Fire precast, a Succubus and enough shards for the fight. Warlocks with Wrack channel between DoT refreshes. The model assumes an Imp sacrifice when the Wrack build has Demonic Sacrifice. It uses a stationary target and averages Orc Blood Fury for Wrack. Drain channels and arbitrary custom rotations remain outside the model.
+On Auto, Warlocks with Incinerate and no Wrack use the Destruction rotation and Major Firestone. The model assumes a Soul Fire precast, a Succubus and enough shards for the fight. Warlocks with Wrack channel between DoT refreshes. The model assumes an Imp sacrifice when the Wrack build has Demonic Sacrifice. It uses a stationary target and averages Orc Blood Fury for Wrack. Drain channels and arbitrary custom rotations remain outside the model.
 
 For Demonic Brand builds without Wrack or Incinerate, EZSim infers the pet from talents. Improved Imp selects Fire Brand with an Imp and Major Firestone. Otherwise it selects Shadow Brand with a Succubus and Major Spellstone. These presets assume continuous pet attacks and average raid mana returns.
 

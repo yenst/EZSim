@@ -1,3 +1,11 @@
+# EZSim 0.9.10
+
+- Choose **Rotation** on General independently of the damage model. Auto shows the rotation selected for your loadout. Models with a single rotation display its name.
+- Choose from 26 presets across Hunter, Mage, Warlock, Rogue, Retribution and DPS Warrior. Options include Hunter turret and melee playstyles, Arcane Fire, Frostfire Bolt and the Unsealed Wrath seal twist.
+- Live and saved loadouts remember their choices. Rogue selections from 0.9.9 carry over. Changing rotations clears cached gear comparisons, and results show the rotation used.
+
+These are single-target estimates. Movement, pets, spell triggers and cooldown timing can differ from WoWSims.
+
 # EZSim 0.9.9
 
 - On General, click the Rogue rotation name to cycle through Configurable, Combat Backstab and Direct APL. Existing profiles start on Configurable with Slice and Dice enabled. Each loadout remembers its selection.

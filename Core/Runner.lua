@@ -13,7 +13,7 @@ function ns.Run(c,mode,list,cap,progress)
     local base = ns.Build(c)
     ns.Checkpoint()
     local result = {model=c.model,mode=mode,rows={},breakdown={},partial=c.omitted~=nil}
-    if c.class=="ROGUE" then result.roguePreset=ns.RoguePreset(c) end
+    if c.model then result.rotationLabel=ns.RotationLabel(c,c.gear[16] and ns.Items[c.gear[16].id]) end
     local totals, baseline = {}, {}
     local function sample(s,limit)
         local mean,m2,ci = 0,0,0

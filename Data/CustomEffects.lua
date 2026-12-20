@@ -1,5 +1,26 @@
 local _, ns = ...
 
+-- Hunter ranks from sim/core/spelldata/spells_auto_gen.go and the guardian
+-- weapon fit in sim/hunter/summon_hawk.go.
+ns.HunterRanks={
+    sniper={cost=365,base=590,cast=4,cd=15}, -- 1310786
+    hawk={cost=.11,base=81,share=.04,cd=6,duration=18,speed=2.5,baseDps=72.54349517822266}, -- 1293527, 1293248
+    kick={cost=.0581,cd=8}, -- 1317257
+    bite={cost=65,base=57,cd=5}, -- 14271
+    clip={cost=80,base=50}, -- 14268
+    trap={cost=245,tick=138,cd=30,duration=15}, -- 14305, 14301
+}
+
+-- WoWSims sim/core/spelldata/spells_auto_gen.go, Slam rank 5 and its talent override.
+ns.SlamRank={id=11605,bonus=87,cost=15,cast=1.5,cd=15}
+
+-- Forever sim/core/spelldata/spells_auto_gen.go, level 60 mage ranks.
+ns.MageRanks={
+    wrath={id=1326082,name="Arcane Wrath",base=451,manaShare=.05,cost=395,cast=3.5,cd=6},
+    ffb={id=1237313,name="Frostfire Bolt",base=292,coef=.814,cost=370,cast=3,tick=19,period=3,ticks=3},
+    lance={id=1240047,name="Ice Lance",base=148.6,coef=.115,cost=160,cd=8,frozen=4},
+}
+
 -- WoWSims sim/core/spelldata/spells_auto_gen.go, not in RotationRanks yet.
 ns.RogueRanks={
     Hemorrhage={cost=35,weapon=1.45,dagger=2.10}, -- 16511
@@ -143,9 +164,9 @@ local lists={Retribution=ns.Consumes}
 menus.Destruction={}
 for i,id in ipairs(menus.Warlock) do menus.Destruction[i]=id==13603 and 13701 or id end
 function ns.ConsumeModel(c)
-    if c.model=="Warlock" and (c.talents.Wrack or 0)==0 and
-        ((c.talents.Incinerate or 0)>0 or ((c.talents["Demonic Brand"] or 0)>0 and (c.talents["Improved Imp"] or 0)>0)) then
-        return "Destruction"
+    if c.model=="Warlock" then
+        local rotation=ns.CasterRotation(c)
+        if rotation=="destro" or rotation=="demoFire" then return "Destruction" end
     end
     return c.model
 end
