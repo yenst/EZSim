@@ -1,3 +1,12 @@
+# EZSim 0.9.11
+
+- Updated gear, proc rates and reference builds to WoWSims Forever 262e1ca1. Buriza-Do Kyanon now uses 3 procs per minute. Searing Dagger triggers on landed damaging spell casts.
+- Missile Barrage can trigger on a missed cast. Cat Familiar stacks with Arcane Intellect. Idol of Primal Attraction extends Rake when Shred deals damage.
+- Improved Slam remains available during Execute. Protection Warriors account for Thunder Clap misses and its effect on incoming swings.
+- Corrected Divine Favor and Hammer of Wrath mana costs. Wrack now includes the delay after channeling. SM/Ruin remains available as a legacy choice.
+
+Item triggers and timing are estimates. Soulrip damage excludes mana transfer, and Rake shares a critical strike roll across the hit and ticks.
+
 # EZSim 0.9.10
 
 - Choose **Rotation** on General independently of the damage model. Auto shows the rotation selected for your loadout. Models with a single rotation display its name.

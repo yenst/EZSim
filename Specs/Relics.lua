@@ -1,5 +1,18 @@
 local _,ns=...
 local max,min=math.max,math.min
+
+-- EV-0331. A partial interval gives a full tick only at natural expiry.
+-- Reprice the remaining ticks when a later Shred moves that last tick.
+local function rakeTicks(rake,duration)
+    if rake.ready<=duration then return math.ceil((rake.ready-rake.applied)/3-1e-9) end
+    return math.floor((duration-rake.applied)/3)
+end
+function ns.ExtendRake(rake,time,duration)
+    if time>=rake.ready then return 0 end
+    local old=rakeTicks(rake,duration)
+    rake.ready=min(time+rake.dot,rake.ready+rake.extension)
+    return (rakeTicks(rake,duration)-old)*rake.tickDamage
+end
 function ns.RelicStats(s,c,a,libram,gloves,slot,replacement)
     if not s.generic then
         -- Ret uses a separate swing loop. Estimate landed autos and Holy Strikes.
@@ -43,7 +56,7 @@ function ns.RelicActions(s,c)
         local bonus=min(s.rest,r.meditation*(s.spiritRegen or s.rest))
         s.regen,s.rest=s.regen+bonus,s.rest-bonus
     end
-    local swarm,wrath,flame,nova,earth,storm,lacerate,bite
+    local swarm,wrath,flame,nova,earth,storm,lacerate,bite,rake,shred
     for i,d in ipairs(s.actions) do
         local name=s.sources[i]
         if n and n.balanceCrit and (name=="Wrath" or name=="Starfire") then d.crit=d.crit+n.balanceCrit end
@@ -67,8 +80,8 @@ function ns.RelicActions(s,c)
             if name=="Rip" and r.rip then extend(d,r.rip,1)
             elseif name=="Rake" then
                 if r.rake then d.cost=d.cost-r.rake d.missRefund=.8*d.cost end
-                -- Approximate one Shred per 6s of the Rake window.
-                if r.shredExtend then extend(d,1.5*(s.mob==2 and 3 or 1),.75) end
+                rake=d
+            elseif name=="Shred" then shred=d
             elseif r.rage and (name=="Maul" or name=="Swipe") then
                 d.cost=d.cost-r.rage
                 if name=="Maul" then s.actions[1].threshold=d.cost d.missRefund=.8*d.cost end
@@ -91,6 +104,10 @@ function ns.RelicActions(s,c)
         end
     end
     if not r then return end
+    if r.shredExtend and rake and shred then
+        rake.extension=s.mob==2 and 3 or 1
+        shred.rake=rake
+    end
     if bite and lacerate and r.reset then
         -- A landed Lacerate reset saves the remaining half cooldown on average.
         bite.cd=bite.cd/(1+r.reset*(1-lacerate.miss)*bite.cd/(2*lacerate.lock))

@@ -1,6 +1,6 @@
 local ns=dofile("tests/load.lua")
-assert(loadfile("tests/wrack_build.lua"))("EZSim",ns)
-local c=ns.WrackBuild
+assert(loadfile("tests/builds.lua"))("EZSim",ns)
+local c=ns.Builds.Warlock
 for slot,g in pairs(c.gear) do c.gear[slot]=ns.Parse("item:"..g[1]..":"..g[2]) end
 local function check(mode,reference)
     c.preset,c.consumables,c.areas=mode,mode=="raid",{}
@@ -39,6 +39,12 @@ local function damage(time,d)
     return (totals[d.index] or 0)*time
 end
 local function equal(a,b) assert(math.abs(a-b)<1e-8,a.." vs "..b) end
+-- The channel ends at 10.5, before the next cast can collect that midpoint.
+equal(damage(10.51,corr),5)
+equal(damage(11.59,w),6*1.36)
+equal(damage(11.76,w),7*1.36)
+-- Isolate exact grid boundaries with no clip delay.
+w.clipMin,w.clipRange=0,0
 equal(damage(5.49,w),0)
 equal(damage(5.5,w),1.36)
 equal(damage(10.49,corr),5) -- 3, 4.5, 6, 7.5, 9

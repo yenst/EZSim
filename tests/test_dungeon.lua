@@ -68,6 +68,7 @@ print("Dungeon set stats, resource returns and spell power triggers passed")
 
 -- Enhancement needs actual rank effects, including with hybrid dungeon gear.
 assert(loadfile("tests/builds.lua"))("EZSim",ns)
+assert(loadfile("tests/legacy_builds.lua"))("EZSim",ns)
 local shaman=ns.Builds.Enhancement
 shaman.preset,shaman.consumables="self",false
 for i,g in pairs(shaman.gear) do shaman.gear[i]=ns.Parse("item:"..g[1]..":"..g[2]) end

@@ -17,6 +17,10 @@ assert(trained["Revenge"].index<trained["Shield Slam"].index)
 assert(trained["Sunder Armor"].cd>0)
 local held=actions(17,15989)
 assert(not held["Off hand"] and not held["Shield Slam"] and held["Sunder Armor"].cd>0)
+local clap=held["Thunder Clap"]
+assert(clap.bonus==.5 and clap.miss>held.Revenge.miss)
+assert(held.Retaliation.start>2 and held.Retaliation.start<=2.4)
+assert(held.Revenge.cd>trained.Revenge.cd)
 assert(actions(17,18826)["Gear procs"])
 local dual=actions(17,272598)
 assert(dual["Sunder Armor"].cd==0 and dual.Rend and not dual["Shield Slam"])
@@ -30,6 +34,7 @@ c.preset,c.consumables="raid",true
 local raid=actions()
 assert(raid["Heroic Strike"].wind==raid.Windfury.index)
 assert(raid["Sunder Armor"] and raid["Shield Slam"].wind)
+assert(not raid["Thunder Clap"].wind)
 print("Protection Warrior trained and book ranks, rage, queue and Windfury passed")
 
 c=ns.Builds["DPS Warrior"]

@@ -34,6 +34,57 @@ assert(ns.DeadlyTrigger(p,177)==1)
 assert(ns.DeadlyTrigger(p,179)==1)
 print("Poison ticks, extra attacks, replay and finisher ranks passed")
 
+local function weaponTest(model,slot,id,source)
+    local c=ns.Builds[model]
+    c.gear[14]=nil -- Isolate the weapon from Prism of Duality.
+    c.preset,c.consumables,c.areas="self",false,{}
+    for i,g in pairs(c.gear) do
+        if not g.id then c.gear[i]=ns.Parse("item:"..g[1]..":"..g[2]) end
+    end
+    local s=ns.Build(c,slot,ns.Parse("item:"..id))
+    local totals,actions={},{}
+    local first=ns.Fight(s,42,totals)
+    assert(first==ns.Fight(s,42))
+    local index
+    for i,name in ipairs(s.sources) do
+        if name==source then index=i end
+        actions[name]=s.actions[i]
+    end
+    assert((totals[index] or 0)>0,source)
+    for _,d in ipairs(s.actions) do
+        if d.weaponDamage then d.miss=1 end
+    end
+    totals={}
+    ns.Fight(s,42,totals)
+    assert(not totals[index],"miss triggered "..source)
+    return actions
+end
+assert(ns.Procs[278957][1][2]==3)
+local shots=weaponTest("Hunter",18,278957,"Buriza-Do Spike")
+assert(shots["Auto Shot"].weaponDamage==shots["Serpent Sting"].weaponDamage)
+assert(shots["Multi-Shot"].weaponDamage>0 and not shots.Melee.weaponDamage)
+local spells=weaponTest("DPS Priest",16,273003,"Sear")
+assert(spells["Shadow Word: Pain"].weaponDamage>0 and not spells["Mind Flay"].weaponDamage)
+weaponTest("Mage",17,5028,"Holy Smite")
+weaponTest("Mage",16,17780,"Engulfing Shadows")
+weaponTest("DPS Priest",16,9419,"Firebolt")
+weaponTest("DPS Priest",16,10844,"Spire of Hakkar")
+weaponTest("DPS Priest",16,274647,"Farraki Kris")
+weaponTest("DPS Priest",16,278229,"Soulrip")
+weaponTest("Elemental",14,278304,"Prism of Duality")
+local missiles=weaponTest("Mage",16,273003,"Sear")
+assert(math.abs(missiles["Arcane Missiles"].weaponDamage-5*missiles.Fireball.weaponDamage)<1e-8)
+print("Ranged spike, landed harmful spell procs and channel exclusions passed")
+
+local ret=ns.Profile(false,"self","Human")
+ret.mob=8
+ret.gear={[16]=ns.Parse("item:11684")}
+local prism=ns.Build(ret,14,ns.Parse("item:278304"))
+assert(prism.gearFlat==0 and math.abs(prism.spellGear-154*2.6*1.5/60)<1e-8)
+local totals={}
+ns.Fight(prism,42,totals)
+assert(totals[12]>0)
+
 local function build(model,slot,id,mob)
     local c=ns.Builds[model]
     if not c then c=ns.Profile(false,"self","Human") end
@@ -43,6 +94,35 @@ local function build(model,slot,id,mob)
     end
     return ns.Build(c,slot,ns.Parse("item:"..id))
 end
+local function action(s,name)
+    for i,n in ipairs(s.sources) do if n==name then return s.actions[i] end end
+    error(name)
+end
+local poker=build("Rogue",16,7682)
+local off=build("Rogue",17,7682)
+assert(action(poker,"Shank").poker and not action(off,"Shank").poker)
+assert(action(off,"Off hand").poker and not action(off,"White").poker)
+local dps=ns.Fight(poker,42,totals)
+assert(totals[poker.hitIndex]>0 and dps==ns.Fight(poker,42))
+local p=poker.poker
+p.hit,p.stacks,p.expires=2147483647,0,0
+for i=1,12 do assert(ns.Torture(p,i)==math.min(i,11)) end
+assert(ns.Torture(p,22)==1)
+local grips=build("Hunter",10,274159)
+assert(action(grips,"Melee").hitEffects and not action(grips,"Auto Shot").hitEffects)
+local eye=build("Hunter",14,273840)
+assert(action(eye,"Auto Shot").hitEffects and not action(eye,"Serpent Sting").hitEffects)
+ns.Builds.Hunter.family=14
+assert(build("Hunter",14,273840).eye==4*eye.eye)
+ns.Builds.Hunter.family=nil
+local bands=build("Protection",9,273293)
+assert(bands.blockProc==6 and action(bands,"Shield Spike").amount>0)
+local shield=build("Protection",17,286982)
+ns.Builds.Protection.areas[5]=true
+local swamp=ns.Build(ns.Builds.Protection,17,ns.Parse("item:286982"))
+assert(action(swamp,"Unearthed Barrier").amount==2*action(shield,"Unearthed Barrier").amount)
+print("Torture hands, stacks and expiry, on-hit effects, block damage and swamp bonus passed")
+
 for _,model in ipairs({"Retribution","DPS Warrior","Hunter"}) do
     local s=build(model,16,12469)
     local p=s.lacerations

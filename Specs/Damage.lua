@@ -141,7 +141,20 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 end
             end
             -- Melee PPM effects roll on each eligible landed strike.
-            if ns.FatalWound[p.id] then
+            if p.id==273840 then s.eye=p.damage
+            elseif p.id==274159 then s.thorn=p.damage
+            elseif p.id==278957 then
+                if hunter then s.buriza=p end
+            elseif ns.LandedSpellProcs[p.id] then
+                s.spellProcs=s.spellProcs or {}
+                s.spellProcs[#s.spellProcs+1]=p
+            elseif p.id==278665 then
+                -- EV-0316. The target dummy never casts.
+                local hand=p.weapon and main or off
+                local damage=p.damage*p.ppm*hand[6]/60
+                if p.weapon then s.mainEnchant=(s.mainEnchant or 0)+damage
+                elseif dual then s.offEnchant=(s.offEnchant or 0)+damage end
+            elseif ns.FatalWound[p.id] then
                 -- Resolve per landed hit from the weapon's own hand.
                 if p.weapon then s.fatalMain=p elseif dual then s.fatalOff=p end
             elseif (dual or model=="Enhancement") and p.id==22321 then lash=p.damage*p.ppm/60
@@ -599,11 +612,11 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             if not ffb and rank("Arcane Blast")>0 then
                 sp=sp+.12*int
                 local ab=spell(1239700,6,16.5)
-                if s.barrage then ab.barrage=barrage
-                elseif rank("Missile Barrage")>0 then
-                    local missiles=attack("Arcane Missiles",5*(174.6+.286*(sp+a[6])),16.5/pct("Missile Barrage"),0,2.5,true)
-                    missiles.bonus=.5
+                if not s.barrage and barrage>0 then
+                    s.barrage=attack("Arcane Missiles",5*(174.6+.286*(sp+a[6])),181,0,2.5,true)
+                    s.barrage.opener=181
                 end
+                if s.barrage then ab.barrage=barrage end
             end
             if hybrid and rank("Arcane Wrath")>0 then wrath() end
             if chest then s.restore=s.restore+(chest.mana or 0) end
@@ -634,6 +647,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             else
                 -- Rank 11 burns for 14 every two seconds over eight seconds.
                 local ball=attack("Fireball",451+sp+a[7],0,395,3.5+talentValue("Accelerant")/1000,true)
+                if s.barrage then ball.barrage=barrage/2 end
                 ball.burn,ball.interval=14*s.magicTaken,2
                 s.ball=ball
             end
@@ -754,6 +768,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             local coil=spell(17926,11,120)
             coil.amount=coil.amount*mult
             local channel=spell(1316697,11,0)
+            -- Forever rolls a 100–250 ms delay after a full or clipped channel.
+            channel.clipMin,channel.clipRange=.100,.150
             channel.coil=coil
             channel.dots,channel.siphon=dots,pct("Soul Siphon")
             s.wrack=channel
@@ -866,12 +882,6 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     elseif model=="Elemental" then
         -- Replace the utility totems once and Searing twice; Mana Tide replaces Mana Spring.
         s.start=s.start-(225+250+2*100+2*170)*(1+pct("Totemic Focus")+(s.totemDiscount or 0))
-        for i=13,14 do
-            local trinket=casterItem(i)
-            if trinket and trinket.prism then
-                passive("Prism of Duality",trinket.prism*(c.family==19 and 3 or 1),60/trinket.ppm,true)
-            end
-        end
         local totem=ranks[10436][5]
         passive("Searing Totem",(totem[1]+totem[2]*(sp+a[7]))*(1+pct("Call of Flame")),2.2,true).bonus=.5+.1*rank("Elemental Fury")
         local cast=talentValue("Elemental Alacrity")/1000
@@ -980,7 +990,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         -- Main-hand damage procs also roll on landed Holy Strikes.
         -- The generic gear action already covers the ordinary swing rate.
         for _,p in ipairs(s.procs) do
-            if p.weapon and p.ppm>0 and p.damage>0 and p.icd==0 then
+            if p.weapon and p.ppm>0 and p.damage>0 and p.icd==0 and p.id~=278665 and not ns.LandedSpellProcs[p.id] then
                 for i,name in ipairs(s.sources) do
                     if name=="Gear procs" then
                         local bonus=p.damage*p.ppm/60*speed*strikeRate
@@ -1105,25 +1115,32 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             if not prot then d.untilTime,d.stanceCap,d.crit=144,retained,max(0,d.crit-.03) end
         end
         if prot then
+            -- Thunder Clap rolls spell hit and crit despite physical damage
+            -- (EV-0055). At a 20s refresh its 30s slow covers a missed
+            -- application for half an interval if the previous cast landed.
+            local uptime=(1-resist)*(1+.5*resist)
+            local incoming=max(enemySwing,2/(1-uptime*(1-1/1.2)))
             -- Shield Block and shouts consume rage outside our damaging casts.
             s.regen=s.regen-(shield and 10/5 or 0)-10/30-10/120
             -- Revenge has priority over Shield Slam. Without Shield Block,
             -- wait for a dodge or parry plus half the five-second cooldown.
             local avoid=.05+pct("Deflection")+agi*.0005+.0008*(a[22]+talentValue("Anticipation")-15)+itemAvoid
-            local interval=shield and 5 or 2.5+enemySwing/avoid
+            local interval=shield and 5 or 2.5+incoming/avoid
             local revenge=ranks[c.bookRevenge and 25288 or 11601][5]
             attack("Revenge",(revenge[1]+(s.revengeBonus or 0)+revenge[4]*ap)*(1+pct("Improved Revenge")),interval,5)
             if shield and rank("Shield Slam")>0 then
                 local block=floor(a[24]+max(0,str*.05-1))
                 attack("Shield Slam",ranks[23925][6][1]+2*block,6,20)
             end
-            attack("Thunder Clap",103+.07*ap,20,20+talentValue("Improved Thunder Clap")/10)
+            local clap=attack("Thunder Clap",103+.07*ap,20,20+talentValue("Improved Thunder Clap")/10)
+            clap.miss,clap.crit,clap.bonus=resist,spellCrit,.5
             -- The off-hand timer gates Rend. Dual wield also enables the
             -- fallback Sunder cast whenever no higher priority action is ready.
             if dual then rend() end
             attack("Sunder Armor",0,dual and 0 or 7,15).miss=0
             if not dual and (shield or rank("Shield Slam")==0) then rend() end
-            passive("Retaliation",swing,enemySwing/hitTaken).untilTime=15
+            local counter=passive("Retaliation",swing,incoming/hitTaken)
+            counter.opener,counter.untilTime=incoming,15
         else
             -- Fury APL. Fill the five Sunder stacks before spending on
             -- damage and leave the aura alone until it expires.
@@ -1155,7 +1172,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 local cast=r.cast+talentValue("Improved Slam")/1000
                 local d=attack("Slam",swing+r.bonus,r.cd+talentValue("Improved Slam",3)/1000,r.cost,cast)
                 d.lock=(r.cast+talentValue("Improved Slam",2)/1000)/haste
-                d.untilTime,d.afterSwing=144,not improved
+                if not improved then d.untilTime,d.afterSwing=144,true end
             end
             if arms and rank("Improved Slam")>0 then slam(true) end
             if arms and rank("Mortal Strike")>0 then attack("Mortal Strike",normalized+ranks[21553][6][1],6,30) end
@@ -1212,7 +1229,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             if d.amount>0 and not d.dot and name~="Gear procs" then
                 -- Gift of Arthas is applied before armor in spell_result.go.
                 d.amount=d.amount+raid("arthas",8)*(class=="ROGUE" and physical or 1)
-                if name~="Off hand" and name~="Windfury" then d.wind=wf end
+                if name~="Off hand" and name~="Windfury" and name~="Thunder Clap" then d.wind=wf end
             end
         end
         if wf then
@@ -1284,6 +1301,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         if damage then
             local aegis=secondary.id==7726
             local name=aegis and "Scarlet Retribution" or "Force Reactive Disk"
+            if secondary.id==286982 then
+                name="Unearthed Barrier"
+                if s.areas and s.areas[5] then damage=damage*2 end
+            end
             if aegis then ns.DamageIcons[name]=1293539 end
             local proc=passive(name,damage,1/(s.blockRate or .2),true)
             if aegis then proc.miss,proc.crit=0,0 end
@@ -1324,6 +1345,22 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             elseif name=="Auto Shot" or name=="Aimed Shot" or name=="Multi-Shot" or name=="Arcane Shot" or name=="Serpent Sting" or name=="Sniper Shot" then
                 d.miss=max(0,d.miss-a[64]/100)
                 if d.crit>0 then d.crit=d.crit+a[65]/100 end
+            end
+        end
+        if s.buriza then
+            -- EV-0314. A single target takes only the first spike. Its
+            -- spell hit table uses ranged hit and ranged crit.
+            local p=s.buriza
+            local land=min(1,.83+hit+(a[52]+a[64])/100)
+            local spike=p.damage*p.ppm*speed/60*land*(1+.5*s.actions[1].crit)
+            local index=#s.sources+1
+            s.sources[index]="Buriza-Do Spike"
+            for i,d in ipairs(s.actions) do
+                local name=s.sources[i]
+                if name=="Auto Shot" or name=="Aimed Shot" or name=="Multi-Shot" or name=="Arcane Shot"
+                    or name=="Serpent Sting" or name=="Sniper Shot" or name=="Summon Hawk" then
+                    d.weaponDamage,d.weaponIndex=spike,index
+                end
             end
         end
         if s.mainEnchant or s.fatalMain then
@@ -1425,6 +1462,28 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         end
     end
     ns.EquipmentActions(s,c)
+    if s.spellProcs and not hunter then
+        -- EV-0321 and EV-0328. Price one roll per landed cast including
+        -- DoT applications. Leech is estimated at its full tick duration.
+        local index=#s.sources+1
+        s.sources[index]=#s.spellProcs==1 and ns.LandedSpellProcs[s.spellProcs[1].id] or "Spell effects"
+        for i,d in ipairs(s.actions) do
+            local name=s.sources[i]
+            if d.magic and not d.passive and d.amount>0 and d~=s.wrack
+                and name~="Mind Flay" and name~="Consecration" then
+                -- Each missile is a separate cast, unlike a channel pulse.
+                local casts=name=="Arcane Missiles" and 5 or 1
+                local amount=0
+                for _,p in ipairs(s.spellProcs) do
+                    local chance=p.ppm>0 and min(1,p.ppm*max(1.5,d.cast/casts)/60) or p.chance
+                    local factor=p.duration>0 and 1 or (1-resist)*(1+.5*spellCrit)
+                    amount=amount+p.damage*chance*factor*casts
+                end
+                d.weaponDamage,d.weaponIndex=amount,index
+            end
+        end
+    end
+    if s.poker or s.eye or s.thorn then ns.PrepareHitEffects(s,hunter,resist,spellCrit) end
     if s.brandMax then ns.DemonBrandSource(s) end
     return ns.PrepareActions(s,180)
 end
@@ -1625,6 +1684,7 @@ function ns.DamageFight(s,seed,totals)
     if s.lance then s.lance.cooldown=0 end
     local lacerations=s.lacerations
     if lacerations then ns.ResetLacerations(lacerations,seed) end
+    if s.poker then s.poker.seed,s.poker.stacks,s.poker.expires=seed*69621%M,0,0 end
     local cold,tea=s.coldBlood,s.thistleTea
     if s.mark then
         s.mark.expires,s.garrote.bleedStart=0,nil
@@ -1660,6 +1720,7 @@ function ns.DamageFight(s,seed,totals)
         end
     end
     if w then
+        w.clipSeed=seed*40699%M
         w.seed,w.proc,w.chance=seed*48271%M,seed*69621%M,(s.nightfall or 0)*M
         w.trance,w.vulnerable,w.begin,w.finish,w.nextTick=0,0,0,0,181
         for i=1,#w.dots do
@@ -1834,7 +1895,7 @@ function ns.DamageFight(s,seed,totals)
                         end
                         if s.fury then
                             if d.afterSwing and ready>actions[1].ready-actions[1].cd+.55 then ready=181 end
-                            if d.afterSwing~=nil and ready>=144 then ready=181 end
+                            if d.afterSwing and ready>=d.untilTime then ready=181 end
                             -- Choose on the affordable cast time. The Windfury
                             -- filler cannot delay Whirlwind or Bloodthirst.
                             if d.waitFor and (ready>=144 or ready+1.5>min(d.waitFor.ready,s.bloodthirst.ready)) then ready=181 end
@@ -2010,6 +2071,11 @@ function ns.DamageFight(s,seed,totals)
                 end
                 seed=seed*16807%M
                 local roll=seed/M
+                -- EV-0330: a completed bolt rolls Missile Barrage even on a miss.
+                if d.barrage and time<=d.lastCast then
+                    scorchSeed=scorchSeed*48271%M
+                    if scorchSeed<d.barrage*M then s.barrage.ready=time+d.cast end
+                end
                 if d.dodgeAt and roll>=d.dodgeAt and roll<d.miss then overpowerEnd=time+5 end
                 if f and not d.passive then
                     local at=time+d.cast
@@ -2030,6 +2096,7 @@ function ns.DamageFight(s,seed,totals)
                             d.ready=d.expires
                             if d.amplify and not amplified then d.amp,amplified=1.5,true end
                         end
+                        if d.dot and d.weaponDamage then landed=0 end
                         if not d.dot then
                             landed=d.amount
                             if d.dark and at<f.shadowEnd then landed=landed*(1+f.shadow)
@@ -2060,11 +2127,13 @@ function ns.DamageFight(s,seed,totals)
                             length=min(length,max(2,math.ceil(w.dots[i].expires-time)))
                         end
                         w.begin,w.finish,w.nextTick=time,time+length,time+1
-                        gcd=w.finish
+                        w.clipSeed=w.clipSeed*48271%M
+                        gcd=w.finish+w.clipMin+w.clipRange*w.clipSeed/M
                     else
                         local at=time+d.cast
                         d.applied,d.expires,d.ready=at,at+d.dot,at+d.dot
                         d.nextTick,d.half,d.amp=at+d.step,true,1
+                        if d.weaponDamage and at<=duration then landed=0 end
                         if d.amplify and not amplified then d.amp,amplified=1.5,true end
                     end
                 elseif roll>=d.miss and (instant or time<=d.lastCast) then
@@ -2107,7 +2176,7 @@ function ns.DamageFight(s,seed,totals)
                             amount=amount*d.direct
                             sum=sum+periodic
                             if totals then totals[index]=(totals[index] or 0)+periodic/duration end
-                        elseif d.dot then amount=amount*min(1,(duration-time-d.cast)/d.dot) end
+                        elseif d.dot and not d.rakeTick then amount=amount*min(1,(duration-time-d.cast)/d.dot) end
                     end
                     if d.biteEnergy then
                         amount=amount*(1+power*d.biteEnergy)
@@ -2128,10 +2197,6 @@ function ns.DamageFight(s,seed,totals)
                         if critical then combustion=combustion-1 end
                     end
                     if cold and d.finisher and combo>=cold then critical,cold=true,nil end
-                    if d.barrage then
-                        scorchSeed=scorchSeed*48271%M
-                        if scorchSeed<d.barrage*M then s.barrage.ready=time+d.cast end
-                    end
                     if d.lance then
                         -- Approximate queuing Lance on the last Fingers of Frost
                         -- charge with one opportunity per landed Frostbolt proc.
@@ -2243,6 +2308,24 @@ function ns.DamageFight(s,seed,totals)
             end
             if s.ravager and d==s.ravager.tick then ns.AdvanceRavager(s.ravager) end
             if landed then
+                if d.hitEffects and landed>0 then
+                    local extra=d.hitEffects
+                    if d.poker then extra=extra+ns.Torture(d.poker,time) end
+                    sum=sum+extra
+                    if totals then totals[s.hitIndex]=(totals[s.hitIndex] or 0)+extra/duration end
+                end
+                if d.weaponDamage then
+                    sum=sum+d.weaponDamage
+                    if totals then totals[d.weaponIndex]=(totals[d.weaponIndex] or 0)+d.weaponDamage/duration end
+                end
+                if d.rakeTick then
+                    d.applied,d.tickDamage=time,landed*d.rakeTick
+                    landed=landed-d.tickDamage*max(0,3-floor((duration-time)/3))
+                elseif d.rake and landed>0 then
+                    local extra=ns.ExtendRake(d.rake,time,duration)
+                    sum=sum+extra
+                    if totals then totals[d.rake.index]=(totals[d.rake.index] or 0)+extra/duration end
+                end
                 if d.ravager then
                     local finish=ns.StartRavager(d.ravager,time)
                     if finish then gcd=max(gcd,finish) end

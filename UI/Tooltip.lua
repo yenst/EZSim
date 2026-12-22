@@ -20,10 +20,11 @@ end
 
 function ns.QuickFinish(result,err)
     ns.quick=false
-    if err then print("EZSim – "..err) return end
-    if GameTooltip:IsShown() then
+    if err then print("EZSim – "..tostring(err):gsub("^.-:%d+: ","")) return end
+    local best=result and result.rows and result.rows[1]
+    if best and GameTooltip:IsShown() then
         local _,link=GameTooltip:GetItem()
-        if link==result.rows[1].link then display(GameTooltip) end
+        if link==best.link then display(GameTooltip) end
     end
 end
 

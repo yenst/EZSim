@@ -4,7 +4,7 @@
 
 An experimental, on-demand level 60 DPS and gear simulator on WoW Forever (interface 16001). Runs locally in Lua 5.1.
 
-**Level 60 accuracy** — We check the 5% total DPS target against 42 WoWSims reference profiles, 258 tier builds and 2,464 single-item swaps. The profiles include eight Retribution cases and separate self and raid runs for SM/Ruin, Wrack, Destruction and both Demonic Brand Warlock builds. The swap sample uses SM/Ruin for Warlocks. The 95% interval describes random sampling noise only. Model errors can be larger.
+**Level 60 accuracy** — We check the 5% total DPS target against 40 distinct WoWSims reference profiles, 258 tier builds and 2,464 single-item swaps. The profiles include eight Retribution cases and separate self and raid runs for Wrack, Destruction and both Demonic Brand Warlock builds. The swap sample uses Wrack for Warlocks. SM/Ruin remains available for older profiles and has separate mechanics tests. The 95% interval describes random sampling noise only. Model errors can be larger.
 
 Live sims and profile saves require level 60. On an alt, choose a saved level 60 profile to compare gear. Older low-level profiles remain in saved data and are hidden from the picker.
 
@@ -50,8 +50,8 @@ The [live Rotation tabs](https://www.wowsims.com/forever/) separate saved rotati
 | Retribution | Simple, Default, Unsealed Wrath SoR/SoF, Holy Shock | Auto follows talents. Holy Shock and the Righteousness/Fury twist require their respective talents. |
 | Protection Paladin, DPS Priest, Elemental, Enhancement | Default for each | One priority per model. Shadow Word: Pain precedes Devouring Plague. |
 | Rogue | Configurable, Direct APL | See the build settings above, including the Backstab variant. |
-| Warlock | Demo (Fire Brand), Demo (Shadow Brand), Destro, SM/Ruin, Aff (Wrack) | Auto follows talents. Overrides also select the matching demon and weapon stone. |
-| DPS Warrior | Simple, Fury, Fury 2H, Arms | Heroic Strike uses 40, 70 or 80 rage before execute for Fury, Fury 2H or Arms. Arms prioritizes Mortal Strike over Execute. Slam uses an estimated post-swing window. |
+| Warlock | Demo (Fire Brand), Demo (Shadow Brand), Destro, SM/Ruin (legacy), Aff (Wrack) | Auto follows talents. Overrides also select the matching demon and weapon stone. |
+| DPS Warrior | Simple, Fury, Fury 2H, Arms | Heroic Strike uses 40, 70 or 80 rage before execute for Fury, Fury 2H or Arms. Arms keeps Improved Slam ahead of Mortal Strike and Execute. Untalented Slam uses an estimated post-swing window before Execute. |
 | Protection Warrior | Generic | One simplified priority |
 
 On Auto, Warlocks with Incinerate and no Wrack use the Destruction rotation and Major Firestone. The model assumes a Soul Fire precast, a Succubus and enough shards for the fight. Warlocks with Wrack channel between DoT refreshes. The model assumes an Imp sacrifice when the Wrack build has Demonic Sacrifice. It uses a stationary target and averages Orc Blood Fury for Wrack. Drain channels and arbitrary custom rotations remain outside the model.
@@ -169,9 +169,9 @@ lua5.1 tools/swaps.lua "$out/swaps.tsv" --strict
 
 The source report compares 500 Lua fights per unbuffed model with the Go trace. It groups ranks by spell name and splits weapon hands. Differences are in DPS. Check both models’ grouping before interpreting a zero. For example, Lua includes Ignite in fire spell damage and groups several item procs together. The report is diagnostic and does not change addon behavior.
 
-The frozen sample contains the original 160 swaps per model and 16 more per model drawn after the item catalog expanded. Each swaps one item into the first eligible slot of an unbuffed profile, with no new enchant. The strict check runs 500 Lua fights per item against 200 Go fights and also reports the first 100 Lua fights. Without `--strict`, the tool runs only 100 fights. Run without `--inputs` to draw a new sample of 160 per model. The addon package excludes these fixtures.
+The frozen sample contains 176 swaps per model. The Wrack build uses a two-handed staff, so seven incompatible off-hand swaps were replaced with evenly spaced eligible items from the new sample. Each swaps one item into the first eligible slot of an unbuffed profile, with no new enchant. The strict check runs 500 Lua fights per item against 200 Go fights and also reports the first 100 Lua fights. Without `--strict`, the tool runs only 100 fights. Run without `--inputs` to draw a new sample of 160 per model. The addon package excludes these fixtures.
 
-CI requires every 500-fight swap estimate to land within 5% of Go total DPS. Both sample sizes must agree with Go on the direction of every change of at least 2%. The shorter run can exceed 5% on individual items, including Retribution weapon 15221. In the 2,464 swaps, 635 changed DPS by at least 5%, including 39 upgrades. A few swaps around 1% still point the wrong way. These examples guided development, so passing the checks cannot establish accuracy for unseen builds. The Cat raid fixture uses the empty Go consumable list. The Protection Paladin raid fixture matches the Go Dark Rune selection. The in-game consumable preset also includes flasks, food and elixirs.
+CI requires every 500-fight swap estimate to land within 5% of Go total DPS. Both sample sizes must agree with Go on the direction of every change of at least 2%. The shorter run can exceed 5% on individual items, including Retribution weapon 15221. In the 2,464 swaps, 644 changed DPS by at least 5%, including 37 upgrades. A few swaps around 1% still point the wrong way. These examples guided development, so passing the checks cannot establish accuracy for unseen builds. The Cat raid fixture uses the empty Go consumable list. The Protection Paladin raid fixture matches the Go Dark Rune selection. The in-game consumable preset also includes flasks, food and elixirs.
 
 The set comparison uses 258 progressive gear changes across 36 sets. Run `lua5.1 tools/sets.lua tests/sets.tsv --all` for individual results. The isolated check keeps item stats fixed and removes just the newly reached bonus in each engine. It divides the difference between the two gains by Go DPS before the bonus. Small gains can still have the wrong sign. See tools/sets.lua for fixture regeneration instructions.
 

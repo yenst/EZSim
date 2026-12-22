@@ -80,7 +80,12 @@ function ns.Prepare(s)
         p.ramp=ns.APRamps[p.id]
         local chance=min(1,p.ppm>0 and p.ppm*s.speed/60 or p.chance)
         if p.cd==0 and chance>0 then
-            if p.icd==0 and p.duration==0 and p.extra==0 then
+            if ns.LandedSpellProcs[p.id] then
+                -- Exorcism and Holy Shock use the 1.5 second PPM floor.
+                -- Hammer of Wrath uses the ranged special proc mask.
+                local rate=p.ppm>0 and p.ppm*1.5/60 or p.chance
+                s.spellGear=(s.spellGear or 0)+p.damage*rate
+            elseif p.icd==0 and p.duration==0 and p.extra==0 then
                 -- A flat proc with no cooldown or secondary effect is independent.
                 if ns.FatalWound[p.id] then
                     local wound=p.damage*chance*s.physical
@@ -352,7 +357,10 @@ function ns.Fight(s,seed,totals)
                         if mana>=s.shockCost then
                             mana=mana-s.shockCost
                             kind,fail,chance=10,resist,sc+s.shockCrit
-                            if time>=favor then chance,favor=1,time+120 end
+                            if time>=favor and mana>=s.favorCost then
+                                mana=mana-s.favorCost
+                                chance,favor=1,time+120
+                            end
                         end
                         damage=(shockBase+coefficient*sp)*holy+coefficient*jotc
                     elseif time>=exo then
@@ -389,6 +397,9 @@ function ns.Fight(s,seed,totals)
                             crits=1
                         end
                         d[kind]=d[kind]+damage
+                        if kind>=9 and s.spellGear then
+                            d[12]=d[12]+s.spellGear*(1-resist)*(1+.5*sc)
+                        end
                         racialHits=1
                         if kind==6 or (kind==5 and seal==3) then weaponHits,equipHits=1,1 end
                     end

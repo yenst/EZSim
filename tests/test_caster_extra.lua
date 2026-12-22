@@ -185,3 +185,29 @@ equal(periodicAt(12,0),750)
 -- First roll misses, the retry at 1.5s lands and ticks five times.
 equal(periodicAt(12,.01),625)
 print("Balance periodic crits, retries, talent masks and Innervate cost passed")
+
+-- EV-0330: a missed bolt still rolls for Missile Barrage on cast completion.
+mage.rotation="fire"
+mage.talents={["Arcane Blast"]=1,["Missile Barrage"]=2}
+local proc=ns.Build(mage)
+local bolts={}
+for i,name in ipairs(proc.sources) do bolts[name]=proc.actions[i] end
+equal(bolts["Arcane Blast"].barrage,.4)
+equal(bolts.Fireball.barrage,.2)
+assert(not bolts.Scorch.barrage and not bolts["Fire Blast"].barrage)
+bolts["Arcane Blast"].miss=1
+bolts.Fireball.miss=1
+proc.barrage.miss=0
+local hits={}
+local replay=ns.Fight(proc,42,hits)
+assert((hits[proc.barrage.index] or 0)>0)
+ns.Fight(proc,43)
+equal(ns.Fight(proc,42),replay)
+print("Missile Barrage cast completion and paired replay passed")
+
+-- Cat Familiar stacks with the Mage's own Arcane Intellect (EV-0329).
+mage.consumables={}
+local before=ns.Build(mage).pool
+mage.consumables[277493]=true
+equal(ns.Build(mage).pool-before,12*15)
+print("Mage familiar Intellect stacking passed")

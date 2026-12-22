@@ -1,5 +1,5 @@
 local ns=dofile("tests/load.lua")
-for _,name in ipairs({"builds","demo_fire_build","destruction_build","wrack_build"}) do
+for _,name in ipairs({"builds","demo_fire_build","destruction_build"}) do
     assert(loadfile("tests/"..name..".lua"))("EZSim",ns)
 end
 local function prepare(c)
@@ -48,5 +48,5 @@ assert(ns.ConsumeModel(demo)=="Destruction")
 assert(check(demo,"smRuin","smRuin")["Shadow Bolt"])
 assert(check(demo,"wrack","demoFire").Firebolt)
 assert(check(prepare(ns.DestructionBuild),"destro","destro").Incinerate)
-assert(check(prepare(ns.WrackBuild),"wrack","wrack").Wrack)
+assert(check(prepare(ns.Builds.Warlock),"wrack","wrack").Wrack)
 print("Mage and Warlock rotation overrides, talent fallback, totals and replay passed")

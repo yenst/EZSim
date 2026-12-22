@@ -21,6 +21,7 @@ assert(arms.White.threshold==80 and st.executeQueue==math.huge)
 assert(not arms.Bloodthirst and not arms["Mortal Strike"] and arms.Slam.afterSwing)
 w.talents["Mortal Strike"],w.talents["Improved Slam"],w.talents.Bloodthirst=1,2,nil
 arms=warrior("arms",10626)
+assert(not arms.Slam.untilTime and not arms.Slam.afterSwing) -- Improved Slam stays available during Execute.
 assert(arms.Slam.cd==10 and arms.Slam.index<arms["Mortal Strike"].index)
 assert(arms["Mortal Strike"].index<arms.Execute.index)
 

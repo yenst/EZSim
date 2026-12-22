@@ -1,5 +1,6 @@
 local ns=dofile("tests/load.lua")
 assert(loadfile("tests/builds.lua"))("EZSim",ns)
+assert(loadfile("tests/legacy_builds.lua"))("EZSim",ns)
 local function kit(name)
     local c=ns.Builds[name]
     c.preset,c.consumables,c.areas="self",false,{}

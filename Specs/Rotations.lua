@@ -159,6 +159,7 @@ function ns.CatRotation(s,c,attack,swing,ap,physical,talent)
         local value=rake.base+3*rake.extra+4*rake.apCoef*ap
         local d=attack("Rake",value/physical*tear*genesis*(1+talent("Savage Fury")/100),9,rake.cost-ferocity)
         d.combo,d.dot,d.missRefund=1,9,.8*d.cost
+        d.rakeTick=(rake.extra+rake.apCoef*ap)/value
     end
     if (c.talents["Shifting Power"] or 0)>0 then s.shift=ns.Ranks[1322605][5][1] end
     if bite then

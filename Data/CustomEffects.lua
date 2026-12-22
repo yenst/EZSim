@@ -129,6 +129,7 @@ for _,item in ipairs({
     {id=250343,name="Elixir of Nature Power",stats={[10]=40}},
     {id=250337,name="Elixir of the Owl",stats={[3]=25}},
     {id=250338,name="Elixir of Sages",stats={[13]=25}},
+    {id=277493,name="Scroll of Cat Familiar",stats={[3]=12}}, -- EV-0329, stacks with Arcane Intellect
     {id=250348,name="Elixir of the Whale",stats={[13]=25}},
     {id=13935,name="Baked Salmon",stats={[5]=28}},
     {id=20750,name="Wizard Oil",stats={[5]=24}},
@@ -155,7 +156,7 @@ local menus={
     Enhancement={13444,12662,13512,250067,12451,12460,8410,13452,250341,250343,13454,9264,6373},
     Elemental={250937,13444,12662,13512,13935,20750,8423,250343,6373,13454,250338,250341},
     Balance={250937,13444,12662,13512,13933,20750,8423,13454,250343,250337,250341},
-    Mage={13444,13512,13935,20750,13454,250348,250341,6373},
+    Mage={13444,13512,13935,20750,13454,250348,250341,6373,277493},
     ["DPS Priest"]={250937,13444,12662,13512,13935,20750,8423,9264,13454,250341,250337},
     Warlock={250937,13444,12662,13512,13935,20750,13603,250341,13454,250337,9264,6373},
     Protection={12662,13512,13933,12451,13454,21546,250341,13452},
@@ -316,7 +317,6 @@ ns.CasterEffects={
     [22589]={spellCrit=.02}, -- Atiesh (mage), party aura includes wearer
     [19959]={arcaneCrit=.05,arcaneBonus=.50,duration=20,cooldown=180}, -- Hazza'rah's Charm of Magic
     [17780]={manaPerProc=104,ppm=1.8}, -- Engulfing Shadows, spell 27860
-    [278304]={prism=154,ppm=2.8}, -- Prism of Duality
     [14152]={mana=500}, -- Robe of the Archmage
     [13937]={intellect=20}, -- Headmaster's Charge
     [272430]={swarmSeconds=2}, -- Increased Insect Swarm Duration
@@ -582,11 +582,11 @@ ns.MagicProc[7747]=true -- Vile Protector is Shadow. Maw of Min'loth is physical
 -- Below-cutoff weapon procs and Red Whelp Gloves require melee attacks.
 -- Serpentbane is an on-use, and Holy Might has a broader trigger mask.
 ns.MeleeOnlyProc={[274603]=true}
-for _,id in ipairs({870,899,1982,3336,3822,4449,5752,6831,7284,10761,10772,
+for _,id in ipairs({1482,3194,6681,6909,273841,870,899,1982,3336,3822,4449,5752,6831,7284,10761,10772,
     13051,13054,274484,274952,274963,279895,282703,285102,286650,287005}) do
     ns.MeleeOnlyProc[id]=true
 end
-for _,id in ipairs({867,870,899,1982,3822,4449,5752,6831,7284,10761,13051,
+for _,id in ipairs({1482,3194,6909,273841,867,870,899,1982,3822,4449,5752,6831,7284,10761,13051,
     274609,274963,279895,285102,286650}) do
     ns.MagicProc[id]=true
 end
@@ -599,6 +599,26 @@ ns.EquipmentEffects[7717]={ravager=true,ppm=1,duration=9,interval=3,bonus=5}
 -- Faerie Fire 13752 refreshes one target debuff, even with two weapons.
 ns.EquipmentEffects[869]={armorDebuff=ns.Procs[869][1]}
 ns.Custom[869]={} -- handled before the generic and Ret stat paths split
+
+-- EV-0136. Both Hydra strikes accompany the four poison ticks.
+ns.Custom[6909]={{0,2,0,12,0,{[20]=50},42+14+4*7}}
+-- EV-0328. Sear's guaranteed trigger has no chance field in db.json.
+ns.Custom[273003]={{1,0,.01,0,0,{},7}}
+-- EV-0297. Each school has the same mean damage against a single target.
+ns.Custom[278304]={{0,2.6,0,0,0,{},154}}
+ns.Conditions[278304]={proc={{damage=3,families={[19]=1}}}}
+ns.LandedSpellProcs={[5028]="Holy Smite",[17780]="Engulfing Shadows",
+    [273003]="Sear",[9419]="Firebolt",[10844]="Spire of Hakkar",[274647]="Farraki Kris",
+    [278229]="Soulrip",[278304]="Prism of Duality"}
+for id in pairs(ns.LandedSpellProcs) do ns.MagicProc[id]=true end
+ns.MagicProc[278957],ns.MagicProc[278665]=true,true
+-- EV-0322 and EV-0226. The second Thorncurse hit damages the wearer.
+ns.Custom[273840]={{1,0,0,0,0,{},2}}
+ns.Custom[274159]={{1,0,0,0,0,{},2}}
+ns.MagicProc[273840],ns.MagicProc[274159]=true,true
+ns.EquipmentEffects[273293]={block=6}
+ns.BlockDamage[286982]=22
+ns.EquipmentEffects[7682]={poker=true,base=1,perStack=1,cap=10,duration=10}
 -- Rune of Metamorphosis (23724), used at pull, five-minute cooldown.
 ns.EquipmentEffects[19340]={freeShift=20}
 -- The Green Tower has both a permanent Nature shield (1325228) and

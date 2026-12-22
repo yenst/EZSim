@@ -1,4 +1,45 @@
 local _,ns=...
+
+-- EV-0226 and EV-0322. Distinguish real strikes from scheduled item
+-- damage and pets. Shank rolls Torture only for a main-hand Poker.
+function ns.PrepareHitEffects(s,hunter,resist,crit)
+    s.hitIndex=#s.sources+1
+    s.sources[s.hitIndex]="On-hit effects"
+    local factor=(1-resist)*(1+.5*crit)
+    if s.poker then
+        s.poker.hit=(1-resist)*2147483647
+        s.poker.scale=s.magicTaken
+    end
+    for i,d in ipairs(s.actions) do
+        local name=s.sources[i]
+        local melee=d.offhand~=nil or hunter and (name=="Melee" or name=="Windfury" or name=="Raptor Strike"
+            or d.hunterMelee and not d.magic)
+        local direct=not d.passive and not d.dot and d.amount>0 and d~=s.wrack
+            and name~="Mind Flay" and name~="Consecration" and name~="Summon Hawk"
+        if melee or s.eye and (direct or name=="Auto Shot") then
+            local hits=d.doubleStack and 2 or name=="Arcane Missiles" and 5 or 1
+            local eye=s.eye and not d.dot and s.eye or 0
+            local thorn=melee and s.thorn or 0
+            if melee and s.poker then
+                local off=name=="Off hand"
+                if s.poker.off==off or d.doubleStack then d.poker=s.poker end
+            end
+            if d.poker or eye+thorn>0 then d.hitEffects=(eye+thorn)*hits*factor end
+        end
+    end
+end
+
+function ns.Torture(p,time)
+    p.seed=p.seed*48271%2147483647
+    if p.seed>=p.hit then return 0 end
+    if time>=p.expires then p.stacks=0 end
+    local v=p.values
+    local damage=v.base+v.perStack*p.stacks
+    p.stacks=math.min(v.cap,p.stacks+1)
+    p.expires=time+v.duration
+    return damage*p.scale
+end
+
 -- Convert summoned attacks into expected damage per activation, keeping
 -- the regular use timer or weapon trigger. No pet events in the fight loop.
 function ns.SpecialItem(s,c,a,id,slot,effects,omit)
@@ -92,6 +133,7 @@ end
 function ns.EquipmentBonus(s,c,a,id,slot)
     local v=ns.EquipmentEffects[id]
     if not v then return end
+    if v.poker then s.poker={off=slot==17,values=v} end
     local tank=c.model=="Protection" or c.model=="Prot Warrior" or c.model=="Feral Bear"
     if tank and v.dodgeUse then
         if v.charges then s.vigilant=v

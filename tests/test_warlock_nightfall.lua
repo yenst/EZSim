@@ -1,5 +1,6 @@
 local ns=dofile("tests/load.lua")
 assert(loadfile("tests/builds.lua"))("EZSim",ns)
+assert(loadfile("tests/legacy_builds.lua"))("EZSim",ns)
 local c=ns.Builds.Warlock
 c.preset,c.consumables,c.areas="self",false,{}
 for slot,g in pairs(c.gear) do c.gear[slot]=ns.Parse("item:"..g[1]..":"..g[2]) end

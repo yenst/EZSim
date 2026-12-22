@@ -24,7 +24,31 @@ for i=1,100 do
 end
 assert(delta>0,"Idol of the Dream must beat a caster-only idol on Cat")
 assert(check("Feral Cat",22397).Rake.cost==court.Rake.cost-2)
-assert(check("Feral Cat",278969,2).Rake.dot>check("Feral Cat",278969).Rake.dot)
+local demon=check("Feral Cat",278969,2)
+local normalCat,withIdol=check("Feral Cat",278969)
+assert(normalCat.Rake.dot==9 and normalCat.Shred.rake==normalCat.Rake)
+assert(demon.Rake.extension==3 and normalCat.Rake.extension==1)
+assert(not court.Shred.rake)
+local rake={dot=9,ready=9,applied=0,tickDamage=42,extension=3}
+assert(ns.ExtendRake(rake,1,180)==42 and rake.ready==10)
+assert(ns.ExtendRake(rake,3,180)==0 and rake.ready==12)
+assert(ns.ExtendRake(rake,12,180)==0 and rake.ready==12)
+rake.ready=9
+assert(ns.ExtendRake(rake,1,10)==42 and rake.ready==10)
+assert(ns.ExtendRake(rake,2,10)==-42 and rake.ready==11)
+local seed=123456
+local first=ns.Fight(withIdol,seed)
+assert(first==ns.Fight(withIdol,seed))
+-- In the first six seconds the opening Rake gets four landed Shreds or
+-- none. Only the original first two ticks fit before this fight ends.
+for _,d in ipairs(withIdol.actions) do d.miss,d.crit=0,0 end
+ns.PrepareActions(withIdol,6)
+local hits,misses={},{}
+ns.Fight(withIdol,seed,hits)
+assert(normalCat.Rake.ready>9)
+normalCat.Shred.miss=1
+ns.Fight(withIdol,seed,misses)
+assert(normalCat.Rake.ready==9 and hits[normalCat.Rake.index]==misses[normalCat.Rake.index])
 assert(check("Feral Bear",23198).Maul.cost==check("Feral Bear",278460).Maul.cost-2)
 assert(check("Balance",278460,1)["Insect Swarm"].dot>check("Balance",278460)["Insect Swarm"].dot)
 assert(check("Balance",249441).Wrath.cost<check("Balance",23197).Wrath.cost)

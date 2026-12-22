@@ -44,6 +44,11 @@ def attributes(record, values):
     return out
 
 
+def unit_attributes(record):
+    unit = record.get('unitStats', {})
+    return attributes(unit, unit.get('stats', []))
+
+
 def field(line,key):
     m = re.search(r'\b'+key+r': ([-.\d]+)',line)
     return float(m[1]) if m else 0
@@ -137,6 +142,9 @@ for cls,line in armor.items():
 # Preserve reviewed proc weapons, armor and Shaman quest rewards that
 # level 60 characters can still have equipped below the usual ilvl cutoff.
 low_ilvl_items = {
+    7682, 273293, 273840, 274159, 286982,  # EV-0322 and EV-0226
+    273003,  # Searing Dagger
+    1482, 3194, 6681, 6909, 273841,
     869, 1204, 5079, 7717,
     744, 4264, 7515, 7726, 7747, 9425, 10760, 274603, 274608,
     867, 870, 899, 1982, 3336, 3822, 4449, 5752, 6831, 7284, 9449,
@@ -166,7 +174,7 @@ for i in db['items']:
                   opt.get('weaponDamageMax',0),int(i.get('unique',False)),mask,i.get('rangedWeaponType',0)]
     for field_name,kind in [('mobTypeStats','mob'),('areaStats','area')]:
         for entry in opt.get(field_name,[]):
-            values = stats(entry.get('stats',{}))
+            values = unit_attributes(entry)
             if values:
                 for target in entry.get('mobTypes',[entry.get('areaType')]):
                     bonus_stats = conditional.setdefault(key,{}).setdefault(kind,{}).setdefault(target,{})
@@ -222,11 +230,11 @@ for key,row in items.items():
         row.extend((k,v))
     packed[key] = ','.join(map(str,row))
 emit('Packed',packed,'Data/Items.lua')
-emit('Suffixes',{x['id']:attributes(x,x['stats']) for x in db['randomSuffixes']})
+emit('Suffixes',{x['id']:unit_attributes(x) for x in db['randomSuffixes']})
 emit('SuffixPoints',{i['id']:i['scalingOptions']['0']['randPropPoints'] for i in db['items']
      if i['id'] in items and i.get('randomSuffixOptions') and i.get('scalingOptions',{}).get('0',{}).get('randPropPoints')})
 emit('EnchantDamage',{e['effectId']:e['weaponDamage'] for e in db['enchants'] if e.get('weaponDamage')})
-emit('Enchants',{e['effectId']:attributes(e,e.get('stats',[])) for e in db['enchants'] if attributes(e,e.get('stats',[]))})
+emit('Enchants',{e['effectId']:unit_attributes(e) for e in db['enchants'] if unit_attributes(e)})
 emit('Conditions',conditional)
 emit('Procs',procs)
 emit('OnUse',uses)
@@ -344,8 +352,7 @@ for model,folder,gear,talents in [
     ('Rogue','rogue/dps','muti/muti','00530320201-3200132202012321551'),
     ('Elemental','shaman/elemental','',''),
     ('Enhancement','shaman/enhancement','',''),
-    ('Warlock','warlock/dps','sm_ruin','2550002013520105--0550205003'),
-    ('Wrack','warlock/dps','aff_wrack',None),
+    ('Warlock','warlock/dps','aff_wrack',None),
     ('Destruction','warlock/dps','destro',None),
     ('DemoFire','warlock/dps','demo_fire_brand',None),
     ('DemoShadow','warlock/dps','demo_shadow_brand',None),
@@ -388,7 +395,7 @@ rogue_apl=json.loads((root/'ui/specs/rogue/dps/apls/default.apl.json').read_text
 slice_flag=next(v for v in rogue_apl['valueVariables'] if v['name']=='Use Slice and Dice')
 assert slice_flag['value']['const']['val']=='false', 'Review the Direct APL preset'
 builds['Rogue']['roguePreset']='direct'
-for variant in ('Wrack','Destruction','DemoFire','DemoShadow'):
+for variant in ('Destruction','DemoFire','DemoShadow'):
     profile=builds.pop(variant)
     profile['model']='Warlock'
     filename=re.sub(r'(?<!^)([A-Z])',r'_\1',variant).lower()

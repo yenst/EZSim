@@ -13,6 +13,8 @@ if arg[1]=="--inputs" then
     -- Replay the frozen sample even when the eligible catalog grows.
     for line in io.lines("tests/swaps.tsv") do
         local name,pos,id=line:match("^(.-)\t(%d+)\t(%d+)\t")
+        local main=ns.Builds[name].gear[16]
+        assert(pos~="16" or ns.Items[main.id][5]~=4,name.." off hand conflicts with two-handed weapon")
         print(name,pos,id,ns.Items[tonumber(id)][5])
     end
     return

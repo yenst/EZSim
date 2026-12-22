@@ -1,4 +1,14 @@
 local ns=dofile("tests/load.lua")
+-- Mana per cast in the Forever Holy Shock resource report (20216, 24239).
+local shock=ns.Profile(true,"self")
+local costs=ns.Build(shock)
+assert(costs.favorCost==60 and costs.hammerCost==255)
+shock.talents.Benediction=0
+shock.talents["Champion of the Light"]=5
+local instant=ns.Build(shock)
+assert(instant.favorCost==60 and instant.hammerCost==255)
+shock.talents["Holy Conduit"]=0
+assert(ns.Build(shock).hammerCost==425)
 local c=ns.Profile(false,"raid")
 local t=c.talents
 t.Conviction=0

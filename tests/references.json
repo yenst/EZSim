@@ -11,10 +11,6 @@
     "TestDestruction",
     "Gnome-destro-Destruction-destro"
   ],
-  "Wrack": [
-    "TestAfflictionWrack",
-    "Orc-aff_wrack-Wrack-aff_wrack"
-  ],
   "Balance": [
     "TestBalance",
     "NightElf-default-Standard-default"
@@ -56,8 +52,8 @@
     "Orc-default-Windfury-default"
   ],
   "Warlock": [
-    "TestAffliction",
-    "Human-sm_ruin-Affliction-sm_ruin"
+    "TestAfflictionWrack",
+    "Orc-aff_wrack-Wrack-aff_wrack"
   ],
   "DPS Warrior": [
     "TestDpsWarrior",

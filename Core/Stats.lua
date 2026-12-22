@@ -216,7 +216,11 @@ function ns.Build(c, slot, replacement, omit)
     s.chili = c.consumables and (type(c.consumables)~="table" or c.consumables[12217]) and (not ns.ChiliStats or omit~=ns.ChiliStats)
     s.fireOffset = a[5]+a[7]-s.sp
     s.judgeCost = 90.72*instant
-    s.groundCost,s.hammerCost,s.exoCost,s.shockCost = 565*holy,425*holy,345*holy,325*instant
+    -- Hammer receives Holy Conduit but not Benediction, even with Champion
+    -- of the Light. Divine Favor also keeps its full base cost.
+    s.hammerCost=425*(1-.2*(t["Holy Conduit"] or 0))
+    s.favorCost=60
+    s.groundCost,s.exoCost,s.shockCost = 565*holy,345*holy,325*instant
     s.hp = 1381+20+15*(sta-20)+a[29]
     -- Forever Human racial grants one point of physical and spell crit.
     local racialCrit=race=="Human" and .01 or 0
@@ -236,7 +240,7 @@ function ns.Build(c, slot, replacement, omit)
     s.shockCrit = libram==279248 and .06 or 0
     s.damageMult = libram==249397 and mob==8 and 1.01 or 1
     if s.costFactor then
-        for _,key in ipairs({"sealCost","judgeCost","groundCost","hammerCost","exoCost","shockCost"}) do
+        for _,key in ipairs({"sealCost","judgeCost","groundCost","hammerCost","exoCost","shockCost","favorCost"}) do
             s[key]=s[key]*s.costFactor
         end
     end

@@ -1,8 +1,6 @@
 -- Report the same per-source totals as the addon for the unbuffed fixtures.
 local ns=dofile("tests/load.lua")
 assert(loadfile("tests/builds.lua"))("EZSim",ns)
-assert(loadfile("tests/wrack_build.lua"))("EZSim",ns)
-ns.Builds.Wrack=ns.WrackBuild
 assert(loadfile("tests/destruction_build.lua"))("EZSim",ns)
 ns.Builds.Destruction=ns.DestructionBuild
 assert(loadfile("tests/demo_fire_build.lua"))("EZSim",ns)
