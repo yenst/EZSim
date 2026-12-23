@@ -45,3 +45,25 @@ ns.Fight(s,42,active)
 assert(active[swift] and active[swift]>0)
 assert(active[swift]*180<=s.actions[swift].amount*2+.00001)
 print("Swift Judgement requires an active seal and resumes on recast")
+
+c=p
+local oldPool=ns.Build(c).pool
+c.talents["Divine Intellect"]=5
+assert(ns.Build(c).pool>oldPool)
+local ground=actions().Consecration.amount
+c.talents["Champion of the Light"]=3
+assert(actions().Consecration.amount>ground)
+
+c=ns.Builds["Feral Bear"]
+c.preset,c.consumables,c.areas="self",false,{}
+for i,g in pairs(c.gear) do c.gear[i]=ns.Parse("item:"..g[1]..":"..g[2]) end
+c.talents.Lacerate=nil
+c.gear[18]=nil -- remove the idol's independent Swipe and Maul discount
+local trained=actions()
+assert(trained["Primal Bite"].cost==15 and trained.Swipe.cost==15 and trained.Maul.cost==10)
+c.talents.Ferocity,c.talents["Savage Fury"]=nil,nil
+local plain=actions()
+assert(plain["Primal Bite"].cost==20 and plain.Swipe.cost==20 and plain.Maul.cost==15)
+assert(plain["Primal Bite"].amount==trained["Primal Bite"].amount)
+assert(math.abs(trained.Swipe.amount/plain.Swipe.amount-1.1)<1e-8)
+print("Protection Intellect scaling and Bear ability talent masks passed")

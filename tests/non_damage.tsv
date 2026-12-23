@@ -1,12 +1,12 @@
-262e1ca1ebcdb3a54d3c3b2c10f4478accab5def
+4286fefb720f6126b3967cee764faec8e0b747af
 enchant	2613	sim/common/classic/enchants.go:15	Threat
 enchant	2621	sim/common/classic/enchants.go:25	Threat
 enchant	44	sim/common/forever/enchants_auto_gen.go:131	Chest absorb
 enchant	63	sim/common/forever/enchants_auto_gen.go:142	Chest absorb
 enchant	8220	sim/common/forever/enchants_auto_gen.go:255	Chest absorb
 enchant	8721	sim/common/forever/enchants_auto_gen.go:266	Recovery heal
-enchant	8737	sim/common/forever/enchants.go:483	Run speed
-enchant	911	sim/common/forever/enchants.go:480	Run speed
+enchant	8737	sim/common/forever/enchants.go:485	Run speed
+enchant	911	sim/common/forever/enchants.go:482	Run speed
 item	10750	sim/common/forever/stat_bonus_procs_auto_gen.go:3495	Self heal
 item	11086	sim/common/forever/stat_bonus_procs_auto_gen.go:3559	Physical absorption
 item	11302	sim/common/forever/items_trinkets.go:575	Damage absorption

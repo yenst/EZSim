@@ -177,9 +177,9 @@ function ns.Build(c, slot, replacement, omit)
         a[5]=a[5]+castEnchant.power*(1-(1-castEnchant.chance)^(casts*castEnchant.duration))
         a[31]=a[31]+5*casts*castEnchant.chance*castEnchant.mana
     end
+    ns.CasterBuffs(c,a,omit)
     if s.generic then
         if c.consumables then ns.ResourceItems(s,ns.ConsumeModel(c),omit,c.consumables) end
-        ns.CasterBuffs(c,a,omit)
         return ns.PrepareDamage(s,c,a,slot,replacement,omit)
     end
     local offset=ns.RaceStats[race=="Scourge" and "UNDEAD" or (race or ""):upper()]
@@ -200,12 +200,15 @@ function ns.Build(c, slot, replacement, omit)
     s.sp = a[5]+a[9]+int*.12*(t["Champion of the Light"] or 0)
     s.mana = 1232+15*int+a[30]
     -- Reverence retains a fraction of Spirit regeneration while casting.
-    local spirit=floor((75+a[13]+mark+(raid and 40 or 0))*kings)
+    local spirit=floor((75+a[13]+mark)*kings)
     if race=="Human" then spirit=spirit*1.1 end
     if castEnchant and castEnchant.spirit then
         spirit=spirit*(1+castEnchant.spirit*(1-(1-castEnchant.chance)^(.25*castEnchant.duration)))
     end
-    s.regen = a[31]/5+(t.Reverence or 0)*.15*(6.25+spirit/8)+(omit=="mana" and 0 or raid and 58 or party and 17 or 0)
+    local spiritRate=math.min(spirit,50)/4+math.max(0,spirit-50)/8
+    local castingShare=(t.Reverence or 0)*.15
+    s.regen = a[31]/5+castingShare*spiritRate+(omit=="mana" and 0 or raid and 58 or party and 17 or 0)
+    s.restRegen=(1-castingShare)*spiritRate
     s.eternal = (counts[506] or 0)>=3
     local instant = 1-.02*(t.Benediction or 0)
     local holy = instant*(1-.2*(t["Holy Conduit"] or 0))
@@ -214,7 +217,7 @@ function ns.Build(c, slot, replacement, omit)
     s.shadowOil = c.consumables and (type(c.consumables)~="table" or c.consumables[3824]) and (not ns.ShadowOilStats or omit~=ns.ShadowOilStats)
     s.shadowOffset = a[5]+a[11]-s.sp
     s.chili = c.consumables and (type(c.consumables)~="table" or c.consumables[12217]) and (not ns.ChiliStats or omit~=ns.ChiliStats)
-    s.fireOffset = a[5]+a[7]-s.sp
+    s.spellblasting=c.consumables and (type(c.consumables)~="table" or c.consumables[250937]) and omit~=ns.RetSpellblasting
     s.judgeCost = 90.72*instant
     -- Hammer receives Holy Conduit but not Benediction, even with Champion
     -- of the Light. Divine Favor also keeps its full base cost.
@@ -227,11 +230,14 @@ function ns.Build(c, slot, replacement, omit)
     s.expertise = a[21]/1000+a[67]/100
     s.skill = a[78]
     s.hit = a[52]/100+a[17]/1000+.01*(t.Precision or 0)
-    s.spellhit = .04*(t["Divine Precision"] or 0)+(a[49]+a[53])/100+a[17]/1000
+    s.spellhit = (a[49]+a[53])/100+a[17]/1000
+    s.procResist=math.max(.01,.17-s.spellhit)
+    s.spellhit=s.spellhit+.04*(t["Divine Precision"] or 0)
     s.crit = racialCrit+a[54]/100+.007+agi*.000506+a[18]/1400+.02*(t.Conviction or 0)+(raid and omit~="crit" and .03 or 0)
     s.spellcrit = racialCrit+a[55]/100+.035+int*.000167+a[18]/1400+(raid and omit~="crit" and .03 or 0)
     s.haste = a[60]/100+a[19]/1000+(s.guardian and s.guardian.meleeHaste or 0)
-    s.armor = math.max(0,3731-(omit=="armor" and 0 or raid and 3360 or party and 2250 or 0)-a[20])
+    s.armor = math.max(0,3731-(omit=="armor" and 0 or raid and 2755 or party and 2250 or 0)-a[20])
+    s.arthas=raid and omit~="arthas" and 8 or 0
     s.jotc = (ns.Spells[20303][1][1]+(libram==23203 and 33 or 0)+(ns.Gloves[gloves] and 20 or 0))
         *(1+.05*(t["Improved Seal of the Crusader"] or 0))
     s.judgeCD = 10-(t["Improved Judgement"] or 0)-(justice>=5 and .5 or 0)

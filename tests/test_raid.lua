@@ -74,5 +74,15 @@ c.gear[16]=ns.Parse("item:647")
 c.preset="raid"
 c.talents.Precision=3
 local naked=ns.Build(c)
+local noStaff=ns.Build(c,nil,nil,"atiesh")
+assert(naked.armor==976 and naked.arthas==8)
+assert(naked.sp==noStaff.sp+33 and math.abs(naked.spellcrit-noStaff.spellcrit-.02)<1e-8)
+assert(math.abs(naked.regen-noStaff.regen-11/5)<1e-8)
+local normal,more={},{}
+ns.Fight(naked,42,normal)
+naked.sp=naked.sp+500
+ns.Fight(naked,42,more)
+assert(normal[16]>0 and normal[16]==more[16],"Chili does not scale with spell power")
+assert(normal[15]>0 and normal[15]==more[15],"Shadow Oil does not scale with spell power")
 assert(naked.strength==274 and naked.hp==4741 and naked.mana==3317)
 print("Raid attributes, magic schools, Blackhand and Abysswalker passed")

@@ -15,6 +15,10 @@ local function check(model,id,mob,slot)
 end
 local dream,cat=check("Feral Cat",220606)
 local court,plain=check("Feral Cat",278460)
+ns.Builds["Feral Cat"].talents["Savage Fury"]=0
+local untrained=check("Feral Cat",278460)
+assert(math.abs(court.Shred.amount/untrained.Shred.amount-1.10)<1e-8)
+ns.Builds["Feral Cat"].talents["Savage Fury"]=2
 assert(dream.Rip.dot==14 and court.Rip.dot==12)
 assert(math.abs(dream.Rip.amount/7-court.Rip.amount/6)<1e-8)
 local delta=0

@@ -113,7 +113,10 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair,offSpeed,physical)
     elseif name=="Hemorrhage" then damage=normalized*(dagger and ability.dagger or ability.weapon)
     elseif name=="Backstab" then damage=(normalized+ability.base)*1.5
     else damage=normalized+ability.base end
-    local builder=attack(name,damage*aggression,0,ability.cost+talent("Efficient Strikes"))
+    -- Spell masks 18427 and 14057 distinguish the builder from Eviscerate.
+    if name=="Sinister Strike" then damage=damage*aggression
+    elseif name=="Backstab" or name=="Mutilate" then damage=damage*(1+pct("Opportunity")) end
+    local builder=attack(name,damage,0,ability.cost+talent("Efficient Strikes"))
     builder.missRefund=.8*builder.cost
     if pct("Seal Fate")>0 then builder.sealFate=pct("Seal Fate") end
     if fin or slice then builder.combo=name=="Mutilate" and 2 or 1 end
@@ -173,7 +176,7 @@ function ns.CatRotation(s,c,attack,swing,ap,physical,talent)
     local a=spells[name]
     if a then
         local cost=a.cost+talent("Shredding Attacks")
-        local d=attack(name,(swing+a.base)*a.extra/100*tear,0,cost)
+        local d=attack(name,(swing+a.base)*a.extra/100*tear*(1+talent("Savage Fury")/100),0,cost)
         if rip or bite then d.combo=1 end
         d.missRefund=.8*cost
     end

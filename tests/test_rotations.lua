@@ -61,10 +61,13 @@ for model,choices in pairs(ns.Rotations) do
     end
     local main=ns.Items[c.gear[16].id]
     c.rotation="auto"
-    local label=ns.RotationLabel(c,main)
+    local label,_,autoHelp=ns.RotationLabel(c,main)
+    assert(autoHelp and #autoHelp>0,model)
     local auto=ns.Fight(ns.Build(c),3571)
     local found=false
     for _,option in ipairs(choices) do
+        local _,_,help=ns.RotationLabel(c,main,option[1])
+        assert(help and #help>0,option[1])
         c.rotation=option[1]
         local damage=ns.Fight(ns.Build(c),3571)
         if label=="Auto · "..option[2] then
@@ -77,3 +80,24 @@ for model,choices in pairs(ns.Rotations) do
     end
     assert(found,model)
 end
+
+local ret=ns.Profile(false,"raid")
+ret.model,ret.rotation="Retribution","sorSof"
+local function seals(choice,expected)
+    local main=ns.Items[ret.gear[16].id]
+    local _,_,help,pair=ns.RotationLabel(ret,main,choice)
+    assert(pair==expected and help:find("Seal of "),choice)
+    assert(ret.rotation=="sorSof","menu preview changed the selected rotation")
+end
+seals("auto","Command + Righteousness")
+seals("default","Command + Righteousness")
+seals("sorSof","Righteousness + Fury")
+ret.gear[16]=ns.Parse("item:9449")
+seals("default","Righteousness + Fury")
+ret.talents["Unsealed Wrath"]=nil
+seals("sorSof","Righteousness")
+ret.gear[16]=ns.Parse("item:280206")
+seals("auto","Command")
+ret.talents["Seal of Command"]=nil
+seals("default","Righteousness")
+print("Rotation descriptions, seal choices and fallback previews passed")

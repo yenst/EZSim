@@ -337,7 +337,7 @@ end
 local function renderRotation()
     local c,main=ns.RotationPreview()
     local choices=ns.Rotations[c.model]
-    local label,reason=ns.RotationLabel(c,main)
+    local label,reason,description,seals=ns.RotationLabel(c,main)
     ui.rotation:SetShown(choices~=nil)
     ui.fixedRotation:SetShown(not choices)
     if not choices then
@@ -345,22 +345,40 @@ local function renderRotation()
         ui.rotationMenu:Hide()
         return
     end
-    ui.rotation.label:SetText(c.loading and "Loading talents" or label)
-    ui.rotation.reason=reason and ("Saved rotation requires "..reason..". Using Auto.") or
-        "Uses this loadout's gear and talents. Auto follows EZSim's default priorities."
+    local function caption(name,id,pair)
+        if not pair then return name end
+        if id=="sorSof" then name="Unsealed Wrath" end
+        return name.."  ·  "..pair
+    end
+    ui.rotation.label:SetText(c.loading and "Loading talents" or caption(label,reason and "auto" or c.rotation,seals))
+    local warning=reason and ("Saved rotation requires "..reason..". Using Auto.\n") or ""
+    ui.rotation.reason=c.loading and "Waiting for talent data." or warning..label.."\n"..description
     ui.rotation:SetDisabled(state.running or c.loading)
     if state.running or c.loading or state.picking or ui.rotationMenu.model~=c.model then ui.rotationMenu:Hide() end
     if not ui.rotationMenu:IsShown() then return end
-    ui.rotationMenu:SetHeight(8+24*(#choices+1))
+    local warlock=c.model=="Warlock"
+    ui.rotationMenu:SetHeight(8+24*(#choices+1)+(warlock and 54 or 0))
+    ui.demons:SetShown(warlock)
+    if warlock then
+        local fixed=c.rotation=="destroPet" and not reason
+        local pet,sac=ns.WarlockOptions(c,ns.CasterRotation(c))
+        ui.demon.label:SetText("Demon · "..(fixed and pet or c.demon))
+        ui.sacrifice.label:SetText("Sacrifice · "..((fixed or (c.talents["Demonic Sacrifice"] or 0)==0) and sac or c.sacrifice))
+        ui.demon:SetDisabled(fixed)
+        ui.sacrifice:SetDisabled(fixed or (c.talents["Demonic Sacrifice"] or 0)==0)
+        ui.shards:SetText("Soul Shards · "..c.soulShards)
+        ui.lessShards:SetDisabled(c.soulShards==0)
+        ui.moreShards:SetDisabled(c.soulShards==32)
+    end
     for i,row in ipairs(ui.rotationRows) do
         local option=i==1 and {"auto","Auto"} or choices[i-1]
         row:SetShown(option~=nil)
         if option then
             row.id,row.tip=option[1],option[2]
-            row.label:SetText(option[2])
-            local required=ns.RotationRequirement(option,c.talents,main)
-            local rogue=c.model=="Rogue" and ns.RoguePresets[row.id]
-            row.reason=required and ("Requires "..required..".") or rogue and rogue.builds or nil
+            local resolved,required,help,pair=ns.RotationLabel(c,main,row.id)
+            row.label:SetText(required and option[2] or caption(option[2],row.id,pair))
+            row.reason=required and ("Requires "..required..".") or
+                (row.id=="auto" and resolved.."\n" or "")..help
             row:SetDisabled(required~=nil)
             row:SetSelected(c.rotation==row.id)
         end
@@ -702,7 +720,8 @@ local function renderResults()
         or state.view=="buffs" and "Buff gains" or state.view=="consumes" and "Consumable gains" or "Damage"
     if r.model and r.model~="Retribution" then label=label.."  ·  Experimental" end
     if r.sliceUptime and state.view=="damage" and r.mode=="equipped" then label=format("Slice and Dice  ·  %.0f%%",r.sliceUptime) end
-    ui.hMode:SetText(state.stale and ("Previous  ·  "..r.source.."  ·  "..r.preset) or label)
+    local heading=label=="Damage" and r.seals or label
+    ui.hMode:SetText(state.stale and ("Previous  ·  "..r.source.."  ·  "..r.preset) or heading)
     ui.resultInfo.tip=label.."  ·  "..r.source
     ui.resultInfo.reason=r.setup
     if r.performance and ns.db.monitor then
@@ -1084,6 +1103,28 @@ local function createWindow()
         row.label:SetJustifyH("LEFT")
         ui.rotationRows[i]=row
     end
+    ui.demons=CreateFrame("Frame",nil,ui.rotationMenu)
+    ui.demons:SetPoint("BOTTOMLEFT",4,4)
+    ui.demons:SetSize(ui.rotation:GetWidth()-8,50)
+    local half=(ui.demons:GetWidth()-4)/2
+    for i,key in ipairs({"demon","sacrifice"}) do
+        local b=button(ui.demons,"Auto",half,24,function()
+            ns.ChangeWarlockOption(key)
+            render()
+        end,nil,"Click to cycle Auto, Imp, Succubus, Voidwalker, Felhunter and None")
+        b:SetPoint("TOPLEFT",(i-1)*(half+4),0)
+        ui[key]=b
+    end
+    local function shards(delta)
+        ns.ChangeWarlockOption("soulShards",delta)
+        render()
+    end
+    ui.shards=text(ui.demons,11,Theme.text)
+    ui.shards:SetPoint("BOTTOM",0,6)
+    ui.lessShards=button(ui.demons,"–",40,24,function() shards(-1) end)
+    ui.moreShards=button(ui.demons,"+",40,24,function() shards(1) end)
+    ui.lessShards:SetPoint("BOTTOMLEFT")
+    ui.moreShards:SetPoint("BOTTOMRIGHT")
     field(form,"Compare",76)
     field(form,"Speed",108)
     ui.speeds={}
@@ -1406,7 +1447,7 @@ function ns.Finish(result, err)
     state.replaying=nil
     if result and previous then
         state.general=false
-        result.source,result.preset,result.setup=previous.source,previous.preset,previous.setup
+        result.source,result.preset,result.setup,result.seals=previous.source,previous.preset,previous.setup,previous.seals
         state.result,state.scroll=result,0
     elseif result then
         state.general,state.stale=false,false
@@ -1423,6 +1464,12 @@ function ns.Finish(result, err)
         result.setup=result.preset.."  ·  "..(consumables and "Consumables on" or "Consumables off")
         if result.rotationLabel then
             result.setup=result.setup.."\nRotation · "..result.rotationLabel
+            local c=result.snapshot
+            if c and c.gear then
+                local _,_,description,seals=ns.RotationLabel(c,c.gear[16] and ns.Items[c.gear[16].id])
+                result.seals=seals
+                if description then result.setup=result.setup.."\n"..description end
+            end
         end
         local encounter=encounterSummary(false)
         if encounter then result.setup=result.setup.."\n"..encounter end

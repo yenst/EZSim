@@ -1,6 +1,9 @@
 local ns=dofile("tests/load.lua")
 local failures=0
 local limit=arg[1]=="--strict" and 2 or 5
+-- Additional 1,000-iteration WoWSims 4286fefb runs with the Holy Shock
+-- requests' itemSwap removed and enableItemSwap=false, as on Live.
+local fixedWeapon=dofile("tests/extra_reference.lua")
 for _,race in ipairs({"Human","Undead"}) do
     for _,shock in ipairs({false,true}) do
         for _,raid in ipairs({false,true}) do
@@ -11,6 +14,12 @@ for _,race in ipairs({"Human","Undead"}) do
             local result=ns.Run(c,"equipped",{},1000,function() end)
             local diff=100*(result.dps/reference-1)
             print(("%s  %.1f vs %.1f (%+.1f%%)"):format(key,result.dps,reference,diff))
+            if shock then
+                local fixed=fixedWeapon[race.."_"..c.preset]
+                local delta=100*(result.dps/fixed-1)
+                print(("  Fixed weapon %.1f vs %.1f (%+.1f%%)"):format(result.dps,fixed,delta))
+                assert(math.abs(delta)<=2,"Holy Shock fixed-weapon comparison outside 2%")
+            end
             if math.abs(diff)>limit then failures=failures+1 end
         end
     end

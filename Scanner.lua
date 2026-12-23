@@ -88,12 +88,20 @@ function ns.HasLoadout()
     return ns.db.activeProfile~=nil or UnitLevel("player")==60
 end
 
+local function warlockOptions(c,settings)
+    if c.model~="Warlock" then return end
+    c.demon=settings.demon or "Auto"
+    c.sacrifice=settings.sacrifice or "Auto"
+    c.soulShards=math.max(0,math.min(32,math.floor(tonumber(settings.soulShards) or 32)))
+end
+
 -- General only needs talents and the main hand to explain Auto.
 function ns.RotationPreview()
     local class,model=ns.CurrentModel()
     local saved=ns.profiles[ns.db.activeProfile]
     local c={model=model,class=class,rotation=ns.RotationChoice(model,saved or ns.db),
         talents=saved and saved.talents or {}}
+    warlockOptions(c,saved or ns.db)
     if not ns.Rotations[model] then return c end
     if not saved and not pcall(readTalents,c.talents,class) then c.loading=true end
     local link
@@ -179,6 +187,7 @@ function ns.Snapshot(forceLive)
         readTalents(c.talents,class)
     end
     c.rotation=ns.RotationChoice(model,saved or ns.db)
+    warlockOptions(c,saved or ns.db)
     return c
 end
 

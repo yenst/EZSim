@@ -65,7 +65,22 @@ for id=2098,2115 do
             elseif id==2105 then equal(action(active,"Shadow Word: Death").cd,15)
             elseif id==2106 then equal(action(before,"Judgement of Fury").cd-action(active,"Judgement of Fury").cd,.5)
             elseif id==2107 then equal(active.shockCD,9)
-            elseif id==2110 then equal(action(before,"Stormstrike").cd-action(active,"Stormstrike").cd,.5)
+            elseif id==2110 then
+                equal(action(before,"Stormstrike").cd-action(active,"Stormstrike").cd,.5)
+                -- At 7.5s, two independent 50% rolls fit the 15s buff.
+                -- The 8s cooldown leaves 1/8 of each cycle with one roll.
+                local improved=c.talents["Improved Stormstrike"]
+                c.talents["Improved Stormstrike"]=nil
+                local baseline=ns.Build(c)
+                equal(active.regen-baseline.regen,.5*.75*baseline.rest)
+                equal(before.regen-baseline.regen,.5*(.5+.25*7/8)*baseline.rest)
+                c.talents["Improved Stormstrike"]=improved
+                -- More frequent Stormstrikes give more opportunities to refresh Flurry.
+                assert(action(active,"White").cd<action(before,"White").cd)
+                local rank=c.talents.Flurry
+                c.talents.Flurry=nil
+                equal(action(ns.Build(c),"White").cd,action(ns.Build(c,slot,plain),"White").cd)
+                c.talents.Flurry=rank
             elseif id==2111 then equal(active.masteryCD,90)
             elseif id==2114 then equal(action(active,"Insect Swarm").dot-action(before,"Insect Swarm").dot,4)
             elseif id==2115 then equal(active.shiftCD,7) end

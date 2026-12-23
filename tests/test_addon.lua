@@ -162,7 +162,7 @@ C_ClassTalents.GetActiveConfigID=function() return 7 end
 launcher.OnClick(nil,"LeftButton")
 assert(EZSimWindow.height==272)
 if skinTest then
-    assert(shells==1 and closes==1 and buttons==29 and ns.Theme.font=="TestFont")
+    assert(shells==1 and closes==1 and buttons==33 and ns.Theme.font=="TestFont")
     local before=#widgets
     accent=.9
     refresh()
@@ -313,7 +313,7 @@ click("Bag upgrades")
 assert(not scheduler.scripts.OnUpdate)
 click("Buff gains")
 assert(not scheduler.scripts.OnUpdate)
-assert(EZSimWindow.height==202+13*22)
+assert(EZSimWindow.height==202+#ns.BuffsFor(ns.Snapshot())*22)
 assert(ns.Cached("item:13098")==cached)
 SlashCmdList.EZSIM("item:13098")
 assert(not scheduler.scripts.OnUpdate)
@@ -378,13 +378,20 @@ scheduler.scripts.OnEvent(scheduler,"PLAYER_REGEN_ENABLED")
 drain()
 SlashCmdList.EZSIM()
 click("Buff gains")
-assert(EZSimWindow.height==202+13*22)
+local raidBuffHeight=202+#ns.BuffsFor(ns.Snapshot())*22
+assert(EZSimWindow.height==raidBuffHeight)
 click("Consumable gains")
 assert(not scheduler.scripts.OnUpdate)
 assert(EZSimWindow.height==202+#ns.Consumes*22)
 click("Buff gains")
 assert(not scheduler.scripts.OnUpdate)
 click("Damage")
+local function visibleText(value)
+    for _,w in ipairs(widgets) do
+        if w.content==value and w:IsShown() then return true end
+    end
+end
+assert(visibleText("Command + Righteousness"))
 assert(EZSimWindow.height>damageHeight) -- Raid has more damage sources than Self
 damageHeight=EZSimWindow.height
 click("General")
@@ -393,16 +400,11 @@ click("Profile 1")
 click("Party")
 click("Results")
 assert(EZSimWindow.height==damageHeight and not scheduler.scripts.OnUpdate)
-local function visibleText(value)
-    for _,w in ipairs(widgets) do
-        if w.content==value and w:IsShown() then return true end
-    end
-end
 assert(visibleText("Previous  ·  Live  ·  Raid"))
 click("Buff gains")
 click("Resim")
 drain()
-assert(visibleText("Previous  ·  Live  ·  Raid") and EZSimWindow.height==202+13*22)
+assert(visibleText("Previous  ·  Live  ·  Raid") and EZSimWindow.height==raidBuffHeight)
 assert(ns.db.preset=="party" and not ns.Cached("item:13098"))
 assert(not scheduler.scripts.OnUpdate)
 click("General")
@@ -446,7 +448,9 @@ drain()
 assert(ns.Cached("item:280206").index==16)
 click("General")
 click("Rotation")
+assert(visibleText("Default  ·  Command + Righteousness"))
 click("Unsealed Wrath SoR/SoF")
+assert(visibleText("Unsealed Wrath  ·  Righteousness + Fury"))
 assert(not ns.Cached("item:280206") and ns.Snapshot().rotation=="sorSof")
 click("Rotation")
 click("Auto")
@@ -611,10 +615,33 @@ do
         {"WARLOCK","SM/Ruin","smRuin"},{"PALADIN","Default","default"},{"WARRIOR","Fury 2H","fury2h"},
     }) do
         function UnitClass() return case[1],case[1] end
+        if case[1]=="WARLOCK" then
+            for definition,name in pairs(ns.Classes.WARLOCK.names) do
+                if name=="Demonic Sacrifice" then id=definition break end
+            end
+        end
         ns.ResetView()
         click("Rotation")
+        if case[1]=="WARLOCK" then
+            click("Demon · Auto")
+            assert(ns.Snapshot().demon=="Imp" and ns.Snapshot().sacrifice=="None")
+            click("Sacrifice · None")
+            click("Sacrifice · Auto")
+            assert(ns.Snapshot().demon=="None" and ns.Snapshot().sacrifice=="Imp")
+            ns.ChangeWarlockOption("soulShards",-1)
+            assert(ns.Snapshot().soulShards==31 and visibleText("Soul Shards · 31"))
+            click("+")
+            assert(ns.Snapshot().soulShards==32)
+        end
         click(case[2])
         assert(ns.Snapshot().rotation==case[3])
+        if case[1]=="WARLOCK" then
+            assert(ns.EditProfile("save","Warlock options"))
+            ns.ChangeWarlockOption("soulShards",-7)
+            assert(ns.Snapshot().soulShards==25 and ns.Snapshot(true).soulShards==32)
+            assert(ns.Snapshot().sacrifice=="Imp")
+            assert(ns.EditProfile("delete"))
+        end
         if case[1]=="WARRIOR" then
             click("Damage model")
             assert(ns.Snapshot().rotation=="auto" and visibleText("Generic"))

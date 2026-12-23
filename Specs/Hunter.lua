@@ -8,6 +8,8 @@ function ns.HunterRotation(s,c,attack,passive,spell,rank,pct,talentValue,main,ma
     if mode=="hawks" and rank("Summon Hawk")==0 then mode="max" end
     local turret=mode=="turret" or mode=="multi" or mode=="hawks"
     local melee=mode=="melee"
+    local savage=pct("Savage Strikes")
+    local edge=pct("Predator's Edge")
     local auto=s.actions[1]
     local ranks,r=ns.Ranks,ns.HunterRanks
     local weave,raptor,weapon
@@ -25,6 +27,9 @@ function ns.HunterRotation(s,c,attack,passive,spell,rank,pct,talentValue,main,ma
         end
         weave.miss,weave.glance=miss+dodge,.4
         raptor=passive("Raptor Strike",weapon+70,6)
+        raptor.crit=raptor.crit+savage
+        -- raptor_strike.go adds a second scaled share on top of the spell mod.
+        raptor.bonus=raptor.bonus+edge+edge*(1+edge)
         raptor.miss,raptor.cost,raptor.trigger,raptor.queued=weave.miss,100,true,true
         weave.queue,weave.threshold=raptor,raptor.cost
         if s.windfury then
@@ -57,7 +62,7 @@ function ns.HunterRotation(s,c,attack,passive,spell,rank,pct,talentValue,main,ma
         local hit=(.125*h.baseDps+.8*owner/112)*h.speed/(1.2*1.02)
         local uptime=melee and 2*h.cd or h.duration
         local swings=math.ceil(uptime*haste*1.15/h.speed)
-        local guardian=hit*swings*(1+pct("Unleashed Fury"))*(1+pct("Focused Fire"))
+        local guardian=hit*swings*(1+pct("Unleashed Fury"))
         hawk=attack("Summon Hawk",h.base+h.share*ap+guardian,h.cd,h.cost*mana)
         hawk.miss=0
     end
@@ -88,6 +93,8 @@ function ns.HunterRotation(s,c,attack,passive,spell,rank,pct,talentValue,main,ma
         local damage=weapon+(normal-main[6])*map/14
         local function strike(name,value,cd,cost)
             local d=attack(name,value,cd,cost)
+            d.crit=d.crit+savage
+            d.bonus=d.bonus+edge
             d.miss,d.wind,d.hunterMelee=weave.miss,weave.wind,true
         end
         local trap=attack("Immolation Trap",(5*r.trap.tick+.1*ap)*(1+pct("Clever Traps")),r.trap.cd,r.trap.cost,0,true)
@@ -102,7 +109,11 @@ function ns.HunterRotation(s,c,attack,passive,spell,rank,pct,talentValue,main,ma
         local m,a=multi(),aimed()
         if a then m.raptor,m.sharedShot,a.sharedShot=raptor,a,m end
     end
-    if rank("Lone Wolf")>0 then
-        for _,d in ipairs(s.actions) do d.amount=d.amount*1.15 end
-    else passive("Pet",(90+.09*ap+(s.petSetAP or 0)*2/14)*(1+.04*rank("Unleashed Fury")),2) end
+    -- Focused Fire needs an active companion and buffs both it and its owner.
+    local lone=rank("Lone Wolf")>0
+    if not lone then
+        passive("Pet",(90+.09*ap+(s.petSetAP or 0)*2/14)*(1+pct("Unleashed Fury")),2)
+    end
+    local mult=lone and 1.15 or 1+pct("Focused Fire")
+    for _,d in ipairs(s.actions) do d.amount=d.amount*mult end
 end

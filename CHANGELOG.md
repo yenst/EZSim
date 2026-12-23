@@ -1,3 +1,11 @@
+# EZSim 0.9.12
+
+- Fixed Destruction Warlocks getting Succubus and Lash of Pain damage while using Demonic Sacrifice. Auto now assumes a Succubus sacrifice for 15% more Fire damage when talented. Select Destro (Pet) to keep the Succubus active.
+- Refreshed WoWSims Forever data, spell ranks, proc rates and Go benchmarks to `4286fefb`.
+- Warlocks can choose a demon, sacrifice and starting Soul Shards per loadout in General → Rotation. Pet attacks and school bonuses follow those choices. Pet mana and shard costs now affect casts.
+- Corrected talent effects across the nine classes, including Shadow Weaving stacks, Nature’s Grace timing, Mage spell bonuses, and melee ability modifiers.
+- Updated Holy Shock priorities, mana regeneration and raid consumable effects. Shadow Oil and Dragonbreath Chili no longer scale with spell power.
+
 # EZSim 0.9.11
 
 - Updated gear, proc rates and reference builds to WoWSims Forever 262e1ca1. Buriza-Do Kyanon now uses 3 procs per minute. Searing Dagger triggers on landed damaging spell casts.

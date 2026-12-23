@@ -10,6 +10,11 @@ local function actions(slot,id)
     return byName
 end
 local trained=actions()
+assert(ns.Build(c).wrathChance==.60 and trained.White.feedsRage and trained["Heroic Strike"].feedsRage)
+assert(not trained.Revenge.feedsRage)
+c.talents["Unbridled Wrath"]=0
+assert(not ns.Build(c).wrathChance and not actions().White.feedsRage)
+c.talents["Unbridled Wrath"]=5
 assert(trained["Shield Slam"].missRefund==.8*17)
 assert(trained["Heroic Strike"].missRefund==.8*12)
 assert(trained["Revenge"].missRefund==.8*2)
@@ -101,6 +106,20 @@ assert(scale[0]==1 and scale[5]>scale[4] and scale[4]>scale[1])
 assert(armor.Execute.armorScale==scale and not armor.Rend.armorScale)
 assert(not wind.White.armorScale)
 print("Sunder Armor changes physical hits only while building stacks")
+c.preset,c.consumables="raid",{[13442]=true,[260814]=true}
+local damage=actions()
+local bomb=damage["SAF-T Clever Dynamite"]
+assert(bomb.magic and bomb.cd==60 and not bomb.wind and not bomb.wound)
+local both=ns.Build(c)
+assert(both.ragePotion and both.potion==0 and both.dynamite)
+for _,item in ipairs(ns.ConsumablesFor(c.model,c.consumables)) do
+    local without=ns.Build(c,nil,nil,item.stats)
+    if item.id==13442 then assert(not without.ragePotion and without.dynamite)
+    else assert(without.ragePotion and not without.dynamite) end
+end
+c.consumables={}
+assert(not ns.Build(c).ragePotion and not actions()["SAF-T Clever Dynamite"])
+assert(actions().White.amount<damage.White.amount)
 assert(fury.White.threshold==40)
 c.talents["Mortal Strike"]=1
 local arms=actions(16,10626)

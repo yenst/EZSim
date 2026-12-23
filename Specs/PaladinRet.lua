@@ -162,6 +162,7 @@ function ns.Fight(s,seed,totals)
     local crusader=160*(1-.02*(s.talents.Benediction or 0))*(s.costFactor or 1)
     if s.refundChance>refundSeed then crusader=crusader*(1-s.refundFraction) end
     local mana,lastMana,regen = s.mana-sealCost-crusader-s.judgeCost,0,s.regen
+    local castingUntil=5
     -- Keep enough mana to refresh a seal after the next ground cast.
     local lastSwing,focusEnd,focusSeed=-1,0,seed
     local instantHammer=(s.talents["Champion of the Light"] or 0)>=5
@@ -187,6 +188,11 @@ function ns.Fight(s,seed,totals)
         if time>=refresh then
             refresh=999
             ap,sp,crit,sc,haste=s.ap,s.sp,playerCrit,playerSpellCrit,1+s.haste
+            -- Spell 1251932 has its own cooldown, independent of trinkets.
+            if s.spellblasting and time<150 then
+                if time<30 or time>=120 then sp=sp+47 end
+                refresh=time<30 and 30 or time<120 and 120 or 150
+            end
             for i=1,n do
                 local p=procs[i]
                 if p.cd>0 then
@@ -224,6 +230,7 @@ function ns.Fight(s,seed,totals)
         if time==swing or time==judge or time==cast or extra>0 or storm then
             if time>lastMana then
                 mana=mana+(time-lastMana)*regen
+                if time>castingUntil then mana=mana+(time-max(lastMana,castingUntil))*s.restRegen end
                 if mana>maxMana then mana=maxMana end
                 lastMana=time
             end
@@ -245,10 +252,16 @@ function ns.Fight(s,seed,totals)
                             if not s.furyTwist or judge>=swing+1.5/haste then desired=other end
                         end
                         -- A non-twisting Shock build refreshes with ten seconds left.
-                        local due=sealEnd-time<=(s.shock and 10 or speed/haste)
+                        local due=sealEnd-time<=speed/haste
+                        if s.shock then
+                            due=sealEnd<=time or sealEnd-time<=10 and min(ground,shock,strike,exo)>=time+1.5/haste
+                        end
                         local cost=desired==3 and s.sealCost or s.otherSealCost
-                        if (desired~=seal or due) and mana>=cost+(due and 0 or s.sealCost) then
+                        -- Reserve the return seal on the outbound swap only.
+                        -- Returning to the primary seal pays just its own cost.
+                        if (desired~=seal or due) and mana>=cost+((due or desired==primary) and 0 or s.sealCost) then
                             mana,sealCost=mana-cost,cost
+                            castingUntil=time+5
                             seal,sealEnd=desired,time+30
                             gcd=time+1.5/haste
                             if cast<gcd then cast=gcd end
@@ -268,7 +281,7 @@ function ns.Fight(s,seed,totals)
                     local weapon=low+spread*seed/M+(ap+(wind and 246 or 0))*speed/14
                     if storm then weapon=weapon+ravager.bonus end
                     local slot=storm and 11 or wind and 14 or 1
-                    d[slot]=d[slot]+weapon*factor*mult*s.physical
+                    d[slot]=d[slot]+(weapon*mult+s.arthas)*factor*s.physical
                     if lacerations then
                         d[slot]=d[slot]+ns.Lacerations(lacerations,time,0)*factor*s.physical
                     end
@@ -318,6 +331,7 @@ function ns.Fight(s,seed,totals)
                 elseif time==judge then
                     judge=time+s.judgeCD
                     if mana>=s.judgeCost and time<sealEnd then
+                        castingUntil=time+5
                         mana=mana-s.judgeCost
                         -- Sanctified Judgement triggers on the cast even if the
                         -- judgement misses. Keep refunds independent of hit RNG.
@@ -342,17 +356,20 @@ function ns.Fight(s,seed,totals)
                     -- The APL waits for the 200 ms post-swing window unless
                     -- Focus makes Hammer instant. Both use a one-second GCD.
                     if time>=hammer and not instantHammer and time>=focusEnd and time-lastSwing>=.2 then hammer=swing end
-                    if time>=hammer then
+                    -- holy_shock.apl.siml prioritizes Consecration and
+                    -- casts Hammer after Holy Strike and Holy Shock.
+                    local consecrate=s.shock and time>=ground and mana>=s.groundCost
+                    if time>=hammer and not consecrate and (not s.shock or time<min(strike,shock)) then
                         hammer,gcd=time+6,time+1
                         if mana>=hammerReserve then mana,kind,focusEnd=mana-s.hammerCost,8,0 end
                         chance=crit-s.rangedPenalty
                         damage=(hammerBase+coefficient*sp)*holy+coefficient*jotc
-                    elseif time>=strike then
+                    elseif time>=strike and not consecrate then
                         strike=time+10
                         if mana>=s.strikeCost then mana=mana-s.strikeCost kind,fail=6,avoid end
                         seed=(seed*48271)%M
                         damage=(low+spread*seed/M+ap*norm/14+strikeBase+coefficient*sp)*s.arbiter*holy+coefficient*jotc
-                    elseif time>=shock then
+                    elseif time>=shock and not consecrate then
                         shock=time+(s.shockCD or 10)
                         if mana>=s.shockCost then
                             mana=mana-s.shockCost
@@ -363,7 +380,7 @@ function ns.Fight(s,seed,totals)
                             end
                         end
                         damage=(shockBase+coefficient*sp)*holy+coefficient*jotc
-                    elseif time>=exo then
+                    elseif time>=exo and not consecrate then
                         exo=time+s.exoCD
                         if mana>=s.exoCost and mana>=reserve then
                             mana=mana-s.exoCost
@@ -372,9 +389,10 @@ function ns.Fight(s,seed,totals)
                         damage=(exoBase+coefficient*sp)*holy+coefficient*jotc
                     elseif time>=ground then
                         ground=time+8
-                        if mana>=s.groundCost and mana>=reserve then
+                        if consecrate or mana>=s.groundCost and mana>=reserve then
                             if s.castProc then d[12]=d[12]+s.castProc end
                             mana=mana-s.groundCost
+                            castingUntil=time+5
                             local pulses=time<172 and 8 or floor(179.999999-time)
                             tickEnd=time+pulses
                             pulseDamage=((39+.042*sp)*mult*groundBonus+.042*jotc)*(1-resist)*(1+.5*sc)
@@ -388,6 +406,7 @@ function ns.Fight(s,seed,totals)
                     if cast<gcd then cast=gcd end
                 end
                 if kind>0 then
+                    castingUntil=time+5
                     if s.castProc and kind~=6 then d[12]=d[12]+s.castProc end
                     seed=(seed*48271)%M
                     if seed>=M*fail then
@@ -454,7 +473,8 @@ function ns.Fight(s,seed,totals)
                         oil=time+10
                         oilSeed=(oilSeed*48271)%M
                         oilHits=log(oilSeed/M)*oilScale
-                        d[15]=d[15]+(56.5+.56*(sp+s.shadowOffset))*s.magicTaken*(1-resist)*(1+.5*sc)
+                        -- Shadow Oil 350026 keeps level scaling but lost its SP coefficient.
+                        d[15]=d[15]+56.5*s.magicTaken*(1-s.procResist)*(1+.5*sc)
                     end
                 end
                 if time>=chili then
@@ -463,7 +483,8 @@ function ns.Fight(s,seed,totals)
                         chili=time+10
                         chiliSeed=(chiliSeed*48271)%M
                         chiliHits=log(chiliSeed/M)*chiliScale
-                        d[16]=d[16]+(65+sp+s.fireOffset)*s.magicTaken*(1-resist)*(1+.5*sc)
+                        -- Forever 15851 no longer has a spell power coefficient.
+                        d[16]=d[16]+65*s.magicTaken*(1-s.procResist)*(1+.5*sc)
                     end
                 end
                 d[11]=d[11]+weaponFlat*weaponHits

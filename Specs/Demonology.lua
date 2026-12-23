@@ -2,12 +2,8 @@ local _,ns=...
 local ranks=ns.Ranks
 
 -- The two Forever single-target presets use opposite sacrifices.
-function ns.Demonology(s,c,spell,firePower,shadowPower,crit,rank,pct,value)
+function ns.Demonology(s,c,spell,firePower,shadowPower,crit,rank,pct,value,flame,dark)
     local fire=ns.CasterRotation(c)=="demoFire"
-    local owner=(1+.03*rank("Soul Link"))*(c.preset=="raid" and 1 or 1.10)
-    local school=1+pct("Master Demonologist",fire and 1 or 3)
-    if rank("Demonic Pact")>0 and rank("Demonic Sacrifice")>0 then school=school*1.15 end
-    local flame,dark=owner*(fire and school or 1),owner*(fire and 1 or school)
     local f={demo=true,fireBuild=fire,shadow=pct("Improved Shadow Bolt"),fire=0}
     s.destro=f
     f.tapAt=fire and .35 or .30

@@ -103,7 +103,7 @@ function ns.UseActions(s)
         local name=s.sources[i]
         if s.natureUse and (name=="Lightning Bolt" or name=="Chain Lightning" or name=="Earth Shock") then
             d.amount,d.cost=d.amount*(1+s.natureUse),d.cost*(1+s.natureUse)
-        elseif s.petUse and (name=="Succubus" or name=="Lash of Pain" or name=="Imp") then
+        elseif s.petUse and (name=="Succubus" or name=="Lash of Pain" or name=="Imp" or name=="Voidwalker" or name=="Felhunter") then
             d.amount=d.amount*(1+s.petUse)
         elseif s.destruction and (name=="Shadow Bolt" or name=="Immolate" or name=="Searing Pain") then
             d.crit=d.crit+s.destruction

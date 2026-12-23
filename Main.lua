@@ -182,6 +182,7 @@ function ns.EditProfile(action,raw)
     if not c.gear[16] or not next(c.talents) then return nil,"Equip a weapon and load talents" end
     local saved={professions=c.professions,bookBite=c.bookBite,bookEvis=c.bookEvis,bookRevenge=c.bookRevenge,bookHeroic=c.bookHeroic,class=c.class,model=c.model,links={},talents=c.talents,name=name,owner=ns.owner,character=ns.character,race=c.race}
     if ns.Rotations[c.model] then saved.rotations={[c.model]=c.rotation} end
+    saved.demon,saved.sacrifice,saved.soulShards=c.demon,c.sacrifice,c.soulShards
     for slot,item in pairs(c.gear) do saved.links[slot]=item.link end
     if c.omitted then
         for slot in pairs(c.omitted) do saved.links[slot]=GetInventoryItemLink("player",slot) end
@@ -205,6 +206,27 @@ function ns.SelectRotation(id)
     settings.rotations[model]=id
     invalidate()
     return true
+end
+
+local nextDemon={Auto="Imp",Imp="Succubus",Succubus="Voidwalker",Voidwalker="Felhunter",Felhunter="None",None="Auto"}
+function ns.ChangeWarlockOption(key,delta)
+    if running or select(2,ns.CurrentModel())~="Warlock" then return end
+    local settings=ns.profiles[ns.db.activeProfile] or ns.db
+    if key=="soulShards" then
+        settings.soulShards=math.max(0,math.min(32,(tonumber(settings.soulShards) or 32)+delta))
+    elseif key=="demon" or key=="sacrifice" then
+        settings[key]=nextDemon[settings[key] or "Auto"] or "Auto"
+        -- As in the Forever picker, an explicit choice wins a conflict.
+        local pick=settings[key]
+        if pick~="None" and pick~="Auto" then
+            local c=ns.RotationPreview()
+            local pet,sac=ns.WarlockOptions(c,ns.CasterRotation(c))
+            if key=="demon" and pet~=pick then settings.sacrifice="None"
+            elseif key=="sacrifice" and (c.talents["Demonic Sacrifice"] or 0)>0 and
+                (sac~=pick or pet=="None") then settings.demon="None" end
+        end
+    else return end
+    invalidate()
 end
 
 function ns.NextModel()

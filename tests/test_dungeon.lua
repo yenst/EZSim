@@ -91,3 +91,45 @@ shaman.gear[18]=ns.Parse("item:272432")
 close(enhance()["Lightning Bolt"].stackChance,low.White.stackChance*.5)
 close(high["Lightning Bolt"].amount/low["Lightning Bolt"].amount,1.75/1.15)
 print("Enhancement shocks, Stormstrike and Maelstrom ranks passed")
+
+-- A missed strike grants nothing. A missed shock leaves one charge for
+-- Lightning Bolt. Replaying a fight cannot carry that charge over.
+local state=ns.Build(shaman)
+local strike,bolt,earth=state.stormstrike,state.maelstrom
+for i,name in ipairs(state.sources) do if name=="Earth Shock" then earth=state.actions[i] end end
+assert(earth.stormCharge==strike and bolt.stormCharge==strike)
+state.duration,state.clocks,state.priority=6,{},{strike,earth,bolt}
+for i,d in ipairs(state.priority) do
+    d.start,d.cd,d.cost,d.critRoll,d.miss=(i-1)*2,181,0,1,0
+end
+local function totals()
+    local damage={}
+    ns.Fight(state,123,damage)
+    return (damage[earth.index] or 0)*6,damage[bolt.index]*6
+end
+local shock,lightning=totals()
+close(shock,earth.amount*1.2)
+close(lightning,bolt.amount)
+earth.miss=1
+local _,boosted=totals()
+close(boosted,bolt.amount*1.2)
+strike.miss,earth.miss=1,0
+strike.expires=100
+close(totals(),earth.amount)
+print("Stormstrike single charge, misses and replay passed")
+
+-- Blade of Eternal Darkness restores mana on eligible landed casts.
+local blade=ns.Build(shaman,16,ns.Parse("item:17780"))
+local eligible=0
+for i,name in ipairs(blade.sources) do
+    local action=blade.actions[i]
+    if name=="Lightning Bolt" or name=="Flame Shock" or name=="Earth Shock" then
+        close(action.returnPower,104*1.8*1.5/60)
+        eligible=eligible+1
+    elseif name=="Magma Totem" or name=="Fire Nova" then
+        assert(not action.returnPower and action.weaponDamage==0)
+    end
+end
+assert(eligible==3)
+close(blade.regen,state.regen)
+print("Enhancement Engulfing Shadows mana and triggered spell exclusions passed")

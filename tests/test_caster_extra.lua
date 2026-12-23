@@ -135,6 +135,12 @@ equal(fireFight(fireSim,4.9),314)
 equal(fireFight(fireSim,5),328)
 ball.cd=181
 equal(fireFight(fireSim,11),206)
+-- Fire Power counts a Fireball burn, but excludes mixed-school Frostfire.
+ball.cd,ball.firePower=3,.03
+equal(fireFight(fireSim,4),150+14+150*1.03)
+ball.frost=true
+equal(fireFight(fireSim,4),150+14+150)
+ball.frost,ball.firePower=nil,0
 local pyro,blast=fireAction(0,0),fireAction(3,1)
 fireSim={actions={blast,pyro},sources={"Fire Blast","Pyroblast"},blast=blast,pyro=pyro,ball={}}
 -- Precast plus two critical Fire Blasts. Each adds two stacks.
@@ -211,3 +217,101 @@ local before=ns.Build(mage).pool
 mage.consumables[277493]=true
 equal(ns.Build(mage).pool-before,12*15)
 print("Mage familiar Intellect stacking passed")
+
+-- A school talent follows the spell even with a manual rotation override.
+mage.rotation="arcane"
+mage.talents={["Arcane Blast"]=1}
+local arcBase=spells(mage,0)
+mage.talents.Ignite=5
+mage.talents["Critical Mass"]=3
+mage.talents["Master of Elements"]=3
+local mixed=spells(mage,0)
+equal(mixed["Fire Blast"].crit,arcBase["Fire Blast"].crit+.06)
+equal(mixed["Fire Blast"].ignite,.4)
+equal(mixed["Fire Blast"].refund,340*.3)
+equal(mixed["Arcane Blast"].crit,arcBase["Arcane Blast"].crit)
+assert(not mixed["Arcane Blast"].ignite and not mixed["Arcane Blast"].refund)
+local arcSim=ns.Build(mage)
+assert(arcSim.sources[arcSim.ignite]=="Ignite")
+local bySpell={}
+ns.Fight(arcSim,42,bySpell)
+assert((bySpell[arcSim.ignite] or 0)>0)
+mage.talents={["Ice Lance"]=1,["Fingers of Frost"]=1,["Master of Elements"]=3}
+for _,kind in ipairs({"frost","ffb"}) do
+    mage.rotation=kind
+    mage.talents["Frost Channeling"]=nil
+    local normal=spells(mage,0)
+    mage.talents["Frost Channeling"]=2
+    local reduced=spells(mage,0)
+    for _,name in ipairs(kind=="frost" and {"Frostbolt","Ice Lance"} or {"Frostfire Bolt"}) do
+        equal(reduced[name].cost,normal[name].cost*.9)
+        equal(reduced[name].refund,normal[name].cost*.3)
+    end
+    if kind=="ffb" then equal(reduced.Scorch.cost,normal.Scorch.cost) end
+end
+print("Mage cross-rotation Fire talents, Frost Channeling and base-cost refunds passed")
+
+-- Check the trainer spell ranks named by deepFire.apl.json against the
+-- harvested rows. An empty kit isolates base damage and intellect scaling.
+mage.rotation,mage.talents,mage.consumables="fire",{},false
+mage.gear[16]=ns.Parse("item:999998")
+local trainer=spells(mage,0)
+for _,id in ipairs({10151,10199,10207}) do
+    local r=ns.Ranks[id]
+    equal(trainer[r[1]].amount,r[5][1])
+end
+mage.rotation="arcane"
+mage.talents={["Arcane Blast"]=1,["Missile Barrage"]=2,["Arcane Wrath"]=1}
+local arcRanks=spells(mage,0)
+equal(arcRanks["Arcane Missiles"].amount,5*ns.Ranks[10274][5][1])
+equal(arcRanks["Arcane Wrath"].amount,ns.Ranks[1326082][5][1]+.05*ns.Build(mage).pool)
+print("Mage harvested Fire spells, rank 7 missiles and Arcane Wrath passed")
+
+-- A guaranteed direct crit at 2s grants Grace at 2.01. The second cast
+-- finishes normally at 4s and only the third gains the 10% speed bonus.
+local function action(cast,crit,cd)
+    return {amount=100,crit=crit,bonus=.5,lock=math.max(cast,1.5),cast=cast,cd=cd,cost=0,miss=0}
+end
+local function damage(state,length)
+    state.pool,state.start,state.regen=100,100,0
+    ns.PrepareActions(state,length)
+    local totals={}
+    local dps=ns.Fight(state,42,totals)
+    local sum=0
+    for _,value in ipairs(totals) do sum=sum+value end
+    equal(dps,sum)
+    equal(ns.Fight(state,42),dps)
+    return dps*length
+end
+local hard=action(2,1,0)
+hard.graceTrigger,hard.graceLock=true,2/1.1
+local grace={actions={hard},sources={"Starfire"},grace={}}
+equal(damage(grace,3.95),150)
+equal(damage(grace,5.81),300)
+equal(damage(grace,5.83),450)
+local balanceSpells=spells(balance,0)
+assert(balanceSpells.Moonfire.graceTrigger and not balanceSpells["Insect Swarm"].graceTrigger)
+equal(balanceSpells.Moonfire.graceLock,balanceSpells.Moonfire.lock*.9/1.1)
+balance.talents["Nature's Grace"]=nil
+assert(not ns.Build(balance).grace)
+print("Nature's Grace direct crits, delayed activation and replay passed")
+
+-- Direct hits gain from existing stacks. Periodic damage reads the stacks
+-- on the tick, including any from applications or intervening casts.
+local hit=action(0,0,0)
+local shadow={actions={hit},sources={"Mind Blast"},weaving={chance=1}}
+equal(damage(shadow,9.1),100+103+106+109+112+115+115)
+hit.cd=15
+equal(damage(shadow,15.1),200)
+local pain=action(0,0,18)
+pain.dot,pain.amount=18,600
+shadow.actions,shadow.sources,shadow.weaving={pain,hit},{"Pain","Blast"},{pain,chance=1}
+equal(damage(shadow,2.9),103)
+equal(damage(shadow,3.1),103+106)
+hit.miss=1
+equal(damage(shadow,3.1),103)
+for rank,chance in ipairs({.33,.67,1}) do
+    priest.talents["Shadow Weaving"]=rank
+    equal(ns.Build(priest).weaving.chance,chance)
+end
+print("Shadow Weaving rank chances, stack cap, expiry, misses and tick timing passed")

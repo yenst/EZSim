@@ -45,7 +45,7 @@ function ns.CasterSetActions(s,c)
                     d.lock=max(1/haste,d.lock-.2/haste)
                 end
             elseif name=="Shadow Bolt" and (n[499] or 0)>=5 then d.cost=d.cost*.85
-            elseif (name=="Succubus" or name=="Lash of Pain") and (n[500] or 0)>=3 then
+            elseif (name=="Succubus" or name=="Lash of Pain" or name=="Voidwalker" or name=="Felhunter") and (n[500] or 0)>=3 then
                 d.amount=d.amount*1.05
             end
         end

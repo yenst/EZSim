@@ -14,13 +14,6 @@ ns.HunterRanks={
 -- WoWSims sim/core/spelldata/spells_auto_gen.go, Slam rank 5 and its talent override.
 ns.SlamRank={id=11605,bonus=87,cost=15,cast=1.5,cd=15}
 
--- Forever sim/core/spelldata/spells_auto_gen.go, level 60 mage ranks.
-ns.MageRanks={
-    wrath={id=1326082,name="Arcane Wrath",base=451,manaShare=.05,cost=395,cast=3.5,cd=6},
-    ffb={id=1237313,name="Frostfire Bolt",base=292,coef=.814,cost=370,cast=3,tick=19,period=3,ticks=3},
-    lance={id=1240047,name="Ice Lance",base=148.6,coef=.115,cost=160,cd=8,frozen=4},
-}
-
 -- WoWSims sim/core/spelldata/spells_auto_gen.go, not in RotationRanks yet.
 ns.RogueRanks={
     Hemorrhage={cost=35,weapon=1.45,dagger=2.10}, -- 16511
@@ -96,6 +89,7 @@ ns.Sets[506][2] = {[3]={}}
 -- Individual effects and their aggregate share one source of truth.
 ns.ShadowOilStats={}
 ns.ChiliStats={}
+ns.RetSpellblasting={}
 ns.Consumes = {
     {id=13512,name="Flask of Supreme Power",stats={[5]=150}},
     {id=13452,name="Elixir of the Mongoose",stats={[1]=25,[54]=2}},
@@ -110,6 +104,7 @@ ns.Consumes = {
     {id=3824,name="Shadow Oil",stats=ns.ShadowOilStats},
     {id=12217,name="Dragonbreath Chili",stats=ns.ChiliStats},
     {id=21546,name="Elixir of Holy Power",stats={[9]=40}},
+    {id=250937,name="Major Spellblasting Potion",stats=ns.RetSpellblasting},
 }
 -- Static bonuses from the Forever consumables table. Use the same records
 -- for the baseline and for leave-one-out comparisons.
@@ -120,6 +115,9 @@ for _,item in ipairs({
     {id=250943,name="Major Frenzy Potion",stats={[14]=80/6,[15]=80/6}},
     {id=250937,name="Major Spellblasting Potion",stats={[5]=47/6}},
     {id=13444,name="Major Mana Potion",stats={}},
+    -- Mighty Rage (17528), two 20s Strength buffs in the 180s fight.
+    {id=13442,name="Mighty Rage Potion",stats={[0]=60*40/180}},
+    {id=260814,name="SAF-T Clever Dynamite",stats={}},
     {id=12662,name="Demonic Rune",stats={}},
     {id=12643,name="Dense Weightstone",stats={[37]=8}},
     {id=12404,name="Dense Sharpening Stone",stats={[79]=8}},
@@ -150,7 +148,7 @@ for _,item in ipairs({
 local melee={20452,12451,12460,8410,13452,5206}
 local feral={250072,12451,12460,8410,13452}
 local menus={
-    ["DPS Warrior"]={20452,12451,12460,8410,13452,5206,12643,12404},["Prot Warrior"]=melee,["Feral Cat"]=feral,["Feral Bear"]=feral,
+    ["DPS Warrior"]={20452,12451,12460,8410,13452,5206,12643,12404,13442,260814},["Prot Warrior"]=melee,["Feral Cat"]=feral,["Feral Bear"]=feral,
     Rogue={274274,250072,7676,8928,8985,250943},
     Hunter={12662,250072,10310,13452,250341},
     Enhancement={13444,12662,13512,250067,12451,12460,8410,13452,250341,250343,13454,9264,6373},
@@ -217,6 +215,10 @@ function ns.ResourceItems(s,model,omit,selection)
         s.thistleTea=uses[7676] and omit~=uses[7676]
     end
     s.rune=uses[12662] and omit~=uses[12662]
+    if model=="DPS Warrior" then
+        s.dynamite=uses[260814] and omit~=uses[260814]
+        if uses[13442] and omit~=uses[13442] then s.ragePotion,s.potion=true,0 end
+    end
     if uses[13444] and omit~=uses[13444] then
         s.potion=uses[250937] and omit~=uses[250937] and 120 or 0
     end
@@ -273,23 +275,25 @@ for _,effect in ipairs(ns.BuffEffects.raid) do
 end
 local bearRaid={{id="thorns",name="Thorns",spell=9910},{id="retAura",name="Retribution Aura",spell=10301}}
 for _,effect in ipairs(physicalRaid) do bearRaid[#bearRaid+1]=effect end
-local protectionRaid={{id="thorns",name="Thorns",spell=9910}}
+local protectionRaid={{id="thorns",name="Thorns",spell=9910},atiesh,physicalRaid[1]}
 for _,effect in ipairs(ns.BuffEffects.raid) do protectionRaid[#protectionRaid+1]=effect end
-local catRaid={spirit,physicalRaid[1]}
+local catRaid={spirit,physicalRaid[1],atiesh}
 for _,effect in ipairs(ns.BuffEffects.raid) do
     if effect.id~="magic" and effect.id~="sta" then catRaid[#catRaid+1]=effect end
 end
-local profiles={["Feral Cat"]=catRaid,Protection=protectionRaid,["Feral Bear"]=bearRaid,Mage=casterParty,Warlock=casterParty,Balance=casterRaid,Elemental=casterParty,
+local hybridRaid={atiesh,physicalRaid[1],spirit}
+for _,effect in ipairs(ns.BuffEffects.raid) do hybridRaid[#hybridRaid+1]=effect end
+local profiles={Enhancement=hybridRaid,Retribution=hybridRaid,["Feral Cat"]=catRaid,Protection=protectionRaid,["Feral Bear"]=bearRaid,Mage=casterParty,Warlock=casterParty,Balance=casterRaid,Elemental=casterParty,
     ["DPS Priest"]=casterRaid,["DPS Warrior"]=physicalRaid,Rogue=physicalRaid}
 function ns.BuffsFor(c)
-    if c.preset=="raid" then return profiles[c.model] or ns.BuffEffects.raid end
+    if c.preset=="raid" then return profiles[c.model or "Retribution"] or ns.BuffEffects.raid end
     return ns.BuffEffects[c.preset]
 end
 function ns.CasterBuffs(c,a,omit)
-    local buffs=profiles[c.model]
-    if c.preset~="raid" or (buffs~=casterRaid and buffs~=casterParty) then return end
-    if omit~="spirit" then a[13]=a[13]+40 end
-    if omit~="atiesh" and buffs==casterParty then
+    local buffs=profiles[c.model or "Retribution"]
+    if c.preset~="raid" then return end
+    if omit~="spirit" and (buffs==casterRaid or buffs==casterParty or buffs==hybridRaid) then a[13]=a[13]+40 end
+    if omit~="atiesh" and (buffs==casterParty or buffs==hybridRaid or buffs==protectionRaid or buffs==catRaid) then
         a[5],a[55],a[31]=a[5]+33,a[55]+2,a[31]+11
     end
 end

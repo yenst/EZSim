@@ -2,6 +2,10 @@ local ns=dofile("tests/load.lua")
 -- Mana per cast in the Forever Holy Shock resource report (20216, 24239).
 local shock=ns.Profile(true,"self")
 local costs=ns.Build(shock)
+shock.talents["Divine Precision"]=0
+local noPrecision=ns.Build(shock)
+assert(noPrecision.procResist==costs.procResist and noPrecision.resist>costs.resist)
+shock.talents["Divine Precision"]=2
 assert(costs.favorCost==60 and costs.hammerCost==255)
 shock.talents.Benediction=0
 shock.talents["Champion of the Light"]=5

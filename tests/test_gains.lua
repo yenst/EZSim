@@ -59,7 +59,7 @@ ns.Fight=function(...)
     return fight(...)
 end
 local swaps={{index=14,gear=ns.Parse("item:11815")}}
-local expected=(1+#swaps+1+#ns.BuffEffects.raid+1+#ns.Consumes)*100
+local expected=(1+#swaps+1+#ns.BuffsFor(c)+1+#ns.Consumes)*100
 local all=ns.RunPlan(c,plan,swaps,100,function(i,n)
     assert(n==expected and i>done and i<=n)
     done=i

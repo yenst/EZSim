@@ -4,7 +4,7 @@
 
 An experimental, on-demand level 60 DPS and gear simulator on WoW Forever (interface 16001). Runs locally in Lua 5.1.
 
-**Level 60 accuracy** — We check the 5% total DPS target against 40 distinct WoWSims reference profiles, 258 tier builds and 2,464 single-item swaps. The profiles include eight Retribution cases and separate self and raid runs for Wrack, Destruction and both Demonic Brand Warlock builds. The swap sample uses Wrack for Warlocks. SM/Ruin remains available for older profiles and has separate mechanics tests. The 95% interval describes random sampling noise only. Model errors can be larger.
+**Level 60 accuracy** — We check the 5% total DPS target against 40 WoWSims reference profiles, 258 tier builds and 2,464 single-item swaps. Six additional 1,000-fight Go comparisons check Destruction with Succubus sacrifice and Holy Shock with a fixed weapon. The standard Holy Shock reference swaps in a Manual Crowd Pummeler. EZSim uses the equipped weapon throughout. The swap sample uses Wrack for Warlocks. SM/Ruin remains available for older profiles and has separate mechanics tests. The 95% interval describes random sampling noise only. Model errors can be larger.
 
 Live sims and profile saves require level 60. On an alt, choose a saved level 60 profile to compare gear. Older low-level profiles remain in saved data and are hidden from the picker.
 
@@ -40,7 +40,7 @@ EZSim covers the 14 Alpha simulations in [WoWSims Forever](https://github.com/wo
 
 ### Rotation coverage
 
-The [live Rotation tabs](https://www.wowsims.com/forever/) separate saved rotations from build configurations. The table summarizes the December 2026 check against [upstream presets](https://github.com/wowsims/forever/tree/master/ui/specs). Use **General → Rotation** to override Auto on the six models with multiple choices. Auto shows the priority selected for the equipped setup. Switching models preserves each selection. Live and saved profiles remember separate choices. An unavailable talent or weapon can disable a choice. If a saved choice becomes unavailable the panel shows the fallback. Other models display their single rotation.
+The [live Rotation tabs](https://www.wowsims.com/forever/) separate saved rotations from build configurations. The table summarizes the December 2026 check against [upstream presets](https://github.com/wowsims/forever/tree/master/ui/specs). Use **General → Rotation** to override Auto on the six models with multiple choices. Auto shows the priority selected for the equipped setup. Hover over the rotation or a menu option to see which abilities it uses. For Retribution, the menu and the Damage results show the seals for that loadout. Switching models preserves each selection. Live and saved profiles remember separate choices. An unavailable talent or weapon can disable a choice. If a saved choice becomes unavailable the panel shows the fallback. Other models display their single rotation.
 
 | Model | WoWSims rotations | EZSim coverage |
 |---|---|---|
@@ -50,13 +50,19 @@ The [live Rotation tabs](https://www.wowsims.com/forever/) separate saved rotati
 | Retribution | Simple, Default, Unsealed Wrath SoR/SoF, Holy Shock | Auto follows talents. Holy Shock and the Righteousness/Fury twist require their respective talents. |
 | Protection Paladin, DPS Priest, Elemental, Enhancement | Default for each | One priority per model. Shadow Word: Pain precedes Devouring Plague. |
 | Rogue | Configurable, Direct APL | See the build settings above, including the Backstab variant. |
-| Warlock | Demo (Fire Brand), Demo (Shadow Brand), Destro, SM/Ruin (legacy), Aff (Wrack) | Auto follows talents. Overrides also select the matching demon and weapon stone. |
+| Warlock | Demo (Fire Brand), Demo (Shadow Brand), Destro, Destro (Pet), SM/Ruin (legacy), Aff (Wrack) | Auto follows talents. Overrides also select the matching demon and weapon stone. |
 | DPS Warrior | Simple, Fury, Fury 2H, Arms | Heroic Strike uses 40, 70 or 80 rage before execute for Fury, Fury 2H or Arms. Arms keeps Improved Slam ahead of Mortal Strike and Execute. Untalented Slam uses an estimated post-swing window before Execute. |
 | Protection Warrior | Generic | One simplified priority |
 
-On Auto, Warlocks with Incinerate and no Wrack use the Destruction rotation and Major Firestone. The model assumes a Soul Fire precast, a Succubus and enough shards for the fight. Warlocks with Wrack channel between DoT refreshes. The model assumes an Imp sacrifice when the Wrack build has Demonic Sacrifice. It uses a stationary target and averages Orc Blood Fury for Wrack. Drain channels and arbitrary custom rotations remain outside the model.
+**Warlock settings** are at the bottom of **General → Rotation**. Click Demon or Sacrifice to cycle through Auto, Imp, Succubus, Voidwalker, Felhunter and None. Set the starting Soul Shards with – and + (0–32, default 32). Live and each saved profile remember these settings separately. Hover over the rotation for the resolved setup.
 
-For Demonic Brand builds without Wrack or Incinerate, EZSim infers the pet from talents. Improved Imp selects Fire Brand with an Imp and Major Firestone. Otherwise it selects Shadow Brand with a Succubus and Major Spellstone. These presets assume continuous pet attacks and average raid mana returns.
+On Auto, Warlocks with Incinerate and no Wrack use Destruction with Major Firestone and a Soul Fire precast if a shard is available. Auto and Destro assume a Succubus sacrifice when Demonic Sacrifice is learned. Touch of Fire adds 15% Fire damage and removes Succubus attacks and Lash of Pain. Choose **Destro (Pet)** to lock in the Succubus without the buff. This is also the default without the talent.
+
+Warlocks with Wrack channel between DoT refreshes. Wrack and legacy SM/Ruin assume an Imp sacrifice for 15% more Shadow damage when Demonic Sacrifice is learned. With Demonic Pact they keep a Succubus active as well. Without sacrifice they use a Succubus. The model uses a stationary target and averages Orc Blood Fury for Wrack. Drain channels and arbitrary custom rotations remain outside the model.
+
+Auto infers the demon and sacrifice from the build and talents. EZSim does not read the summoned demon, sacrifice aura or bag shard count from the client. Without Demonic Pact, a sacrifice removes the active demon. With Pact, only a different demon can stay active. The last explicit choice wins a conflict. Soul Link, Master Demonologist and Demonic Knowledge require an active demon. Improved Sayaad boosts Lash of Pain whenever the Succubus is active.
+
+For Demonic Brand builds without Wrack or Incinerate, Improved Imp selects Fire Brand with an Imp and Major Firestone. Otherwise Auto selects Shadow Brand with a Succubus and Major Spellstone. Pet specials consume mana and can benefit from Demonic Energies on Life Tap. Soul Fire and Shadowburn consume shards, with Decimation waivers and Shadow and Flame refunds. Pet movement and raid mana returns remain approximate.
 
 On **General**, click the spec name beside EZSim to cycle through the selected character’s damage models. The first listed model is the default. Choose manually when switching roles. Live and each saved loadout remember separate choices per character. Saving captures the Live model with the gear and talents. Older Paladin profiles default to Retribution.
 
@@ -135,8 +141,10 @@ The [plan](PLAN.md) records design targets and earlier benchmark estimates. Run 
 
 From the repository root, use Lua 5.1 and Python 3.
 
+Keep the reference checkout in the ignored `.upstream/forever` folder. Clone once with `git clone https://github.com/wowsims/forever.git .upstream/forever` and refresh with `git -C .upstream/forever pull --ff-only`.
+
 ```sh
-python3 tools/harvest.py /path/to/wowsims/forever
+python3 tools/harvest.py .upstream/forever
 lua5.1 tools/coverage.lua
 lua5.1 tests/run_all.lua
 lua5.1 tests/test_parity.lua
@@ -160,6 +168,7 @@ Rebuilding the frozen swap reference needs Go and generated protobuf bindings in
 root=/path/to/wowsims/forever
 out=$(mktemp -d)
 python3 tools/reference.py "$root" "$out"
+python3 tools/extra_reference.py "$root" "$out"
 python3 tools/sources.py "$root" "$out" > "$out/sources.tsv"
 lua5.1 tools/swaps.lua --inputs | python3 tools/swap_inputs.py "$out" > "$out/inputs"
 runner="$PWD/tools/swaps.go"
@@ -171,7 +180,7 @@ The source report compares 500 Lua fights per unbuffed model with the Go trace. 
 
 The frozen sample contains 176 swaps per model. The Wrack build uses a two-handed staff, so seven incompatible off-hand swaps were replaced with evenly spaced eligible items from the new sample. Each swaps one item into the first eligible slot of an unbuffed profile, with no new enchant. The strict check runs 500 Lua fights per item against 200 Go fights and also reports the first 100 Lua fights. Without `--strict`, the tool runs only 100 fights. Run without `--inputs` to draw a new sample of 160 per model. The addon package excludes these fixtures.
 
-CI requires every 500-fight swap estimate to land within 5% of Go total DPS. Both sample sizes must agree with Go on the direction of every change of at least 2%. The shorter run can exceed 5% on individual items, including Retribution weapon 15221. In the 2,464 swaps, 644 changed DPS by at least 5%, including 37 upgrades. A few swaps around 1% still point the wrong way. These examples guided development, so passing the checks cannot establish accuracy for unseen builds. The Cat raid fixture uses the empty Go consumable list. The Protection Paladin raid fixture matches the Go Dark Rune selection. The in-game consumable preset also includes flasks, food and elixirs.
+CI requires every 500-fight swap estimate to land within 5% of Go total DPS. Both sample sizes must agree with Go on the direction of every change of at least 2%. In the 2,464 swaps at revision `4286fefb`, 629 changed DPS by at least 5%, including 36 upgrades. A few swaps around 1% still point the wrong way. These examples guided development, so passing the checks cannot establish accuracy for unseen builds. The Cat raid fixture uses the empty Go consumable list. The Protection Paladin raid fixture matches the Go Demonic Rune selection. The in-game consumable preset also includes flasks, food and elixirs.
 
 The set comparison uses 258 progressive gear changes across 36 sets. Run `lua5.1 tools/sets.lua tests/sets.tsv --all` for individual results. The isolated check keeps item stats fixed and removes just the newly reached bonus in each engine. It divides the difference between the two gains by Go DPS before the bonus. Small gains can still have the wrong sign. See tools/sets.lua for fixture regeneration instructions.
 

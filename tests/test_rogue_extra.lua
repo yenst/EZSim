@@ -47,3 +47,22 @@ ns.Fight(mark,43)
 assert(first==ns.Fight(mark,42))
 local result=ns.Run(c,"equipped",{},100,function() end)
 assert(result.breakdown["Death Mark"]>0 and result.breakdown.Rupture>0 and not result.sliceUptime)
+
+-- Check the damage masks separately from the weapon-based builder selection.
+local function builder(name,aggression,opportunity)
+    local s={actions={},sources={},speed=1.8}
+    local damage
+    local function attack(label,amount,cd,cost)
+        if name==label then damage=amount end
+        local d={amount=amount,cost=cost,bonus=1}
+        s.actions[#s.actions+1],s.sources[#s.sources+1]=d,label
+        return d
+    end
+    local build={rotation=name=="Backstab" and "backstab" or "direct",
+        talents={[name]=1,Aggression=aggression,Opportunity=opportunity}}
+    ns.RogueRotation(s,build,attack,300,120,1400,true,name=="Mutilate",1.4,1)
+    return assert(damage)
+end
+for name,mult in pairs({Backstab=1.2,Mutilate=1.2,Hemorrhage=1,["Sinister Strike"]=1.3}) do
+    close(builder(name,3,5),builder(name,0,0)*mult)
+end

@@ -16,6 +16,10 @@ end
 local _,default=simulate(nil)
 local _,auto=simulate("auto")
 local max,dps=simulate("max")
+c.talents["Trueshot Aura"]=0
+local noAura=simulate("max")
+assert(noAura.Melee.amount==max.Melee.amount and noAura["Auto Shot"].amount<max["Auto Shot"].amount)
+c.talents["Trueshot Aura"]=1
 assert(default==auto and auto==dps)
 assert(max["Multi-Shot"].sharedShot==max["Aimed Shot"] and max["Multi-Shot"].raptor==max["Raptor Strike"])
 local normal=simulate("normal")
@@ -38,4 +42,22 @@ c.talents["Strider Kick"],c.talents["Expose Prey"]=1,2
 local melee=simulate("melee")
 assert(melee.Melee and melee["Wing Clip"] and melee["Immolation Trap"] and melee["Strider Kick"] and melee["Mongoose Bite"])
 assert(melee["Auto Shot"].cd>180 and not melee["Aimed Shot"])
+local function close(a,b) assert(math.abs(a-b)<1e-8) end
+c.talents["Savage Strikes"]=2
+c.talents["Predator's Edge"]=5
+local savage=simulate("melee")
+for _,name in ipairs({"Raptor Strike","Mongoose Bite","Strider Kick","Wing Clip"}) do
+    close(savage[name].crit-melee[name].crit,.04)
+    close(savage[name].bonus-melee[name].bonus,name=="Raptor Strike" and .69 or .30)
+end
+close(savage.Melee.crit,melee.Melee.crit)
+close(simulate("max")["Raptor Strike"].crit-max["Raptor Strike"].crit,.04)
+c.talents["Focused Fire"]=2
+close(simulate("hawks")["Summon Hawk"].amount,hawks["Summon Hawk"].amount)
+c.talents["Lone Wolf"],c.talents["Focused Fire"]=0,0
+local pet=simulate("turret")
+c.talents["Focused Fire"],c.talents["Unleashed Fury"]=2,5
+local boosted=simulate("turret")
+close(boosted.Pet.amount,pet.Pet.amount*1.15*1.02)
+close(boosted["Auto Shot"].amount,pet["Auto Shot"].amount*1.02)
 print("Hunter rotation presets, weapon swaps and paired replay passed")

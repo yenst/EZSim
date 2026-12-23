@@ -58,3 +58,18 @@ f.imm.miss=1
 run(4)
 close(f.conflag.ready,0)
 print("Destruction cast costs, Firestone, burn timing, consumption and replay passed")
+
+-- WoWSims 4286fefb, Gnome Destruction request, 1,000 Go iterations.
+-- 25-0055000001-0050355103101351, sacrificedDemon=Succubus.
+local t=c.talents
+t["Improved Corruption"],t["Improved Bane of Agony"],t["Amplify Curse"],t.Pandemic=nil,nil,nil,nil
+t["Demonic Embrace"],t["Unholy Power"],t["Demonic Sacrifice"]=5,5,1
+local reference=dofile("tests/extra_reference.lua")
+for _,mode in ipairs({"self","raid"}) do
+    c.preset,c.consumables=mode,mode=="raid"
+    local go=reference["Sacrifice_"..mode]
+    local result=ns.Run(c,"equipped",{},1000,function() end)
+    local diff=result.dps/go-1
+    print(("Succubus sacrifice %s %.2f vs Go %.2f (%+.2f%%)"):format(mode,result.dps,go,100*diff))
+    assert(math.abs(diff)<.02)
+end

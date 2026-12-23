@@ -34,6 +34,15 @@ func main() {
 	iterations := os.Getenv("EZSIM_ITERATIONS")
 	for scanner.Scan() {
 		parts := strings.Split(scanner.Text(), "\t")
+		// A bare request path compares a custom build without replacing gear.
+		if len(parts) == 1 {
+			data, err := os.ReadFile(parts[0])
+			check(err)
+			var custom proto.RaidSimRequest
+			check(protojson.Unmarshal(data, &custom))
+			fmt.Printf("%.6f\n", dps(&custom))
+			continue
+		}
 		if path != parts[4] {
 			path = parts[4]
 			data, err := os.ReadFile(path)
