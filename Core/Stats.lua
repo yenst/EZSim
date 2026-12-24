@@ -52,7 +52,7 @@ function ns.Build(c, slot, replacement, omit)
     local raid, party = c.preset=="raid", c.preset=="party"
     local t, race = c.talents, c.race
     local kings = raid and omit~="kings" and 1.1 or 1
-    local s = {generic=c.model and c.model~="Retribution",procs={}, bonuses={}, race=race, talents=t, mob=mob, family=c.family, areas=c.areas,
+    local s = {generic=c.model and c.model~="Retribution",procs={}, bonuses={}, race=race, talents=t, mob=mob, family=c.family, areas=c.areas, mounted=c.mounted==1,
         exorcism=mob==8 or mob==2,
         windfury=raid and omit~="wind", magicTaken=raid and omit~="magic" and 1.10 or 1, strMult=kings*(1+.02*(t["Divine Strength"] or 0)),
         intSP=kings*.12*(t["Champion of the Light"] or 0)*(1+.02*(t["Divine Intellect"] or 0))}
@@ -214,10 +214,13 @@ function ns.Build(c, slot, replacement, omit)
     local holy = instant*(1-.2*(t["Holy Conduit"] or 0))
     s.sealCost = ((t["Seal of Command"] or 0)>0 and 210 or 200)*instant*(libram==249442 and .95 or 1)
     s.favor = (t["Divine Favor"] or 0)>0
-    s.shadowOil = c.consumables and (type(c.consumables)~="table" or c.consumables[3824]) and (not ns.ShadowOilStats or omit~=ns.ShadowOilStats)
-    s.shadowOffset = a[5]+a[11]-s.sp
-    s.chili = c.consumables and (type(c.consumables)~="table" or c.consumables[12217]) and (not ns.ChiliStats or omit~=ns.ChiliStats)
-    s.spellblasting=c.consumables and (type(c.consumables)~="table" or c.consumables[250937]) and omit~=ns.RetSpellblasting
+    local function consumes(id,stats)
+        return c.consumables and (c.consumables==true or c.consumables[id]) and omit~=stats
+    end
+    s.grenade=consumes(ns.HolyGrenade.id,ns.HolyGrenade.stats)
+    s.chili=consumes(12217,ns.ChiliStats)
+    s.spellblasting=consumes(250937,ns.RetSpellblasting)
+    s.weaponCrit=consumes(ns.SharpeningStone.id,ns.SharpeningStone.stats) and ns.SharpeningStone.stats[54]/100 or 0
     s.judgeCost = 90.72*instant
     -- Hammer receives Holy Conduit but not Benediction, even with Champion
     -- of the Light. Divine Favor also keeps its full base cost.

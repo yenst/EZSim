@@ -87,9 +87,10 @@ ns.Soulforge = {{0,1,0,10,0,{[5]=65},0}}
 ns.Sets[506][2] = {[3]={}}
 
 -- Individual effects and their aggregate share one source of truth.
-ns.ShadowOilStats={}
 ns.ChiliStats={}
 ns.RetSpellblasting={}
+ns.HolyGrenade={id=284868,name="Holy Hand Grenade of Alterac",stats={}}
+ns.SharpeningStone={id=18262,name="Elemental Sharpening Stone",stats={[54]=2}}
 ns.Consumes = {
     {id=13512,name="Flask of Supreme Power",stats={[5]=150}},
     {id=13452,name="Elixir of the Mongoose",stats={[1]=25,[54]=2}},
@@ -101,7 +102,8 @@ ns.Consumes = {
     {id=250341,name="Greater Mageblood Elixir",stats={[31]=20}},
     {id=13454,name="Greater Arcane Elixir",stats={[5]=35}},
     {id=13933,name="Lobster Stew",stats={[5]=28}},
-    {id=3824,name="Shadow Oil",stats=ns.ShadowOilStats},
+    ns.SharpeningStone,
+    ns.HolyGrenade,
     {id=12217,name="Dragonbreath Chili",stats=ns.ChiliStats},
     {id=21546,name="Elixir of Holy Power",stats={[9]=40}},
     {id=250937,name="Major Spellblasting Potion",stats=ns.RetSpellblasting},
@@ -145,13 +147,17 @@ for _,item in ipairs({
     {id=5206,name="Bogling Root",stats={[37]=1}},
     {id=10310,name="Scroll of Strength IV",stats={[0]=17}},
 }) do pool[item.id]=item end
+-- In raids the Shadow APL drinks at the pull and again after two minutes.
+pool.twoSpellblasting={id=250937,name="Major Spellblasting Potion",stats={[5]=2*47/6}}
+-- Drunk before the pull. It lasts the fight and displaces Spellblasting.
+pool.purging={id=250954,name="Potion of Elemental Purging",stats={[5]=105}}
 local melee={20452,12451,12460,8410,13452,5206}
 local feral={250072,12451,12460,8410,13452}
 local menus={
     ["DPS Warrior"]={20452,12451,12460,8410,13452,5206,12643,12404,13442,260814},["Prot Warrior"]=melee,["Feral Cat"]=feral,["Feral Bear"]=feral,
     Rogue={274274,250072,7676,8928,8985,250943},
     Hunter={12662,250072,10310,13452,250341},
-    Enhancement={13444,12662,13512,250067,12451,12460,8410,13452,250341,250343,13454,9264,6373},
+    Enhancement={18262,13444,12662,13512,250067,12451,12460,8410,13452,250341,250343,13454,9264,6373},
     Elemental={250937,13444,12662,13512,13935,20750,8423,250343,6373,13454,250338,250341},
     Balance={250937,13444,12662,13512,13933,20750,8423,13454,250343,250337,250341},
     Mage={13444,13512,13935,20750,13454,250348,250341,6373,277493},
@@ -160,9 +166,16 @@ local menus={
     Protection={12662,13512,13933,12451,13454,21546,250341,13452},
 }
 local lists={Retribution=ns.Consumes}
-menus.Destruction={}
+menus.Destruction,menus.RaidPriest,menus.ElementalPriest={},{},{}
+for i,id in ipairs(menus["DPS Priest"]) do
+    menus.RaidPriest[i]=id==250937 and "twoSpellblasting" or id
+    menus.ElementalPriest[i]=id==250937 and "purging" or id
+end
 for i,id in ipairs(menus.Warlock) do menus.Destruction[i]=id==13603 and 13701 or id end
 function ns.ConsumeModel(c)
+    if c.model=="DPS Priest" and c.preset=="raid" then
+        return ns.TargetMob(c)==4 and "ElementalPriest" or "RaidPriest"
+    end
     if c.model=="Warlock" then
         local rotation=ns.CasterRotation(c)
         if rotation=="destro" or rotation=="demoFire" then return "Destruction" end
@@ -598,6 +611,10 @@ end
 -- Attack-speed debuffs 16927 and 17331. The strongest active slow wins.
 ns.EquipmentEffects[12797]={slow=.25,ppm=1,duration=5} -- Frostguard
 ns.EquipmentEffects[13218]={slow=.09,ppm=1.05,duration=10} -- Fang of the Crystal Spider
+-- EV-0334. These uses restart the opening swing. Go fires absorbs only on
+-- tanks. Serpentbane Crown 274609 restarts too, before any swing is lost.
+ns.EquipmentEffects[219345]={restartsSwing=true} -- Infernal Lasso
+ns.EquipmentEffects[18340]={restartsSwing=true,absorb=true} -- Eidolon Talisman
 ns.EquipmentEffects[5079]={pullSlow=.20,duration=15} -- Cold Eye, 420s cooldown
 ns.EquipmentEffects[7717]={ravager=true,ppm=1,duration=9,interval=3,bonus=5}
 -- Faerie Fire 13752 refreshes one target debuff, even with two weapons.
@@ -615,7 +632,13 @@ ns.LandedSpellProcs={[5028]="Holy Smite",[17780]="Engulfing Shadows",
     [273003]="Sear",[9419]="Firebolt",[10844]="Spire of Hakkar",[274647]="Farraki Kris",
     [278229]="Soulrip",[278304]="Prism of Duality"}
 for id in pairs(ns.LandedSpellProcs) do ns.MagicProc[id]=true end
-ns.MagicProc[278957],ns.MagicProc[278665]=true,true
+ns.MagicProc[278957],ns.MagicProc[278665],ns.MagicProc[278217]=true,true,true
+-- PPM damage that rolls on every landed hit, specials included. Weapons roll
+-- on their own hand. Trinkets roll on both hands.
+-- EV-0316. 278665 also reacts to casts, but the target dummy never casts.
+ns.WeaponHitProc={[278665]=true,[278217]=true}
+ns.AnyHitProc={[22321]=true,[19289]=true}
+ns.MeleeOnlyProc[19289]=true
 -- EV-0322 and EV-0226. The second Thorncurse hit damages the wearer.
 ns.Custom[273840]={{1,0,0,0,0,{},2}}
 ns.Custom[274159]={{1,0,0,0,0,{},2}}

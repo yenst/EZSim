@@ -50,7 +50,7 @@ local function resolve(c,main,selection)
     elseif model=="Retribution" then
         id=(t["Holy Shock"] or 0)>0 and "shock" or "default"
     elseif model=="DPS Warrior" then
-        id=(t["Mortal Strike"] or 0)>0 and "arms" or main and main[5]==4 and "fury2h" or "fury"
+        id=ns.WarriorRotation(nil,t,main and main[5]==4)
     end
     local resolved=ns.RotationOption(model,id)
     return resolved and "Auto · "..resolved[2] or "Auto",reason,id
@@ -58,7 +58,7 @@ end
 
 local descriptions={
     Rogue={
-        configurable="Chooses a builder from your weapons and talents. Maintains Slice and Dice.",
+        configurable="Chooses a builder from your weapons and talents. Maintains Slice and Dice with 3/3 Improved Slice and Dice.",
         backstab="Builds combo points with Backstab and maintains Slice and Dice.",
         direct="Uses the raw action list with Slice and Dice turned off.",
     },
@@ -89,25 +89,35 @@ local descriptions={
     ["DPS Warrior"]={
         fury="Queues Heroic Strike at 40 rage before Execute.",
         fury2h="Queues Heroic Strike at 70 rage with the two-handed Fury priority.",
-        arms="Uses Improved Slam before Mortal Strike and Execute. Queues Heroic Strike at 80 rage before Execute.",
+        arms="Stays in Battle Stance. Uses Improved Slam before Mortal Strike and Execute, and Overpower after dodges or Bloodthrill. Queues Heroic Strike at 80 rage before Execute.",
     },
 }
 
+-- Righteousness and Fury only twist when selected or with the Manual Crowd
+-- Pummeler. Without Seal of Command, WoWSims otherwise keeps Righteousness up.
+function ns.TwistsSeals(t,selection,pummeler)
+    if (t["Unsealed Wrath"] or 0)==0 then return false end
+    if selection=="sorSof" then return true end
+    if selection~="default" and (t["Holy Shock"] or 0)>0 then return false end
+    return pummeler or (t["Seal of Command"] or 0)>0
+end
+
 local function retInfo(t,main,selection)
-    local twist=(t["Unsealed Wrath"] or 0)>0
+    local pummeler=main==ns.Items[9449]
+    local twist=ns.TwistsSeals(t,selection,pummeler)
     if selection=="sorSof" and twist then
         return "Builds three echoes of Seal of Righteousness, then switches to Seal of Fury for one swing before Judgement. Skips Seal of Command.",
             "Righteousness + Fury"
     end
     local shock=selection~="default" and (t["Holy Shock"] or 0)>0
     local prefix=shock and "Casts Holy Shock. " or ""
-    local command=(t["Seal of Command"] or 0)>0 and main~=ns.Items[9449]
+    local command=(t["Seal of Command"] or 0)>0 and not pummeler
     local first=command and "Command" or "Righteousness"
-    if not twist or (shock and selection=="shock") then
+    if not twist then
         return prefix.."Keeps Seal of "..first.." active.",first
     end
     local second=command and "Righteousness" or "Fury"
-    return prefix.."Builds three echoes of Seal of "..first.." with Unsealed Wrath, then switches to Seal of "..second.." to release them.",
+    return "Builds three echoes of Seal of "..first.." with Unsealed Wrath, then switches to Seal of "..second.." to release them.",
         first.." + "..second
 end
 

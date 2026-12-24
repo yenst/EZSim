@@ -59,7 +59,7 @@ run(4)
 close(f.conflag.ready,0)
 print("Destruction cast costs, Firestone, burn timing, consumption and replay passed")
 
--- WoWSims 4286fefb, Gnome Destruction request, 1,000 Go iterations.
+-- WoWSims 415a7577, Gnome Destruction request, 1,000 Go iterations.
 -- 25-0055000001-0050355103101351, sacrificedDemon=Succubus.
 local t=c.talents
 t["Improved Corruption"],t["Improved Bane of Agony"],t["Amplify Curse"],t.Pandemic=nil,nil,nil,nil

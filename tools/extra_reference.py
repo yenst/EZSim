@@ -1,21 +1,30 @@
-"""Reproduce the fixed-weapon and sacrifice checks after reference.py."""
+"""Reproduce the fixed-weapon, single-seal and sacrifice checks after reference.py."""
 import json
 from pathlib import Path
 import subprocess
 import sys
 
 root, traces = (Path(arg).resolve() for arg in sys.argv[1:])
+sources = {
+    'Human': 'TestRetribution-Settings-Human-holy_shock-HolyShock-holy_shock',
+    'Undead': 'TestRetribution-Settings-Undead-holy_shock-HolyShock-holy_shock',
+    'HumanNoCommand': 'TestRetribution-Settings-Human-default-Default-default',
+    'UndeadNoCommand': 'TestRetribution-Settings-Undead-default-Default-default',
+    'Sacrifice': 'TestDestruction-Settings-Gnome-destro-Destruction-destro',
+}
 cases = {}
 for preset, mode in [('NoBuffs', 'self'), ('FullBuffs', 'raid')]:
-    for build in ('Human', 'Undead', 'Sacrifice'):
-        source = ('TestDestruction-Settings-Gnome-destro-Destruction-destro' if build == 'Sacrifice'
-                  else f'TestRetribution-Settings-{build}-holy_shock-HolyShock-holy_shock')
+    for build, source in sources.items():
         path, = traces.glob(f'{source}-{preset}-*.request.json')
         req = json.loads(path.read_text())
         player = req['raid']['parties'][0]['players'][0]
         if build == 'Sacrifice':
             player['talentsString'] = '25-0055000001-0050355103101351'
             player['warlock']['options']['classOptions']['sacrificedDemon'] = 'Succubus'
+        elif build.endswith('NoCommand'):
+            holy, protection, retribution = player['talentsString'].split('-')
+            # Seal of Command is the eighth Retribution talent.
+            player['talentsString'] = f'{holy}-{protection}-{retribution[:7]}0{retribution[8:]}'
         else:
             player.pop('itemSwap')
             player['enableItemSwap'] = False

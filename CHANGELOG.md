@@ -1,3 +1,18 @@
+# EZSim 0.9.13
+
+- Updated gear, reference builds and Go benchmarks to WoWSims Forever `415a7577`.
+- Encounter settings have a new **Mounted** target option. Spearing Strike deals double damage to mounted targets, as it does to Giants and Dragonkin.
+- Arms Warriors stay in Battle Stance and skip Whirlwind on a single target. Mortal Strike deals its full 150% weapon damage. Earlier versions showed about 30% too little Arms DPS.
+- All Warriors gain Two-Handed Weapon Specialization and Weaponmaster. Bloodthrill opens Overpower. Flurry charges, weapon procs, Mighty Rage strength and Orc Blood Fury now follow WoWSims more closely.
+- Slam without Improved Slam now restarts the swing timer of both weapons.
+- Retribution consumables use an Elemental Sharpening Stone and Holy Hand Grenades in place of Shadow Oil. Enhancement also uses the stone.
+- Shadow Priests use two Major Spellblasting potions in raids and drink a mana potion at 25% mana or less. Against Elementals they drink Elemental Purging in place of Spellblasting.
+- Retribution Auto keeps Seal of Righteousness up when Seal of Command isn’t learned, and no longer twists seals alongside Holy Shock. Select Unsealed Wrath SoR/SoF for the Righteousness and Fury twist. Rotations with a single seal refresh it before it expires.
+- Rogues on Configurable only use Slice and Dice with 3/3 Improved Slice and Dice.
+- Rotcleaver and Darkmoon Card: Maelstrom can trigger from special attacks such as Windfury and Stormstrike.
+- Infernal Lasso restarts the opening swing. Eidolon Talisman does the same for tanks.
+- Feral Bears lose a little swing time to each Barkskin, which restarts the swing.
+
 # EZSim 0.9.12
 
 - Fixed Destruction Warlocks getting Succubus and Lash of Pain damage while using Demonic Sacrifice. Auto now assumes a Succubus sacrifice for 15% more Fire damage when talented. Select Destro (Pet) to keep the Succubus active.

@@ -170,3 +170,23 @@ for seed=1,20 do
 end
 assert(changed,"A live Focus should allow Hammer outside the post-swing window")
 print("Hand of Edward the Odd Focus eligibility, expiry and replay passed")
+
+-- Rotcleaver and Maelstrom roll on Windfury and Stormstrike as well as white hits.
+local shaman=ns.Builds.Enhancement
+shaman.preset,shaman.consumables,shaman.areas="self",false,{}
+for slot,g in pairs(shaman.gear) do
+    shaman.gear[slot]=ns.Parse("item:"..g[1]..":"..g[2]..":::::"..(g[3] or 0))
+end
+local function stormstrikeProc()
+    local s=ns.Build(shaman)
+    for i,d in ipairs(s.actions) do
+        if s.sources[i]=="Stormstrike" then return d.ppmDamage end
+    end
+end
+local equipped=stormstrikeProc()
+shaman.gear[14]=nil
+local withoutMaelstrom=stormstrikeProc()
+assert(equipped>withoutMaelstrom)
+local rotcleaver=ns.Items[278217]
+assert(math.abs(ns.Build(shaman).mainEnchant-126*2*rotcleaver[6]/60)<.001,"Rotcleaver should roll per landed hit")
+print("Enhancement proc damage on special attacks passed")

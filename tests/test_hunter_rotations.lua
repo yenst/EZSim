@@ -60,4 +60,14 @@ c.talents["Focused Fire"],c.talents["Unleashed Fury"]=2,5
 local boosted=simulate("turret")
 close(boosted.Pet.amount,pet.Pet.amount*1.15*1.02)
 close(boosted["Auto Shot"].amount,pet["Auto Shot"].amount*1.02)
+-- EV-0336: pets take their share of attack power against a creature type.
+local trinket=c.gear[13]
+c.gear[13]=ns.Parse("item:10659") -- 21 attack power against Demons
+for mode,name in pairs({turret="Pet",hawks="Summon Hawk"}) do
+    local ordinary=simulate(mode)[name].amount
+    c.mob=2
+    assert(simulate(mode)[name].amount>ordinary)
+    c.mob=0
+end
+c.gear[13]=trinket
 print("Hunter rotation presets, weapon swaps and paired replay passed")

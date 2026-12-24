@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: wowsims/forever
-          ref: 4286fefb720f6126b3967cee764faec8e0b747af
+          ref: 415a757724d43460a84c04836807abe929685cd1
           path: upstream
           persist-credentials: false
       - name: Verify generated data
@@ -29,6 +29,7 @@ jobs:
       - run: lua5.1 tools/coverage.lua
       - run: lua5.1 tests/run_all.lua
       - run: lua5.1 tests/test_parity.lua
+      - run: lua5.1 tests/test_warrior_reference.lua
       - run: lua5.1 tests/test_wrack.lua
       - run: lua5.1 tests/test_destruction.lua
       - run: lua5.1 tests/test_demonology.lua

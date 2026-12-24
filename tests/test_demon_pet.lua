@@ -67,4 +67,12 @@ close(enchanted.brandCrit,plain.brandCrit)
 for i,d in ipairs(enchanted.actions) do
     if d.demon then close(d.crit,plain.actions[i].crit) end
 end
+-- EV-0336: demons take their share of spell damage against a creature type.
+c.gear[7]=ns.Parse("item:10787") -- 14 spell damage against Humanoids
+local ordinary=ns.Build(c)
+c.mob=6
+local versus=ns.Build(c)
+for i,d in ipairs(versus.actions) do
+    if d.demon then assert(d.amount>ordinary.actions[i].amount) end
+end
 print("Demon pet inheritance, school bonuses, gear and Brand charges passed")

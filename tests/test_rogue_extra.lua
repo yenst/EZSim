@@ -36,7 +36,7 @@ for _,name in ipairs(held.sources) do assert(name~="Off hand" and name~="Shank")
 assert(ns.Fight(held,7919)>0)
 
 c.roguePreset="configurable"
-c.talents={Hemorrhage=1,["Seal Fate"]=3,["Serrated Blades"]=3}
+c.talents={Hemorrhage=1,["Seal Fate"]=3,["Serrated Blades"]=3,["Improved Slice and Dice"]=3}
 local hemo=ns.Run(c,"equipped",{},100,function() end)
 assert(hemo.breakdown.Hemorrhage>0 and hemo.breakdown.Rupture>0 and hemo.sliceUptime>0)
 c.roguePreset="direct"

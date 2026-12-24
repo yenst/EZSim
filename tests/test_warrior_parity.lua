@@ -52,15 +52,27 @@ local shield=actions(17,18826)
 assert(not shield["Gear procs"] and not shield["Off hand"])
 for _,id in ipairs({10626,280023}) do
     local two=actions(16,id)
-    local spear=two["Spearing Strike"]
-    assert(not two["Off hand"] and two.White.threshold==70)
+    -- The two-handed Fury list weaves Spearing Strike only for its bonus.
+    assert(not two["Off hand"] and two.White.threshold==70 and not two["Spearing Strike"])
+    c.mob=5
+    local spear=actions(16,id)["Spearing Strike"]
+    c.mob=nil
     assert(spear.untilTime==144 and two.Rend.untilTime==144)
+    assert(two.Overpower.maxRage==70 and two.Rend.maxRage==30 and not two.Hamstring)
     assert(spear.stanceCap==25 and two.Overpower.stanceCap==25 and two.Rend.stanceCap==25)
     assert(math.abs(two.Bloodthirst.crit-spear.crit-.03)<1e-8)
 end
+local spear=actions()["Spearing Strike"].amount
+for _,target in ipairs({{mob=3},{mob=5},{mounted=1},{mob=5,mounted=1}}) do
+    c.mob,c.mounted=target.mob,target.mounted
+    assert(math.abs(actions()["Spearing Strike"].amount-2*spear)<1e-8)
+end
+c.mob,c.mounted=8,0
+assert(math.abs(actions()["Spearing Strike"].amount-spear)<1e-8)
+c.mob,c.mounted=nil,nil
 print("DPS Warrior two-handed stance weaving and execute phase passed")
 
-assert(fury["Reckless Swings"].lock==1 and fury.White.feedsRage and fury["Off hand"].feedsRage)
+assert(fury["Reckless Swings"].lock==1.5 and fury.White.feedsRage and fury["Off hand"].feedsRage)
 assert(fury["Heroic Strike"].feedsRage and not fury.Bloodthirst.feedsRage)
 assert(fury.White.wound>0 and fury["Off hand"].wound>0 and not fury.Rend.wound)
 local function woundAt(duration)

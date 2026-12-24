@@ -16,10 +16,11 @@ local function actions(speed)
     return s,map,attack
 end
 
-local function rogue(speed,dagger,pair,preset)
+local function rogue(speed,dagger,pair,preset,sliceRank)
     local s,map,attack=actions(speed)
     local c={roguePreset=preset,talents={Ruthlessness=3,["Relentless Strikes"]=5,
-        ["Cold Blood"]=1,Composure=2,["Flawless Execution"]=1,Mutilate=pair and 1 or 0}}
+        ["Cold Blood"]=1,Composure=2,["Flawless Execution"]=1,Mutilate=pair and 1 or 0,
+        ["Improved Slice and Dice"]=sliceRank or 3}}
     -- Fixed 100 MH and 50 OH base damage, 1400 AP, 1.4s off hand.
     ns.RogueRotation(s,c,attack,100+100*speed,50+50*1.4,1400,dagger,pair,1.4,1)
     assert(s.coldBlood==(pair and 4 or 5))
@@ -36,6 +37,8 @@ assert(rogue(1.5,true,false)["Sinister Strike"])
 assert(rogue(2.8,false,false,"backstab")["Sinister Strike"])
 assert(rogue(2.8,false,false,"unknown")["Slice and Dice"])
 assert(not rogue(2.8,false,false,"direct")["Slice and Dice"])
+assert(not rogue(2.8,false,false,"configurable",2)["Slice and Dice"])
+assert(rogue(1.5,true,false,"backstab",2)["Slice and Dice"])
 assert(rogue(1.5,true,true).Mutilate.amount==100+170+50+85+176)
 assert(sword.Eviscerate.cost==20)
 for _,d in ipairs({sword.Eviscerate,sword["Slice and Dice"]}) do
@@ -94,10 +97,19 @@ seals("default","Command + Righteousness")
 seals("sorSof","Righteousness + Fury")
 ret.gear[16]=ns.Parse("item:9449")
 seals("default","Righteousness + Fury")
+ret.talents["Holy Shock"]=1
+seals("auto","Righteousness")
+ret.talents["Holy Shock"]=nil
 ret.talents["Unsealed Wrath"]=nil
 seals("sorSof","Righteousness")
 ret.gear[16]=ns.Parse("item:280206")
 seals("auto","Command")
+ret.talents["Holy Shock"],ret.talents["Unsealed Wrath"]=1,1
+seals("auto","Command")
+seals("default","Command + Righteousness")
+ret.talents["Holy Shock"]=nil
 ret.talents["Seal of Command"]=nil
+seals("auto","Righteousness")
 seals("default","Righteousness")
+seals("sorSof","Righteousness + Fury")
 print("Rotation descriptions, seal choices and fallback previews passed")

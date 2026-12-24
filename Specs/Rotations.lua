@@ -4,8 +4,7 @@ local max=math.max
 -- ui/specs/rogue/dps/presets.ts shares rotation settings across gear tiers.
 -- The builder comes from the actual loadout, never from a preset talent import.
 ns.RoguePresets={
-    configurable={slice=true,
-        builds="Mutilate, Combat Venom, Combat Sinister Strike, Hemo Seal Fate"},
+    configurable={builds="Mutilate, Combat Venom, Combat Sinister Strike, Hemo Seal Fate, Subtlety Death Mark"},
     backstab={slice=true,backstab=true,
         builds="Combat Backstab (requires a main-hand dagger)"},
     direct={slice=false,builds="Subtlety Death Mark"},
@@ -15,6 +14,13 @@ function ns.RoguePreset(c)
     local id=c.rotation or c.roguePreset
     if ns.RoguePresets[id] then return id end
     return "configurable"
+end
+
+-- WoWSims turns Slice and Dice off in Configurable below 3/3 Improved Slice and Dice.
+function ns.RogueKeepsSlice(c)
+    local id=ns.RoguePreset(c)
+    if id=="configurable" then return c.talents["Improved Slice and Dice"]==3 end
+    return ns.RoguePresets[id].slice
 end
 
 function ns.RogueBuilder(c,dagger,pair)
@@ -77,7 +83,7 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair,offSpeed,physical)
         d.dot,d.tickBase=r.period*r.ticks,r.base+.03*1.175*ap
         s.rupture=spender(d,mark and 4 or 3)
     end
-    local slice=ns.RoguePresets[ns.RoguePreset(c)].slice and spells["Slice and Dice"]
+    local slice=ns.RogueKeepsSlice(c) and spells["Slice and Dice"]
     if slice then
         local d=attack("Slice and Dice",0,0,slice.cost-((s.setCounts and s.setCounts[498] or 0)>=3 and 10 or 0))
         d.slice,d.miss,d.crit=true,0,0

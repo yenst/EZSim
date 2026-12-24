@@ -1,4 +1,4 @@
-4286fefb720f6126b3967cee764faec8e0b747af
+415a757724d43460a84c04836807abe929685cd1
 enchant	2613	sim/common/classic/enchants.go:15	Threat
 enchant	2621	sim/common/classic/enchants.go:25	Threat
 enchant	44	sim/common/forever/enchants_auto_gen.go:131	Chest absorb
@@ -44,7 +44,6 @@ item	16768	sim/common/forever/stat_bonus_cds_auto_gen.go:305	Periodic healing
 item	1713	sim/common/forever/stat_bonus_cds_auto_gen.go:297	Self heal
 item	17759	sim/common/forever/stat_bonus_cds_auto_gen.go:143	Damage absorption
 item	18047	sim/common/forever/stat_bonus_cds_auto_gen.go:145	Damage absorption
-item	18340	sim/common/forever/stat_bonus_cds_auto_gen.go:147	Damage absorption
 item	19024	sim/common/forever/stat_bonus_cds_auto_gen.go:149	Damage absorption
 item	19287	sim/common/forever/items_trinkets.go:251	Self heal on melee damage
 item	19345	sim/common/forever/stat_bonus_cds_auto_gen.go:183	Armor

@@ -326,18 +326,45 @@ for pattern in ('sim/*/item*.go','sim/common/forever/*.go'):
             print('Review',path.name)
 emit('Meta',meta)
 
-fixtures = {}
-for spec in ('unsealed_wrath','holy_shock'):
-    path = root/f'sim/siml/testdata/builds/paladin_retribution_{spec}.json'
-    gear = json.loads(path.read_text())['player']['equipment']['items']
-    fixtures[spec] = {slot:[item['id'],item.get('enchant',0)]
-                      for slot,item in zip([1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17,18],gear) if item}
-emit('Fixtures',fixtures,'tests/fixtures.lua')
-
-# Representative upstream loadouts for exercising each additional damage model.
 names=json.loads((root/'sim/siml/names.json').read_text())
 slots=dict(zip('head neck shoulder back chest wrist hands waist legs feet finger1 finger2 trinket1 trinket2 main_hand off_hand ranged'.split(),
                (1,2,3,15,5,9,10,6,7,8,11,12,13,14,16,17,18)))
+
+
+def siml_gear(text):
+    """Read item, enchant and suffix IDs from the gear lines of a SIML file."""
+    equipment={}
+    for line in text.splitlines():
+        parts=line.split()
+        if parts and parts[0] in slots:
+            enchant=names['enchants'][parts[-1]]['effectId'] if '+' in parts else 0
+            row=[names['items'][parts[1]],enchant]
+            if len(parts)>2 and parts[2]!='+':
+                row.append(names['suffixes'][parts[2]])
+            equipment[slots[parts[0]]]=row
+    return equipment
+
+
+def talent_points(cls,talents):
+    trees=json.loads((root/f'ui/sim/talents/trees/{cls}.json').read_text())
+    return {t['fancyName']:int(n) for tree,levels in zip(trees,talents.split('-'))
+            for t,n in zip(tree['talents'],levels) if n!='0'}
+
+
+# Match the gear sets and talents TestRetribution runs. The UI builds can
+# load a later gear phase than the suites.
+suite=(root/'sim/paladin/retribution/retribution_test.go').read_text()
+retribution=root/'ui/specs/paladin/retribution'
+fixtures={}
+for spec,gear,talents in [
+    ('unsealed_wrath','default',re.search(r'UnsealedWrathTalents = "(.*?)"',suite)[1]),
+    ('holy_shock','holy_shock',re.search(r'talents "(.*?)"',(retribution/'builds/holy_shock.siml').read_text())[1]),
+]:
+    fixtures[spec]=dict(gear=siml_gear((retribution/'gear_sets'/(gear+'.gear.siml')).read_text()),
+                        talents=talent_points('paladin',talents))
+emit('Fixtures',fixtures,'tests/fixtures.lua')
+
+# Representative upstream loadouts for exercising each additional damage model.
 # Match the race, gear and talent set of one long fight per model.
 # Rotations, consumables, target behavior and movement can still differ.
 references=json.loads(Path('tests/references.json').read_text())
@@ -371,19 +398,9 @@ for model,folder,gear,talents in [
         equipment={slot:[x['id'],x.get('enchant',0),x.get('randomSuffix',0)] for slot,x in zip(slots.values(),json.loads(path.read_text())['items']) if x}
     else:
         text=(directory/'gear_sets'/(gear+'.gear.siml')).read_text() if gear else default.read_text().split('gear:\n')[1].split('\n\n')[0]
-        equipment={}
-        for line in text.splitlines():
-            parts=line.split()
-            if parts and parts[0] in slots:
-                enchant=names['enchants'][parts[-1]]['effectId'] if '+' in parts else 0
-                row=[names['items'][parts[1]],enchant]
-                if len(parts)>2 and parts[2]!='+':
-                    row.append(names['suffixes'][parts[2]])
-                equipment[slots[parts[0]]]=row
+        equipment=siml_gear(text)
     cls=folder.split('/')[0]
-    trees=json.loads((root/f'ui/sim/talents/trees/{cls}.json').read_text())
-    points={t['fancyName']:int(n) for tree,levels in zip(trees,talents.split('-'))
-            for t,n in zip(tree['talents'],levels) if n!='0'}
+    points=talent_points(cls,talents)
     suite,key=references[model]
     reference=next((root/'sim'/cls).rglob(suite+'.results')).read_text()
     pattern=r'key: "'+re.escape(suite+'-Settings-'+key)+r'-NoBuffs-[.0-9]+yards-LongSingleTarget"\s+value: \{\s+dps: ([\d.]+)'

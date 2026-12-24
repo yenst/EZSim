@@ -139,7 +139,7 @@ function ns.Snapshot(forceLive)
     local class,model=ns.CurrentModel(forceLive)
     assert(model and (saved and not saved.live or not saved and UnitLevel("player")==60),"Select a supported level 60 loadout.")
     local c = {class=class,model=model,gear={},talents={},race=saved and saved.race or select(2,UnitRace("player")),
-        preset=ns.db.preset,mob=ns.db.mob,family=ns.db.family,areas=ns.db.areas,consumables=ns.db.consumables}
+        preset=ns.db.preset,mob=ns.db.mob,family=ns.db.family,mounted=ns.db.mounted,areas=ns.db.areas,consumables=ns.db.consumables}
     c.professions=saved and (saved.professions or {}) or professions()
     if class=="WARRIOR" then
         if saved then

@@ -250,21 +250,21 @@ function ns.Configure(preset,consumables)
     end
 end
 
--- Mob type and family are single choices. Terrain flags can coexist.
+-- Mob type, family and mounted are single choices. Terrain flags can coexist.
 -- Replace the flags table so completed snapshots remain immutable.
 function ns.ToggleCondition(group,id)
     if running then return end
     local db=ns.db
     if group=="reset" then
-        if db.mob==0 and db.family==0 and not next(db.areas) then return end
-        db.mob,db.family,db.areas=0,0,{}
+        if db.mob==0 and db.family==0 and db.mounted==0 and not next(db.areas) then return end
+        db.mob,db.family,db.mounted,db.areas=0,0,0,{}
     elseif group=="areas" then
         local areas={}
         for k,v in pairs(db.areas) do areas[k]=v end
         if areas[id] then areas[id]=nil else areas[id]=true end
         if id==11 then areas[12]=nil elseif id==12 then areas[11]=nil end
         db.areas=areas
-    elseif group=="mob" or group=="family" then
+    elseif group=="mob" or group=="family" or group=="mounted" then
         db[group]=db[group]==id and 0 or id
     else return end
     invalidate()
@@ -356,6 +356,7 @@ events:SetScript("OnEvent",function(self,event,addon)
         db.mob=db.mob or (db.undead and 8 or 0)
         db.undead=nil
         db.family=db.family or 0
+        db.mounted=db.mounted or 0
         db.areas=db.areas or {}
         -- Preserve the old preset's consumables on the first load after upgrade.
         if db.consumables==nil then db.consumables=db.preset=="raid" end

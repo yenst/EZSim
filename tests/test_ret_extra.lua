@@ -20,7 +20,7 @@ local base=ns.Build(c)
 t.Conviction=3
 local ret=ns.Build(c)
 assert(math.abs(ret.spellcrit-base.spellcrit-.06)<1e-8)
-assert(math.abs(ret.crit-ret.rangedPenalty-base.crit)<1e-8)
+assert(math.abs(ret.crit-ret.rangedPenalty-(base.crit-base.rangedPenalty))<1e-8)
 for rank=0,3 do
     t["Sanctified Judgement"]=rank
     local s=ns.Build(c)
@@ -40,4 +40,13 @@ for rank=0,2 do
 end
 c.mob=0
 assert(not ns.Run(c,"equipped",{},100,function() end).breakdown.Exorcism)
+-- The sharpening stone reaches weapon attacks only. Judgement of
+-- Righteousness and Hammer of Wrath subtract its crit again.
+local plain=ns.Build(c,nil,nil,ns.SharpeningStone.stats)
+local stoned=ns.Build(c)
+assert(math.abs(stoned.crit-plain.crit-.02)<1e-8 and stoned.spellcrit==plain.spellcrit)
+assert(math.abs(stoned.rangedPenalty-plain.rangedPenalty-.02)<1e-8)
+local totals={}
+ns.Fight(stoned,42,totals)
+assert(totals[16]>0 and not ns.Build(c,nil,nil,ns.HolyGrenade.stats).grenade)
 print("Retribution talent, refund and Exorcism checks passed")

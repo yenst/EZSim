@@ -13,7 +13,7 @@ local ADDON, ns = ...
 --   ns.Cancel()
 --   ns.Cached(link)        best cached row for a link, or nil
 --   ns.Configure(preset, consumables)
---   ns.db.preset ("raid" | "party" | "self"), ns.db.mob, ns.db.family, ns.db.areas, ns.db.consumables
+--   ns.db.preset ("raid" | "party" | "self"), ns.db.mob, ns.db.family, ns.db.mounted, ns.db.areas, ns.db.consumables
 --
 -- result = { mode, dps, ci, breakdown = { [name] = dps },
 --            rows = { { link, slot, delta, percent, ci, sets } } }
@@ -305,6 +305,7 @@ local groups={
     {"Creature type","mob",mobNames,8},
     {"Family","family",families,19},
     {"Environment","areas",areas,13},
+    {"Target","mounted",{"Mounted"},1},
 }
 
 local function encounterSummary(updateChecks)
@@ -533,7 +534,7 @@ local spellIDs = {
     ["Auto Shot"]=75, ["Off hand"]=6603, White=6603, Righteousness=20293, Command=20920, Fury=20423,
     Judgement=20271, ["Holy Strike"]=10333, Consecration=20924,
     ["Hammer of Wrath"]=24239, Exorcism=10314, ["Holy Shock"]=20930,
-    ["Touch of the Grave"]=127802, Windfury=10610,
+    ["Touch of the Grave"]=127802, Windfury=10610, ["Holy Hand Grenade"]=1317268,
 }
 
 local function abilityIcon(name, spell)

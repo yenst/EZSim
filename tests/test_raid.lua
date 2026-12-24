@@ -82,7 +82,6 @@ local normal,more={},{}
 ns.Fight(naked,42,normal)
 naked.sp=naked.sp+500
 ns.Fight(naked,42,more)
-assert(normal[16]>0 and normal[16]==more[16],"Chili does not scale with spell power")
-assert(normal[15]>0 and normal[15]==more[15],"Shadow Oil does not scale with spell power")
+assert(normal[15]>0 and normal[15]==more[15],"Chili does not scale with spell power")
 assert(naked.strength==274 and naked.hp==4741 and naked.mana==3317)
 print("Raid attributes, magic schools, Blackhand and Abysswalker passed")

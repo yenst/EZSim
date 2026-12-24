@@ -145,6 +145,7 @@ function ns.EquipmentBonus(s,c,a,id,slot)
     if tank and v.defenseStack then s.badge=v end
     if tank and v.parryProc and c.model~="Feral Bear" then s.deflecting=v end
     if v.freeShift and c.model=="Feral Cat" then s.freeShift=v.freeShift end
+    if v.restartsSwing and (tank or not v.absorb) then s.restartsSwing=true end
     if tank and v.pullSlow then s.pullSlow=v end
     if v.armorDebuff and (slot==16 or slot==17) then
         s.armorDebuff=v.armorDebuff

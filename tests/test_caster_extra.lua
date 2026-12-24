@@ -314,4 +314,20 @@ for rank,chance in ipairs({.33,.67,1}) do
     priest.talents["Shadow Weaving"]=rank
     equal(ns.Build(priest).weaving.chance,chance)
 end
+-- The raid list drinks Spellblasting twice. Major Mana waits for 25% mana.
+priest.preset,priest.consumables="raid",true
+local function spellblasting()
+    for _,item in ipairs(ns.ConsumablesFor(ns.ConsumeModel(priest))) do
+        if item.id==250937 then return item.stats[5] end
+    end
+end
+equal(spellblasting(),47*60/180)
+local prepared=ns.Build(priest)
+equal(prepared.potionAt,.25*prepared.pool)
+-- Elemental Purging displaces Spellblasting against Elementals.
+priest.mob=4
+assert(ns.ConsumeModel(priest)=="ElementalPriest" and not spellblasting())
+assert(ns.Build(priest).actions[1].amount>prepared.actions[1].amount)
+priest.mob,priest.preset=nil,"self"
+equal(spellblasting(),47*30/180)
 print("Shadow Weaving rank chances, stack cap, expiry, misses and tick timing passed")

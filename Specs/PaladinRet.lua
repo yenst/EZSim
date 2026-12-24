@@ -2,7 +2,7 @@ local _, ns = ...
 local min, max, floor = math.min, math.max, math.floor
 local M = 2147483647
 local log=math.log
-local chiliScale,oilScale=1/log(.95),1/log(.85)
+local chiliScale=1/log(.95)
 local function rank(id)
     local effect=ns.Spells[id][1]
     return effect[1]+effect[2]*(60-effect[3]),effect[4]
@@ -16,7 +16,7 @@ local hammerBase,shockBase,exoBase=rank(24239),rank(25902),rank(10314)
 ns.Sources = {
     "White", "Righteousness", "Command", "Fury", "Judgement", "Holy Strike",
     "Consecration", "Hammer of Wrath", "Exorcism", "Holy Shock",
-    "Weapon procs", "Gear procs", "Touch of the Grave", "Windfury", "Shadow Oil", "Dragonbreath Chili",
+    "Weapon procs", "Gear procs", "Touch of the Grave", "Windfury", "Dragonbreath Chili", "Holy Hand Grenade",
 }
 
 -- The first stack is immediate. Anchor ticks to this activation so a
@@ -48,6 +48,8 @@ function ns.Prepare(s)
     -- already receives its bonus in Stats, spells also receive the full rank.
     s.rangedPenalty=(curves.Conviction[1][t.Conviction] or 0)/100
     s.spellcrit=s.spellcrit+s.rangedPenalty
+    -- EV-0310 limits the sharpening stone to weapon attacks.
+    s.rangedPenalty=s.rangedPenalty+s.weaponCrit
     local purify=curves["Purifying Power"][2][t["Purifying Power"]] or 0
     s.exoCD=15*(1+purify/100)
     local refund=curves["Sanctified Judgement"]
@@ -59,13 +61,11 @@ function ns.Prepare(s)
     -- Preserve the same talent and libram reductions for each.
     s.otherSealCost=s.command and s.sealCost*(200/210) or s.sealCost
     s.strikeCost=20*(1-.02*(t.Benediction or 0))*(s.costFactor or 1)
-    s.twist = (t["Unsealed Wrath"] or 0)>0
+    s.twist = ns.TwistsSeals(t,s.rotation,s.pummeler)
     s.shock = (t["Holy Shock"] or 0)>0
     -- Incompatible selections retain the talent-driven simple rotation.
     if s.rotation=="default" then
         s.shock=false
-    elseif s.rotation=="shock" and s.shock then
-        s.twist=false
     elseif s.rotation=="sorSof" and s.twist then
         s.furyTwist,s.shock,s.command=true,false,false
         s.sealCost=s.otherSealCost
@@ -150,12 +150,12 @@ function ns.Fight(s,seed,totals)
     swing=cast
     cast=max(swing,15/7+delay+1.5/(1+s.haste))
     ground,strike=cast,cast
+    if s.restartsSwing then swing=swing+speed/haste end
     judge=15/7+s.judgeCD
-    local favor,oil,sealEnd=s.favor and 0 or 999,s.shadowOil and 0 or 999,30
-    local oilSeed=((seed+137)*16807)%M
+    local favor,sealEnd=s.favor and 0 or 999,30
     local chiliSeed=((seed+311)*48271)%M
     local chili=s.chili and 0 or 999
-    local oilHits,chiliHits=log(oilSeed/M)*oilScale,log(chiliSeed/M)*chiliScale
+    local chiliHits=log(chiliSeed/M)*chiliScale
     local refundSeed=((seed+769)*16807)%M
     local sealCost=primary==3 and s.sealCost or s.otherSealCost
     -- Pre-pull Seal of the Crusader and its opening judgement.
@@ -171,6 +171,9 @@ function ns.Fight(s,seed,totals)
     local reserve = s.groundCost+s.sealCost
     local groundBonus,vengeanceRank,baseMult=s.ground,s.vengeance,s.general
     local maxMana,twist,windfury,touch=s.mana,s.twist,s.windfury,s.touch
+    -- With one seal, the default APL recasts it on the first free global
+    -- cooldown once it would run out before the next swing.
+    local oneSeal=not twist and not s.shock
     local commandThreshold=M*7*speed/60
     local playerCrit,playerSpellCrit=s.crit-.048,s.spellcrit-.03
     while true do
@@ -266,6 +269,8 @@ function ns.Fight(s,seed,totals)
                             gcd=time+1.5/haste
                             if cast<gcd then cast=gcd end
                         end
+                    elseif oneSeal and sealEnd<=swing and mana>=sealCost then
+                        cast=gcd
                     end
                 else
                     extra=extra-1
@@ -369,6 +374,9 @@ function ns.Fight(s,seed,totals)
                         if mana>=s.strikeCost then mana=mana-s.strikeCost kind,fail=6,avoid end
                         seed=(seed*48271)%M
                         damage=(low+spread*seed/M+ap*norm/14+strikeBase+coefficient*sp)*s.arbiter*holy+coefficient*jotc
+                    elseif oneSeal and sealEnd<=swing and mana>=sealCost then
+                        mana,sealEnd=mana-sealCost,time+30
+                        castingUntil=time+5
                     elseif time>=shock and not consecrate then
                         shock=time+(s.shockCD or 10)
                         if mana>=s.shockCost then
@@ -403,7 +411,7 @@ function ns.Fight(s,seed,totals)
                         gcd=time
                     end
                     cast=min(strike,ground,hammer,exo,shock)
-                    if cast<gcd then cast=gcd end
+                    if cast<gcd or oneSeal and sealEnd<=swing and mana>=sealCost then cast=gcd end
                 end
                 if kind>0 then
                     castingUntil=time+5
@@ -465,18 +473,8 @@ function ns.Fight(s,seed,totals)
                     end
                 end
                 if lacerations then ns.Lacerations(lacerations,time,weaponHits) end
-                -- Independent rolls in hit space. Both imbue and food spells
-                -- have 10s cooldowns and cannot trigger further attacks.
-                if time>=oil then
-                    oilHits=oilHits-weaponHits
-                    if oilHits<0 then
-                        oil=time+10
-                        oilSeed=(oilSeed*48271)%M
-                        oilHits=log(oilSeed/M)*oilScale
-                        -- Shadow Oil 350026 keeps level scaling but lost its SP coefficient.
-                        d[15]=d[15]+56.5*s.magicTaken*(1-s.procResist)*(1+.5*sc)
-                    end
-                end
+                -- Independent roll in hit space. The food spell has a 10s
+                -- cooldown and cannot trigger further attacks.
                 if time>=chili then
                     chiliHits=chiliHits-equipHits
                     if chiliHits<0 then
@@ -484,7 +482,7 @@ function ns.Fight(s,seed,totals)
                         chiliSeed=(chiliSeed*48271)%M
                         chiliHits=log(chiliSeed/M)*chiliScale
                         -- Forever 15851 no longer has a spell power coefficient.
-                        d[16]=d[16]+65*s.magicTaken*(1-s.procResist)*(1+.5*sc)
+                        d[15]=d[15]+65*s.magicTaken*(1-s.procResist)*(1+.5*sc)
                     end
                 end
                 d[11]=d[11]+weaponFlat*weaponHits
@@ -514,6 +512,11 @@ function ns.Fight(s,seed,totals)
                 end
             end
         end
+    end
+    if s.grenade then
+        -- The sapper charge takes one of the three explosive cooldowns, as
+        -- in WoWSims. Both throws gain the full Crusader judgement bonus.
+        d[16]=2*(400+jotc)*s.magicTaken*(1-s.procResist)*(1+.5*playerSpellCrit)
     end
     -- Curse of the Elements (1311680) affects all magic schools in Forever.
     -- Apply once to Holy sources and Touch of the Grave. Weapon and gear
