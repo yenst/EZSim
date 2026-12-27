@@ -4,13 +4,13 @@
 
 An experimental, on-demand level 60 DPS and gear simulator on WoW Forever (interface 16001). Runs locally in Lua 5.1.
 
-**Level 60 accuracy** — We check the 5% total DPS target against 40 WoWSims reference profiles, 258 tier builds and 2,464 single-item swaps. Another 52 cases cover the three DPS Warrior rotations across gear phases, races and buffs. Ten additional 1,000-fight Go comparisons check Destruction with Succubus sacrifice, Holy Shock with a fixed weapon and Unsealed Wrath without Seal of Command. The standard Holy Shock reference swaps in a Manual Crowd Pummeler, which WoWSims now leaves off by default. EZSim uses the equipped weapon throughout. The swap sample uses Wrack for Warlocks. SM/Ruin remains available for older profiles and has separate mechanics tests. The 95% interval describes random sampling noise only. Model errors can be larger.
+**Level 60 accuracy** — We check the 5% total DPS target against 40 WoWSims reference profiles, 258 tier builds and 2,464 single-item swaps. Another 60 cases cover DPS Warrior rotations across gear phases, races and buffs. There are 59 targeted comparisons for weapon and trinket effects, including creature type and weapon hand. Ten additional 1,000-fight Go comparisons check Destruction with Succubus sacrifice, Holy Shock with a fixed weapon and Unsealed Wrath without Seal of Command. The standard Holy Shock reference swaps in a Manual Crowd Pummeler, which WoWSims now leaves off by default. EZSim uses the equipped weapon throughout. The swap sample uses Wrack for Warlocks. SM/Ruin remains available for older profiles and has separate mechanics tests. The 95% interval describes random sampling noise only. Model errors can be larger.
 
 Live sims and profile saves require level 60. On an alt, choose a saved level 60 profile to compare gear. Older low-level profiles remain in saved data and are hidden from the picker.
 
 **Tier sets** — Drop and bag comparisons recalculate T0, T0.5 and T1 bonuses across all 36 Forever class sets. Hover a swap to see which bonuses it adds or removes. Choose the matching creature type in Encounter for conditional T1 damage. Some procs and cooldowns use average uptime. Bonuses to abilities outside the simulated rotation can show zero gain. Healing, threat and survival are outside the DPS score.
 
-**Other gear** — Gear comparisons include Devilsaur hit, crafted and PvP sets, weapon damage enchants, scopes, extra attacks and selected summoned guardians. Live scans record Tailoring, Leatherworking and Blacksmithing for profession bonuses. Resave older profiles on their original characters to pick these up. Missing profession data disables those bonuses.
+**Other gear** — Gear comparisons include Devilsaur hit, crafted and PvP sets, weapon damage enchants, scopes, extra attacks and selected summoned guardians. EZSim skips swaps that would conflict with another item in the same unique-equipped group. Choose Demon in Encounter for Right Tusk of Umbrinoth and the extra melee power from Quel'Shalla. Matron's Call can summon a whelpling from eligible helpful casts. Live scans record Tailoring, Leatherworking and Blacksmithing for profession bonuses. Resave older profiles on their original characters to pick these up. Missing profession data disables those bonuses.
 
 **Feral Cat** — Shifting Power uses mana alongside energy. Innervate, returning to Cat Form and melee Clearcasting are modeled. Live scans check for Ferocious Bite VI. Resave older Druid profiles to capture the book rank.
 
@@ -51,8 +51,10 @@ The [live Rotation tabs](https://www.wowsims.com/forever/) separate saved rotati
 | Protection Paladin, DPS Priest, Elemental, Enhancement | Default for each | One priority per model. Shadow Word: Pain precedes Devouring Plague. |
 | Rogue | Configurable, Direct APL | See the build settings above, including the Backstab variant. |
 | Warlock | Demo (Fire Brand), Demo (Shadow Brand), Destro, Aff (Wrack) | Auto follows talents. EZSim adds Destro (Pet) and the legacy SM/Ruin. Overrides also select the matching demon and weapon stone. |
-| DPS Warrior | Simple, Fury, Fury 2H, Arms | Heroic Strike uses 40, 70 or 80 rage before execute for Fury, Fury 2H or Arms. Arms stays in Battle Stance, skips Whirlwind and keeps Improved Slam ahead of Mortal Strike and Execute. Untalented Slam uses an estimated post-swing window before Execute. |
+| DPS Warrior | Simple, Fury, Arms | Heroic Strike queues at 35 rage for Fury and 80 for Arms before Execute. Arms stays in Battle Stance, skips Whirlwind and prioritizes Improved Slam at 30 rage or more during Execute. EZSim retains the legacy Fury 2H choice with a 70-rage threshold. |
 | Protection Warrior | Generic | One simplified priority |
+
+**Warrior Auto** selects Arms with Mortal Strike and Fury with Bloodthirst. With neither talent, a two-handed weapon selects Arms. WoWSims Auto selects Arms for any two-hander. EZSim follows the [Simple Fury preset](https://github.com/wowsims/forever/blob/98b4a38e/ui/specs/warrior/dps/spec.ts) for Bloodthirst builds so a weapon comparison keeps the same Fury priority.
 
 **Warlock settings** are at the bottom of **General → Rotation**. Click Demon or Sacrifice to cycle through Auto, Imp, Succubus, Voidwalker, Felhunter and None. Set the starting Soul Shards with – and + (0–32, default 32). Live and each saved profile remember these settings separately. Hover over the rotation for the resolved setup.
 
@@ -150,6 +152,7 @@ lua5.1 tools/coverage.lua
 lua5.1 tests/run_all.lua
 lua5.1 tests/test_parity.lua
 lua5.1 tests/test_warrior_reference.lua
+lua5.1 tests/test_item_reference.lua
 lua5.1 tests/test_wrack.lua
 lua5.1 tests/test_destruction.lua
 lua5.1 tests/test_demonology.lua
@@ -160,7 +163,7 @@ lua5.1 tests/test_perf.lua --strict
 python3 tools/package.py
 ```
 
-The general suite covers the engine, mocked client, scheduler and timing reports. Add `--strict` to `tests/test_parity.lua` or `tests/model_comparison.lua` for the original 2% diagnostic. The additional Warrior, Wrack, Destruction and Demonology checks use 5%. The separate throughput goal is 100 fights in 20 ms. Packaging checks Lua syntax, binding XML and ZIP contents.
+The general suite covers the engine, mocked client, scheduler and timing reports. Add `--strict` to `tests/test_parity.lua` or `tests/model_comparison.lua` for the original 2% diagnostic. The additional Warrior, item, Wrack, Destruction and Demonology checks use 5%. The separate throughput goal is 100 fights in 20 ms. Packaging checks Lua syntax, binding XML and ZIP contents.
 
 ### Independent gear comparison
 
@@ -172,6 +175,7 @@ out=$(mktemp -d)
 python3 tools/reference.py "$root" "$out"
 python3 tools/extra_reference.py "$root" "$out"
 python3 tools/warrior_reference.py "$root" "$out"
+python3 tools/item_reference.py "$root" "$out"
 python3 tools/sources.py "$root" "$out" > "$out/sources.tsv"
 lua5.1 tools/swaps.lua --inputs | python3 tools/swap_inputs.py "$out" > "$out/inputs"
 runner="$PWD/tools/swaps.go"
@@ -183,7 +187,9 @@ The source report compares 500 Lua fights per unbuffed model with the Go trace. 
 
 The frozen sample contains 176 swaps per model. The Wrack build uses a two-handed staff, so seven incompatible off-hand swaps were replaced with evenly spaced eligible items from the new sample. Each swaps one item into the first eligible slot of an unbuffed profile, with no new enchant. The strict check runs 500 Lua fights per item against 200 Go fights and also reports the first 100 Lua fights. Without `--strict`, the tool runs only 100 fights. Run without `--inputs` to draw a new sample of 160 per model. The addon package excludes these fixtures.
 
-CI requires every 500-fight swap estimate to land within 5% of Go total DPS. Both sample sizes must agree with Go on the direction of every change of at least 2%. In the 2,464 swaps at revision `415a7577`, 642 changed DPS by at least 5%, including 36 upgrades. A few swaps around 1% still point the wrong way. These examples guided development, so passing the checks cannot establish accuracy for unseen builds. The Cat raid fixture uses the empty Go consumable list. The Protection Paladin raid fixture matches the Go Demonic Rune selection. The in-game consumable preset also includes flasks, food and elixirs.
+CI requires every 500-fight swap estimate to land within 5% of Go total DPS. Both sample sizes must agree with Go on the direction of every change of at least 2%. In the 2,464 swaps at revision `98b4a38e`, 630 changed DPS by at least 5%, including 37 upgrades. Near ties can still point the wrong way. In a separate 5,000-fight check of Greatflank Flayer on the DPS Warrior, Go estimated −0.13% and Lua +0.37%. These examples guided development, so passing the checks cannot establish accuracy for unseen builds. The Cat raid fixture uses the empty Go consumable list. The Protection Paladin raid fixture matches the Go Demonic Rune selection. The in-game consumable preset also includes flasks, food and elixirs.
+
+The targeted item checks use 1,000 fights in each engine with fixed gear and no raid buffs. Run `lua5.1 tests/test_item_reference.lua --all` for individual results. The generator refreshes `tests/item_reference.tsv` from the saved Go requests and records the source revision.
 
 The set comparison uses 258 progressive gear changes across 36 sets. Run `lua5.1 tools/sets.lua tests/sets.tsv --all` for individual results. The isolated check keeps item stats fixed and removes just the newly reached bonus in each engine. It divides the difference between the two gains by Go DPS before the bonus. Small gains can still have the wrong sign. See tools/sets.lua for fixture regeneration instructions.
 

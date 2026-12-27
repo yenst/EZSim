@@ -87,9 +87,9 @@ local descriptions={
         wrack="Channels Wrack between Corruption, Bane of Agony and Siphon Life refreshes.",
     },
     ["DPS Warrior"]={
-        fury="Queues Heroic Strike at 40 rage before Execute.",
-        fury2h="Queues Heroic Strike at 70 rage with the two-handed Fury priority.",
-        arms="Stays in Battle Stance. Uses Improved Slam before Mortal Strike and Execute, and Overpower after dodges or Bloodthrill. Queues Heroic Strike at 80 rage before Execute.",
+        fury="Queues Heroic Strike at 35 rage before Execute. Uses the same priority with a two-handed weapon.",
+        fury2h="Legacy two-handed Fury priority. Queues Heroic Strike at 70 rage before Execute.",
+        arms="Stays in Battle Stance. Queues Heroic Strike at 80 rage before Execute. During Execute, Improved Slam takes priority at 30 rage or more.",
     },
 }
 

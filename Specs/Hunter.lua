@@ -61,7 +61,7 @@ function ns.HunterRotation(s,c,attack,passive,spell,rank,pct,talentValue,main,ma
         local owner=ap+14*(main[7]+main[8])/(2*main[6])
         local hit=(.125*h.baseDps+.8*owner/112)*h.speed/(1.2*1.02)
         local uptime=melee and 2*h.cd or h.duration
-        local swings=math.ceil(uptime*haste*1.15/h.speed)
+        local swings=math.ceil(uptime*s.hawkSpeed/h.speed)
         local guardian=hit*swings*(1+pct("Unleashed Fury"))
         hawk=attack("Summon Hawk",h.base+h.share*ap+guardian,h.cd,h.cost*mana)
         hawk.miss=0
@@ -98,6 +98,7 @@ function ns.HunterRotation(s,c,attack,passive,spell,rank,pct,talentValue,main,ma
             d.miss,d.wind,d.hunterMelee=weave.miss,weave.wind,true
         end
         local trap=attack("Immolation Trap",(5*r.trap.tick+.1*ap)*(1+pct("Clever Traps")),r.trap.cd,r.trap.cost,0,true)
+        if (s.setCounts[2101] or 0)>=3 then trap.cd=trap.cd-r.trap.wildstalker end
         trap.dot,trap.crit,trap.hunterMelee=r.trap.duration,0,true
         -- Approximate Expose Prey as a mean wait for a proc from melee hits.
         local chance=pct("Expose Prey")
@@ -112,8 +113,13 @@ function ns.HunterRotation(s,c,attack,passive,spell,rank,pct,talentValue,main,ma
     -- Focused Fire needs an active companion and buffs both it and its owner.
     local lone=rank("Lone Wolf")>0
     if not lone then
-        passive("Pet",(90+.09*ap+(s.petSetAP or 0)*2/14)*(1+pct("Unleashed Fury")),2)
+        passive("Pet",(90+.09*ap+(s.petSetAP or 0)*2/14)*(1+pct("Unleashed Fury")),2/s.petSpeed)
     end
     local mult=lone and 1.15 or 1+pct("Focused Fire")
-    for _,d in ipairs(s.actions) do d.amount=d.amount*mult end
+    -- track.apl.siml matches the target before the pull. The damage
+    -- multiplier belongs to the Hunter's attack table, not the pet's.
+    local tracked=s.mob>=1 and s.mob<=8 and s.mob~=7
+    local owner=mult*(tracked and 1+pct("Improved Tracking") or 1)
+    for i,d in ipairs(s.actions) do d.amount=d.amount*(s.sources[i]=="Pet" and mult or owner) end
+    if s.tusk then s.tusk.hit=s.tusk.hit*owner end
 end

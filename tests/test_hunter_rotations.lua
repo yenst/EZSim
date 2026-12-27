@@ -60,6 +60,14 @@ c.talents["Focused Fire"],c.talents["Unleashed Fury"]=2,5
 local boosted=simulate("turret")
 close(boosted.Pet.amount,pet.Pet.amount*1.15*1.02)
 close(boosted["Auto Shot"].amount,pet["Auto Shot"].amount*1.02)
+-- Track the target is active for every creature type except Mechanical.
+for mob=1,8 do
+    c.mob=mob
+    local tracked=simulate("turret")
+    close(tracked["Auto Shot"].amount,boosted["Auto Shot"].amount*(mob==7 and 1 or 1.05))
+    close(tracked.Pet.amount,boosted.Pet.amount)
+end
+c.mob,c.talents["Improved Tracking"]=0,0
 -- EV-0336: pets take their share of attack power against a creature type.
 local trinket=c.gear[13]
 c.gear[13]=ns.Parse("item:10659") -- 21 attack power against Demons
@@ -70,4 +78,25 @@ for mode,name in pairs({turret="Pet",hawks="Summon Hawk"}) do
     c.mob=0
 end
 c.gear[13]=trinket
+-- EV-0302. The guardian keeps quiver speed, while the tamed pet also
+-- inherits haste rating and the owner's separate melee speed multiplier.
+local function speed(enchant)
+    c.gear[13].enchant=enchant
+    return simulate("hawks")
+end
+local plain=speed(0)
+ns.Enchants[999999]={[19]=100}
+local rating=speed(999999)
+close(rating.Pet.cd,plain.Pet.cd/1.1)
+close(rating["Auto Shot"].cd,plain["Auto Shot"].cd/1.1)
+close(rating["Summon Hawk"].amount,plain["Summon Hawk"].amount)
+ns.Enchants[999999][60]=3
+local mixed=speed(999999)
+close(mixed.Pet.cd,rating.Pet.cd/1.03)
+close(mixed["Auto Shot"].cd,rating["Auto Shot"].cd)
+close(mixed["Summon Hawk"].amount,plain["Summon Hawk"].amount)
+local ranged=speed(931)
+close(ranged.Pet.cd,plain.Pet.cd/1.01)
+close(ranged["Auto Shot"].cd,plain["Auto Shot"].cd/1.01)
+assert(ns.Enchants[2543][61]==1)
 print("Hunter rotation presets, weapon swaps and paired replay passed")

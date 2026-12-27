@@ -1,7 +1,9 @@
 -- Every DPS Warrior rotation, gear phase and buff preset against 1,000 Go fights.
 local ns=dofile("tests/load.lua")
 local failures,worst=0,0
-for _,case in ipairs(dofile("tests/warrior_reference.lua")) do
+local cases=dofile("tests/warrior_reference.lua")
+assert(#cases==60,"Incomplete Warrior reference matrix")
+for _,case in ipairs(cases) do
     local gear={}
     for slot,item in pairs(case.gear) do gear[slot]=ns.Parse(("item:%d:%d:::::%d"):format(unpack(item))) end
     local c={class="WARRIOR",model="DPS Warrior",rotation=case.rotation,race=case.race,talents=case.talents,gear=gear,

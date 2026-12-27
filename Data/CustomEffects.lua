@@ -8,7 +8,7 @@ ns.HunterRanks={
     kick={cost=.0581,cd=8}, -- 1317257
     bite={cost=65,base=57,cd=5}, -- 14271
     clip={cost=80,base=50}, -- 14268
-    trap={cost=245,tick=138,cd=30,duration=15}, -- 14305, 14301
+    trap={cost=245,tick=138,cd=30,duration=15,wildstalker=3}, -- 14305, 14301, 1301012
 }
 
 -- WoWSims sim/core/spelldata/spells_auto_gen.go, Slam rank 5 and its talent override.
@@ -66,6 +66,7 @@ local function tier(id,two,four,five)
 end
 for _,id in ipairs({2098,2100,2105,2111,2114}) do tier(id,hit,{[5]=14},true) end
 for _,id in ipairs({2101,2102,2106,2110,2115}) do tier(id,haste,power,true) end
+ns.Sets[2101][2][3]={} -- Wildstalker Armor, Immolation Trap in the melee rotation
 tier(2099,hit,power,true)
 for _,id in ipairs({2103,2113}) do ns.Sets[id][2]=tank end
 -- Justice Battleplate's Defense affects block-triggered damage and mana.
@@ -636,7 +637,20 @@ ns.MagicProc[278957],ns.MagicProc[278665],ns.MagicProc[278217]=true,true,true
 -- PPM damage that rolls on every landed hit, specials included. Weapons roll
 -- on their own hand. Trinkets roll on both hands.
 -- EV-0316. 278665 also reacts to casts, but the target dummy never casts.
-ns.WeaponHitProc={[278665]=true,[278217]=true}
+ns.WeaponHitProc={[1728]=true,[278665]=true,[278217]=true}
+ns.MagicProc[1728]=true -- Teebu's Blazing Longsword, Fire
+-- EV-0338. Avatar of Vengeance grants both kinds of AP. Only melee
+-- receives the additional 60 against Demons (1309318, effect 4).
+-- Two copies of Quel'Shalla refresh a single Avatar aura.
+ns.Conditions[276786]={proc={{ownHand=true,sharedAura=true,mobs={[2]=1},meleeAP=60}}}
+-- EV-0337. This trinket rolls on melee and ranged landings against
+-- Demons. Use the generated PPM, ICD and damage, not the Left Tusk tooltip.
+ns.Custom[280573]={}
+ns.EquipmentEffects[280573]={tusk=ns.Procs[280573][1],mob=2}
+-- EV-0307. Matron's Call rolls 1305732 on helpful casts during combat.
+-- Fireball 1305748 scales with level 60 creature DPS, not player stats.
+ns.EquipmentEffects[278551]={matron=true,ppm=4.65,icd=45,duration=15,
+    firstMax=3.070,waitMin=.192,waitMax=1.210,cast=3,hit=4.3852307*72.543495}
 ns.AnyHitProc={[22321]=true,[19289]=true}
 ns.MeleeOnlyProc[19289]=true
 -- EV-0322 and EV-0226. The second Thorncurse hit damages the wearer.

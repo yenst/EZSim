@@ -3,6 +3,7 @@ local min,max,floor=math.min,math.max,math.floor
 local ranks=ns.Ranks
 ns.DamageIcons={}
 ns.DamageIcons.Voidwalker,ns.DamageIcons.Felhunter=697,691
+ns.DamageIcons["Right Tusk of Umbrinoth"],ns.DamageIcons["Onyxia Whelpling"]=1309323,1305718
 for id,r in pairs(ranks) do ns.DamageIcons[r[1]]=id end
 
 local mageChoices={arcane=true,arcaneFire=true,fire=true,ffb=true,frost=true}
@@ -42,7 +43,10 @@ local binary={
 function ns.WarriorRotation(rotation,talents,two)
     if rotation=="fury" or rotation=="fury2h" or rotation=="arms" then return rotation end
     if (talents["Mortal Strike"] or 0)>0 then return "arms" end
-    return two and "fury2h" or "fury"
+    -- Simple Fury now keeps the regular Fury APL when swapping to a
+    -- two-hander. Without either capstone use the site's weapon fallback.
+    if (talents.Bloodthirst or 0)>0 then return "fury" end
+    return two and "arms" or "fury"
 end
 
 function ns.PrepareDamage(s,c,a,slot,replacement,omit)
@@ -124,6 +128,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         return chance*(swings+specials)
     end
     local procDPS,lash,sky=0,0,0
+    local uptime
     for _,p in ipairs(s.procs) do
         if p.extra==0 then
             local rate,up
@@ -138,10 +143,18 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                     -- Trigger 13959 rolls on incoming attacks, not weapon swings.
                     rate=(model=="Prot Warrior" or model=="Protection") and hitTaken*p.chance/enemySwing or 0
                 end
-                if model=="DPS Warrior" and p.weapon then rate=weaponProcRate(p) end
+                if p.hand and not p.weapon and not dual then rate=0
+                elseif model=="DPS Warrior" and (p.weapon or p.hand) then rate=weaponProcRate(p)
+                elseif p.hand and hunter then
+                    -- Only a melee swing or special of the equipped hand can
+                    -- grant a weapon buff. Turret shots never roll one.
+                    local mode=c.rotation
+                    if mode=="turret" or mode=="multi" or mode=="hawks" and rank("Summon Hawk")>0 then rate=0
+                    elseif mode~="melee" then rate=rate*min(1,s.speed/(2*(13.19-4.99)/7+1.5)) end
+                elseif p.hand and not melee then rate=0 end
                 rate=rate/(1+rate*p.icd)
                 up=min(1,rate*p.duration)
-                if model=="DPS Warrior" and p.weapon then
+                if model=="DPS Warrior" and (p.weapon or p.hand) then
                     up=1-math.exp(-rate*p.duration)
                 elseif class=="ROGUE" and p.hand then
                     -- Crusader refreshes on landed attacks from the enchanted hand.
@@ -157,6 +170,13 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                     local swings=(1-miss)*(1+a[19]/1000+a[60]/100)
                     up=1-math.exp(-rate*p.duration*(swings+specials*speed))
                 end
+            end
+            if p.sharedAura then
+                -- Each hand adds only the fraction not covered by the other.
+                uptime=uptime or {}
+                local previous=uptime[p.id] or 0
+                up=up*(1-previous)
+                uptime[p.id]=previous+up
             end
             if up>0 then
                 for k,v in pairs(p.stats) do
@@ -225,6 +245,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
     local usesTotem=class=="WARRIOR" or class=="ROGUE"
     if class=="WARRIOR" then
         -- The Protection reference snapshots the +30 AP Wrath Battle Shout.
+        -- The DPS lists shout at -3s. The 180s buff reaches its refresh
+        -- window after the APL's last allowed refresh (30s remaining).
         ap=ap+(model=="Prot Warrior" and 145 or 115)-raid("shout",115)
         if c.race=="Orc" then ap=ap*(1+.1*30/180) end
     elseif hunter then
@@ -393,10 +415,19 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         -- Arms casts Berserker Rage only before the pull. Fury fits it into
         -- idle globals, which the Hamstring filler takes in raids.
         local berserkerRages=6
-        if arms then berserkerRages=1
-        elseif model=="DPS Warrior" then berserkerRages=s.windfury and 1.6 or 4 end
-        s.regen=s.regen+20/60*(1+pct("Improved Bloodrage"))+.3*rank("Anger Management")
-            +berserkerRages*talentValue("Improved Berserker Rage")/10/180
+        local berserkerGain=talentValue("Improved Berserker Rage")/10
+        local bloodrage=1+pct("Improved Bloodrage")
+        if arms then
+            -- Berserker Rage at -4.5s, Bloodrage and Battle Shout at -3s.
+            -- By the pull, three of Bloodrage's ten ticks have fired.
+            s.start=berserkerGain+13*bloodrage-10
+            berserkerRages=0
+            s.bloodrage,s.bloodrageCD=bloodrage,60
+        else
+            if model=="DPS Warrior" then berserkerRages=s.windfury and 1.6 or 4 end
+            s.regen=s.regen+20/60*bloodrage
+        end
+        s.regen=s.regen+.3*rank("Anger Management")+berserkerRages*berserkerGain/180
     elseif class=="ROGUE" then
         s.pool=(100+talentValue("Vigor"))*(c.race=="Gnome" and 1.05 or 1)
         s.start=s.pool
@@ -435,7 +466,13 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             haste=haste*(1+.2*12/180)
             white.cd=speed/haste
         end
-        if hunter then white.cd=white.cd/1.15/(1+.40*15/180) end
+        if hunter then
+            -- EV-0302. The pet inherits melee speed and rating. Hawks inherit
+            -- ranged speed including the quiver, but exclude haste rating.
+            s.hawkSpeed=1.15*(1+a[61]/100)
+            s.petSpeed=(1+a[60]/100)*(1+a[19]/1000)
+            white.cd=speed/s.hawkSpeed/(1+a[19]/1000)/(1+.40*15/180)
+        end
         if rage then white.rage=((s.two or bear) and 4.5 or 3.46)*speed end
         if model=="Prot Warrior" then
             -- Parry haste saves up to 40% of a swing, with a 20%
@@ -780,8 +817,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         local blast=spell(10947,11,8-.5*rank("Improved Mind Blast"))
         blast.cd=blast.cd+blast.cast
         spell(1309636,11,18)
-        local flay=spell(18807,11,0,3)
-        flay.dot=nil
+        -- Mind Flay channels three fixed ticks. Only completed ticks
+        -- count when combat ends, including the Improved Mind Flay ramp.
+        local flay=spell(18807,11,0)
+        flay.dot,flay.cast,flay.lock,flay.firstTick=nil,ranks[18807][4],ranks[18807][4],ranks[18807][5][3]
         flay.crit=spellCrit
         -- Shadowform doubles the crit bonus and enables periodic critical hits.
         for _,d in ipairs(s.actions) do
@@ -791,9 +830,14 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             if not d.passive and d.cast==0 then d.amount=d.amount*(1+pct("Twin Disciplines")) end
         end
         local ramp=1+pct("Improved Mind Flay")
-        flay.amount=flay.amount*(1+ramp+ramp*ramp)/3
+        local total=1+ramp+ramp*ramp
+        flay.amount=flay.amount*total/3
+        flay.oneTick,flay.twoTicks=1/total,(1+ramp)/total
         -- Inner Focus gives a free channel. Use the base mana cost before Shadowform.
-        if rank("Inner Focus")>0 then s.restore=(s.restore or 0)+flay.cost end
+        if rank("Inner Focus")>0 then
+            s.restore=(s.restore or 0)+flay.cost
+            if s.matron then flay.innerFocus=true end
+        end
         s.weaving={chance=pct("Shadow Weaving"),flay=flay}
         s.potionAt=.25*s.pool
         for _,d in ipairs(s.actions) do
@@ -815,14 +859,14 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         fire,dark=fire*curse,dark*curse
         if active then
             sp=sp+60*pct("Demonic Knowledge")
-            ns.DemonPet(s,c,passive,sp,sp+a[7],sp+a[11],inheritedCrit,resist,haste,rank,pct,int)
+            ns.DemonPet(s,c,passive,sp,sp+a[7],sp+a[11],inheritedCrit,resist,a,rank,pct,int)
         end
         if demo or rotation=="destro" then
             -- Wisdom, improved Mana Spring and one Mana Tide per fight.
             s.regen=s.regen-raid("mana",58)+raid("mana",36/5+12/2+4*363/180)
             s.wisdom=raid("mana",59*.5)
         end
-        haste=haste*(1+a[59]/100)
+        haste=(1+a[19]/1000)*(1+a[62]/100)*(1+a[59]/100)
         if demo then
             ns.Demonology(s,c,spell,sp+a[7],sp+a[11],spellCrit,rank,pct,talentValue,fire,dark)
         elseif rotation=="wrack" then
@@ -1031,7 +1075,10 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             s.maelstrom=bolt
             bolt.stormCharge=s.stormstrike
             local chance=ppm*speed/60
-            if relic and relic.id==272432 then bolt.stackChance=chance*.5 end
+            if relic and relic.id==272432 then
+                -- EV-0344. Only instant bolts use the default 1.5s GCD.
+                bolt.stackChance=ppm*.5*(bolt.cast>0 and bolt.cast or 1.5)/60
+            end
             for i,d in ipairs(s.actions) do
                 local name=s.sources[i]
                 if name=="White" or name=="Stormstrike" or name=="Windfury" then
@@ -1078,7 +1125,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         -- Main-hand damage procs also roll on landed Holy Strikes.
         -- The generic gear action already covers the ordinary swing rate.
         for _,p in ipairs(s.procs) do
-            if p.weapon and p.ppm>0 and p.damage>0 and p.icd==0 and p.id~=278665 and not ns.LandedSpellProcs[p.id] then
+            if p.weapon and p.ppm>0 and p.damage>0 and p.icd==0 and not ns.WeaponHitProc[p.id] and not ns.LandedSpellProcs[p.id] then
                 for i,name in ipairs(s.sources) do
                     if name=="Gear procs" then
                         local bonus=p.damage*p.ppm/60*speed*strikeRate
@@ -1206,7 +1253,11 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             d.dot=21
             if prot then return end
             d.untilTime,s.rend=144,d
-            weave(d,fury2h and 30 or 40)
+            -- Arms can refresh one global early. Fury enters Battle
+            -- Stance for an expired Rend, or refreshes while already in it.
+            if warriorRotation=="fury" then s.refreshRend=d
+            elseif arms then d.cd=d.dot-1.5 end
+            weave(d,fury2h and 30 or 35)
         end
         if prot then
             local incoming=s.clapSwing
@@ -1241,7 +1292,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
             local normalized=swing+((s.two and 3.3 or main[4]==2 and 1.7 or 2.4)-speed)*ap/14
             if rank("Improved Overpower")>0 then
                 local overpower=attack("Overpower",normalized+35,5,5)
-                weave(overpower,fury2h and 70 or 40)
+                weave(overpower,fury2h and 70 or 35)
                 overpower.crit=overpower.crit+pct("Improved Overpower")
                 overpower.miss=max(0,miss-dodge)
                 s.overpower=overpower
@@ -1250,13 +1301,15 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 -- Double damage to Dragonkin, Giants and mounted targets (EV-0335).
                 local share=(s.mob==3 or s.mob==5 or s.mounted) and 1.5 or .75
                 local spear=attack("Spearing Strike",normalized*share,15,0)
-                spear.returnPower=15
+                -- EV-0305 grants rage on cast, including misses and dodges.
+                spear.returnPower,spear.missRefund=15,15
                 if not arms then spear.untilTime=144 end
-                weave(spear)
+                weave(spear,warriorRotation=="fury" and 35 or nil)
+                return spear
             end
             local giant=s.mob==3 or s.mob==5
-            if not arms and rank("Spearing Strike")>0 and (giant or not fury2h) then spearing() end
-            local whirlwind
+            local spear,whirlwind,mortal
+            if not arms and rank("Spearing Strike")>0 and (giant or not fury2h) then spear=spearing() end
             if not arms then
                 -- The Arms list saves Whirlwind for several targets.
                 local whirl=normalized+(dual and s.actions[2].amount/physical or 0)
@@ -1269,17 +1322,25 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 ns.DamageIcons.Slam=r.id
                 local cast=r.cast+talentValue("Improved Slam")/1000
                 local d=attack("Slam",swing+r.bonus,r.cd+talentValue("Improved Slam",3)/1000,r.cost,cast)
-                if not improved then
+                if improved then
+                    d.executeRage=30
+                else
                     d.untilTime,d.afterSwing=144,true
                     d.restarts=dual and s.actions[2]
                 end
             end
             if arms and rank("Improved Slam")>0 then slam(true) end
-            if arms and rank("Mortal Strike")>0 then attack("Mortal Strike",1.5*(normalized+ranks[21553][6][1]),6,30) end
+            if arms and rank("Mortal Strike")>0 then mortal=attack("Mortal Strike",1.5*(normalized+ranks[21553][6][1]),6,30) end
             local execute=attack("Execute",ranks[20662][5][1],0,15+talentValue("Improved Execute")/10)
             execute.execute=15*physical
             if not arms and rank("Bloodthirst")>0 then
                 s.bloodthirst=attack("Bloodthirst",ranks[23894][5][1]+ap*.45,6,30)
+            end
+            if warriorRotation=="fury" then
+                -- Delay Check reserves a full global for both cooldowns.
+                s.queueWait=whirlwind
+                if spear then spear.waitFor=whirlwind end
+                if s.overpower then s.overpower.yieldTo=execute end
             end
             rend()
             if arms and rank("Improved Slam")==0 then slam(false) end
@@ -1290,13 +1351,14 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
                 local neck=s.classNeck and s.classNeck.hamstring or 0
                 local filler=attack("Hamstring",45,0,10-gloves-neck)
                 filler.untilTime=144
-                if warriorRotation=="fury" then filler.waitFor=whirlwind end
+                filler.waitFor=mortal or s.queueWait
             end
             if rank("Reckless Swings")>0 then
                 s.reckless=attack("Reckless Swings",0,15,0)
                 s.reckless.opener=13.5
                 s.reckless.miss,s.reckless.crit=0,0
-                s.reckless.beforeSwing=arms
+                if arms then s.reckless.belowRage=30
+                elseif not fury2h then s.reckless.untilTime=144 end
             end
         end
         -- Old profiles have no spellbook data. Use the reference rank for
@@ -1307,8 +1369,9 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         heroic.missRefund=.8*heroic.cost
         heroic.bonus=heroic.bonus+pct("Impale")
         s.actions[1].queue=heroic
-        s.actions[1].threshold=prot and 20+.25*s.regen or arms and 80 or fury2h and 70 or 40
+        s.actions[1].threshold=prot and 20+.25*s.regen or arms and 80 or fury2h and 70 or 35
         s.executeQueue=arms and math.huge or fury2h and 70 or 60
+        if s.ragePotion then s.potionAt=arms and 15 or 30 end
     else error("Unknown damage model") end
     if s.ravager and (hunter or melee) then
         local r=s.ravager
@@ -1649,6 +1712,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit)
         end
     end
     if s.poker or s.eye or s.thorn then ns.PrepareHitEffects(s,hunter,resist,spellCrit) end
+    if s.tusk or s.matron then ns.PrepareCombatProcs(s,hunter,speed,dual and off,resist,spellCrit) end
     if s.brandMax then ns.DemonBrandSource(s) end
     return ns.PrepareActions(s,180)
 end
@@ -1667,7 +1731,7 @@ function ns.PrepareActions(s,duration)
         d.critRoll=1-d.crit
         d.critFactor=1+d.bonus
         d.glanceRoll=d.glance and d.miss+d.glance or 0
-        d.lastCast=duration-d.cast
+        d.lastCast=duration-(d.firstTick or d.cast)
         d.need=d.cost+(d.reserve or 0)
         -- Queued strikes replace a scheduled swing and never run independently.
         if not (d.trigger and d.cost>0) then
@@ -1860,6 +1924,7 @@ local function priestTicks(w,stop,totals,duration)
 end
 
 function ns.DamageFight(s,seed,totals)
+    if s.tusk or s.matron then ns.ResetCombatProcs(s,seed,s.duration) end
     if s.grace then s.grace.pending,s.grace.expires=nil,0 end
     if s.weaving then
         local state=s.weaving
@@ -1870,7 +1935,10 @@ function ns.DamageFight(s,seed,totals)
     local nextTick,left,tick,bleed,charges,recklessEnd=0,0,0,0,0,0
     local returnStance,retain=181,0
     local sunderStacks,sunderEnd,overpowerEnd,queued,wrathSeed=0,0,0,false,seed
-    local rendEnd=0
+    local rendEnd,rendTick=0,0
+    -- Arms casts Bloodrage at -3s, then only below 30 rage. Its initial
+    -- grant is included in starting rage. Seven one-second ticks remain.
+    local bloodrageAt,bloodrageEnd=s.bloodrage and s.bloodrageCD-3,7
     local flurry,swingRate=0,1
     if s.reckless then charges,recklessEnd=4,6.5 end
     local burnAt,burnTick,burnLeft,ignite=0,0,0,0
@@ -1996,6 +2064,7 @@ function ns.DamageFight(s,seed,totals)
                 if power+(start-time)*regen>=s.innervateCost then
                     power=power-s.innervateCost
                     lastSpend,innervate=start,start+20
+                    if s.matron then ns.MatronCast(s.matron,start) end
                     gcd=start+s.channel
                     restore=nil
                     if totals then totals.innervates=(totals.innervates or 0)+1 end
@@ -2029,18 +2098,28 @@ function ns.DamageFight(s,seed,totals)
                 -- Reserve the mana to re-enter Cat after Innervate.
                 local returnAt=time+1.5
                 mana,spent,innervate=mana-62-s.shiftCost,returnAt,time+20
+                if s.matron then ns.MatronCast(s.matron,time) end
                 gcd=returnAt+1.5
                 actions[1].ready=max(actions[1].ready,returnAt)
                 if totals then totals.innervates=(totals.innervates or 0)+1 end
             end
         end
         -- Mighty Rage: the reagent's mean 600 tenths when low on rage.
-        if s.ragePotion and time>=potion and power<=30 then
+        if s.ragePotion and time>=potion and power<=potionAt then
             power=min(pool,power+60)
             potion=time+120
         end
+        if bloodrageAt and time>=bloodrageAt and power<30 then
+            power=min(pool,power+10*s.bloodrage)
+            bloodrageAt,bloodrageEnd=time+s.bloodrageCD,time+10
+        end
         -- A queued strike can be paid from less rage than the queue threshold.
-        if s.fury and (power>s.executeQueue or time<144 and power>=actions[1].threshold) then queued=true end
+        if s.fury and not queued then
+            if time<144 then queued=power>=actions[1].threshold
+            elseif power>s.executeQueue then
+                queued=not s.queueWait or (s.queueWait.ready>=time+1.5 and (not s.bloodthirst or s.bloodthirst.ready>=time+1.5))
+            end
+        end
         local wake,index=duration,nil
         if c1 and c1.ready<wake then index,wake=c1.index,c1.ready end
         if c2 and c2.ready<wake then index,wake=c2.index,c2.ready end
@@ -2052,6 +2131,14 @@ function ns.DamageFight(s,seed,totals)
                 local d=clocks[i]
                 if d.ready<wake then index,wake=d.index,d.ready end
             end
+        end
+        -- Fury's Battle Stance: Wanted holds the stance through the next
+        -- global if Rend has at most 15s left and we can pay for it.
+        local refresh
+        if returnStance<144 and s.refreshRend and gcd<rendEnd and rendEnd<=returnStance+15
+            and power+(returnStance-time)*regen>=10 then
+            refresh=s.refreshRend
+            returnStance=max(returnStance,gcd)
         end
         -- Swings during a global cooldown cannot change which cast is due yet.
         if gcd<=wake then
@@ -2065,10 +2152,12 @@ function ns.DamageFight(s,seed,totals)
                 masteryEnd=max(gcd,time)+15
                 masteryReady=max(gcd,time)+s.masteryCD
                 s.masteryChain.ready=masteryEnd
+                if s.matron then ns.MatronCast(s.matron,max(gcd,time)) end
             end
             for i=1,ncasts do
                 local d=priority[i]
                 local ready=f and destructionReady(s,f,d,max(time,gcd),duration) or d.ready
+                if d==refresh then ready=gcd end
                 if f and f.fireBuild and i==ncasts and f.pulled then ready=d.ready end
                 if w and d==w.coil then
                     ready=max(time,gcd,ready,duration-w.bolt.cast)
@@ -2108,13 +2197,14 @@ function ns.DamageFight(s,seed,totals)
                         if s.fury then
                             if d.afterSwing and ready>actions[1].ready-actions[1].cd/swingRate+.55 then ready=181 end
                             if d.untilTime and ready>=d.untilTime then ready=181 end
-                            -- Choose on the affordable cast time. The Windfury
-                            -- filler cannot delay Whirlwind or Bloodthirst.
-                            if d.waitFor and ready+1.5>min(d.waitFor.ready,s.bloodthirst.ready) then ready=181 end
-                            if d.beforeSwing then
-                                ready=power<50 and max(ready,actions[1].ready-1) or 181
+                            if d.waitFor and (ready+1.5>d.waitFor.ready or s.bloodthirst and ready+1.5>s.bloodthirst.ready) then ready=181 end
+                            if d==s.overpower and ready>=overpowerEnd then ready=181 end
+                            if d.maxRage or d.belowRage or d.executeRage then
+                                local rage=power+(ready-time)*regen
+                                if d.maxRage and rage>d.maxRage and d~=refresh or d.belowRage and rage>=d.belowRage
+                                    or d.executeRage and ready>=144 and rage<d.executeRage
+                                    or d.yieldTo and ready>=d.yieldTo.ready and rage>=d.yieldTo.cost then ready=181 end
                             end
-                            if d.maxRage and power>d.maxRage or d==s.overpower and ready>=overpowerEnd then ready=181 end
                         end
                         if d.rip and ready<duration-8 and d.rip.ready<ready+4 then ready=181 end
                         if (d.slice or d.spendAt) and ready>=duration-6 then ready=181 end
@@ -2143,9 +2233,14 @@ function ns.DamageFight(s,seed,totals)
             if wake>=returnStance then
                 -- Battle and Berserker Stance share a 1s lockout. Switching
                 -- back also discards rage above Tactical Mastery retention.
-                power=min(retain,power+(returnStance-time)*regen)+(wake-returnStance)*regen
+                -- A refresh pays its rage before switching back.
+                local cap=refresh and index==refresh.index and retain+refresh.cost or retain
+                power=min(cap,power+(returnStance-time)*regen)+(wake-returnStance)*regen
                 returnStance=181
             elseif regen>0 then power=power+(wake-time)*regen end
+            if bloodrageAt and time<bloodrageEnd then
+                power=power+s.bloodrage*(math.ceil(bloodrageEnd-time)-max(0,math.ceil(bloodrageEnd-wake)))
+            end
             if blockAt then
                 while blockAt<=wake and blockAt<s.blockWindow do
                     blockSeed=blockSeed*16807%M
@@ -2247,10 +2342,15 @@ function ns.DamageFight(s,seed,totals)
                         if totals then totals[s.castIndex]=(totals[s.castIndex] or 0)+d.castProc/duration end
                     end
                     if time==0 and d.totemCast then cost=0 end
+                    if d.helpful then ns.MatronCast(s.matron,time)
+                    elseif d.innerFocus and not s.matron.usedFocus then
+                        s.matron.usedFocus=true
+                        ns.MatronCast(s.matron,time)
+                    end
                     if rest and cost>0 then lastSpend=time end
                     if d==s.overpower then overpowerEnd=0 end
                     if d==s.reckless then charges,recklessEnd=4,time+8 end
-                    if d.stanceCap then
+                    if d.stanceCap and d~=refresh then
                         retain,returnStance=d.stanceCap,time+1
                         power=min(power,retain)
                     end
@@ -2478,7 +2578,12 @@ function ns.DamageFight(s,seed,totals)
                         if state.seed<state.chance*M then
                             state.stacks,state.expires=min(5,state.stacks+1),at+15
                         end
-                        if d==state.flay then amount=amount*(1+.03*state.stacks) end
+                        if d==state.flay then
+                            if time+cast>duration then
+                                amount=amount*(time+2*d.firstTick<=duration and d.twoTicks or d.oneTick)
+                            end
+                            amount=amount*(1+.03*state.stacks)
+                        end
                     end
                     if d.firePower then
                         local impact=time+d.cast
@@ -2575,7 +2680,15 @@ function ns.DamageFight(s,seed,totals)
                         seed=seed*16807%M
                         if seed<d.extraChance*M then s.extraSwing.ready=time end
                     end
-                    if d==s.rend then rendEnd=time+d.dot
+                    if d==s.rend then
+                        -- Bleeds are credited up front. A successful refresh
+                        -- replaces only the ticks still to come.
+                        if time<rendEnd then
+                            local clipped=math.ceil((rendEnd-time)/3)*rendTick
+                            sum=sum-clipped
+                            if totals then totals[index]=totals[index]-clipped/duration end
+                        end
+                        rendEnd,rendTick=time+d.dot,amount/7
                     elseif d.thrill and time<rendEnd then
                         seed=seed*16807%M
                         if seed<d.thrill*M then overpowerEnd=time+5 end
@@ -2598,6 +2711,7 @@ function ns.DamageFight(s,seed,totals)
             end
             if s.ravager and d==s.ravager.tick then ns.AdvanceRavager(s.ravager) end
             if landed then
+                if d.tuskChance then ns.TuskHit(s.tusk,time,d.tuskChance) end
                 if d.hitEffects and landed>0 then
                     local extra=d.hitEffects
                     if d.poker then extra=extra+ns.Torture(d.poker,time) end
@@ -2715,6 +2829,14 @@ function ns.DamageFight(s,seed,totals)
         bleed=bleed+dealt
         sum=sum+bleed
         if totals then totals[s.wounds]=(totals[s.wounds] or 0)+bleed/duration end
+    end
+    if s.tusk then
+        sum=sum+s.tusk.total
+        if totals then totals[s.tusk.index]=(totals[s.tusk.index] or 0)+s.tusk.total/duration end
+    end
+    if s.matron then
+        sum=sum+s.matron.total
+        if totals then totals[s.matron.index]=(totals[s.matron.index] or 0)+s.matron.total/duration end
     end
     return sum/duration
 end

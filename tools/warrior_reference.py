@@ -18,6 +18,8 @@ builds = [
     *(('fury', 'fury', 'DefaultTalents', f'{phase}_fury') for phase in ('prebis', 'p1', 'bis')),
     *(('fury2h', 'fury_2h', 'Fury2H', gear) for gear in ('prebis_fury_2h', 'p1_arms', 'bis_fury_2h')),
     *(('arms', 'arms', talents, gear) for talents in ('DefaultTalents', 'Fury2H') for gear in ('p1_arms', 'p1_fury')),
+    # Simple Fury uses the same APL with either weapon type since v1.0.155.
+    *(('fury', 'fury', talents, 'p1_arms') for talents in ('DefaultTalents', 'Fury2H')),
 ]
 
 

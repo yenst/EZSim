@@ -204,6 +204,7 @@ function ns.Candidates(c,link)
         if item[5]==2 and (class=="ROGUE" or class=="WARRIOR" or class=="HUNTER") then targets=dual end
         if item[1]==13 and item[5]~=3 and item[6]<=0 then return end
         if class=="HUNTER" and item[1]==14 and (item[11]>3 or item[6]<=0) then return end
+        local group=ns.EquipGroups[g.id]
         for _,slot in ipairs(targets) do
             local old = c.gear[slot]
             local other = #targets==2 and c.gear[targets[1]+targets[2]-slot]
@@ -213,6 +214,7 @@ function ns.Candidates(c,link)
             if c.omitted and (c.omitted[slot] or (slot==17 and c.omitted[16]) or (slot==16 and item[5]==4 and c.omitted[17])) then
                 blocked=true
             end
+            if other and group and group==ns.EquipGroups[other.id] then blocked=true end
             if not blocked and not (other and other.id==g.id and item[9]==1)
                 and (link or not old or old.key~=g.key) then
                 list[#list+1]={gear=g,index=slot,slot=names[slot],link=raw}

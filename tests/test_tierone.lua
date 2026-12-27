@@ -43,6 +43,12 @@ for id=2098,2115 do
             assert((active.bonuses[name] or false)==(i>=threshold),name)
             assert((before.bonuses[name] or false)==(i>threshold),name)
         end
+        if i==3 and id==2101 then
+            c.rotation="melee"
+            equal(action(ns.Build(c,slot,plain),"Immolation Trap").cd,30)
+            equal(action(ns.Build(c),"Immolation Trap").cd,27)
+            c.rotation=nil
+        end
         if i==4 and targets[id] then
             local target=targets[id]
             local a={[5]=0,[14]=0,[15]=0}

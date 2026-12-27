@@ -39,7 +39,7 @@ def attributes(record, values):
         # Forever's ranged totals include the physical hit/crit already applied.
         if k in (24,25):
             v -= pseudo[12 if k==24 else 14]
-        if v and k in (9,12,13,14,15,20,24,25,27,38):
+        if v and k in (9,12,13,14,15,20,21,22,24,25,27,38):
             out[40+k] = v
     return out
 
@@ -230,6 +230,9 @@ for key,row in items.items():
         row.extend((k,v))
     packed[key] = ','.join(map(str,row))
 emit('Packed',packed,'Data/Items.lua')
+# A pair can be unique across different item IDs, e.g. Umbrinoth's Tusks.
+emit('EquipGroups',{i['id']:i['limitCategory'] for i in db['items']
+     if i['id'] in items and i['type'] in (11,12,13) and i.get('limitCategory') and i.get('limitQuantity')==1})
 emit('Suffixes',{x['id']:unit_attributes(x) for x in db['randomSuffixes']})
 emit('SuffixPoints',{i['id']:i['scalingOptions']['0']['randPropPoints'] for i in db['items']
      if i['id'] in items and i.get('randomSuffixOptions') and i.get('scalingOptions',{}).get('0',{}).get('randPropPoints')})

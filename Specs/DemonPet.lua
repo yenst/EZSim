@@ -38,9 +38,13 @@ end
 
 -- sim/warlock/pets.go. The owner's power already includes Demonic
 -- Knowledge. The demon gets its own copy as well as the inherited share.
-function ns.DemonPet(s,c,passive,sp,firePower,shadowPower,spellCrit,resist,haste,rank,pct,intellect)
+function ns.DemonPet(s,c,passive,sp,firePower,shadowPower,spellCrit,resist,stats,rank,pct,intellect)
     local pet=ns.WarlockOptions(c,ns.CasterRotation(c))
     local imp=pet=="Imp"
+    -- EV-0302. The demon takes the full rating. Owner speed effects
+    -- apply separately to a melee swing and an Imp's Firebolt.
+    local haste=(1+stats[19]/1000)*(1+stats[imp and 62 or 60]/100)
+    if imp then haste=haste*(1+stats[59]/100) end
     local best=max(sp,firePower,shadowPower)
     local power=.1*best+60*pct("Demonic Knowledge")
     local mult=(1+pct("Unholy Power"))*(1+.03*rank("Soul Link"))

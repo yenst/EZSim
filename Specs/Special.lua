@@ -1,5 +1,94 @@
 local _,ns=...
 
+-- EV-0337. A single Tusk ICD covers both hands and ranged attacks.
+-- An application can land without direct damage. Ticks and pets never roll.
+local shots={["Auto Shot"]=true,["Aimed Shot"]=true,["Multi-Shot"]=true,["Arcane Shot"]=true,
+    ["Serpent Sting"]=true,["Sniper Shot"]=true,["Summon Hawk"]=true}
+local function tuskChances(s,hunter,speed,off)
+    local proc=s.tusk
+    for i,d in ipairs(s.actions) do
+        local name=s.sources[i]
+        local chance
+        if hunter then
+            if shots[name] then chance=speed*proc.rate
+            elseif name=="Melee" or name=="Windfury" or name=="Raptor Strike" or name=="Bladestorm"
+                or d.hunterMelee and not d.magic then chance=s.speed*proc.rate end
+        elseif name=="Holy Strike" or name=="Sunder Armor" or d.offhand~=nil
+            or not d.passive and not d.magic and (d.dot or d==s.mark) then
+            chance=(d.offhand and off[6] or speed)*proc.rate
+            -- Two landings are folded into one action in the Lua rotation.
+            -- A successful first roll locks the second out for 100 ms.
+            if d.doubleStack then chance=1-(1-chance)^2
+            elseif off and (name=="Whirlwind" or name=="Mutilate") then
+                chance=1-(1-chance)*(1-off[6]*proc.rate)
+            end
+        end
+        d.tuskChance=chance
+    end
+end
+
+function ns.PrepareCombatProcs(s,hunter,speed,off,resist,crit)
+    local function source(p,name)
+        p.index=#s.sources+1
+        s.sources[p.index]=name
+    end
+    if s.tusk then
+        source(s.tusk,"Right Tusk of Umbrinoth")
+        s.tusk.hit=s.tusk.hit*(1-resist)*(1+.5*crit)
+        tuskChances(s,hunter,speed,off)
+    end
+    if s.matron then
+        source(s.matron,"Onyxia Whelpling")
+        for i,d in ipairs(s.actions) do
+            local name=s.sources[i]
+            d.helpful=name=="Seal of Fury" or name=="Holy Shield"
+        end
+    end
+end
+
+-- Keep item rolls independent of the strike stream and of other gear.
+local M=2147483647
+function ns.ResetCombatProcs(s,seed,duration)
+    local p=s.tusk
+    if p then p.seed,p.ready,p.total=(seed+149)*48271%M,0,0 end
+    p=s.matron
+    if p then
+        p.seed,p.ready,p.total,p.stop,p.usedFocus=(seed+157)*48271%M,0,0,duration,false
+        if p.barkskin then
+            -- The Bear model budgets three Barkskins, one per minute.
+            for time=6,duration-1,60 do ns.MatronCast(p,time) end
+        elseif p.farseer then
+            ns.MatronCast(p,0)
+        end
+    end
+end
+
+function ns.TuskHit(p,time,chance)
+    if time<p.ready then return end
+    p.seed=p.seed*16807%M
+    if p.seed<chance*M then
+        p.ready,p.total=time+p.icd,p.total+p.hit
+    end
+end
+
+-- EV-0307. Only helpful instants are in these DPS rotations. Roll once
+-- per cast, then count completed Fireballs before despawn or fight end.
+function ns.MatronCast(p,time)
+    if time<p.ready or time>=p.stop then return end
+    p.seed=p.seed*16807%M
+    if p.seed>=p.chance then return end
+    local v=p.data
+    p.ready=time+v.icd
+    p.seed=p.seed*16807%M
+    local at=time+v.firstMax*p.seed/M+v.cast
+    local stop=math.min(p.stop,time+v.duration)
+    while at<stop do
+        p.total=p.total+p.hit
+        p.seed=p.seed*16807%M
+        at=at+v.cast+v.waitMin+(v.waitMax-v.waitMin)*p.seed/M
+    end
+end
+
 -- EV-0226 and EV-0322. Distinguish real strikes from scheduled item
 -- damage and pets. Shank rolls Torture only for a main-hand Poker.
 function ns.PrepareHitEffects(s,hunter,resist,crit)
@@ -133,6 +222,13 @@ end
 function ns.EquipmentBonus(s,c,a,id,slot)
     local v=ns.EquipmentEffects[id]
     if not v then return end
+    if v.tusk and s.mob==v.mob then
+        s.tusk={rate=v.tusk[2]/60,icd=v.tusk[3],hit=v.tusk[7]*s.magicTaken}
+    end
+    if v.matron then
+        s.matron={data=v,chance=v.ppm*1.5*M/60,hit=v.hit*.83*s.magicTaken,barkskin=c.model=="Feral Bear",
+            farseer=c.model=="Enhancement" and (c.talents["Rage of the Farseer"] or 0)>0}
+    end
     if v.poker then s.poker={off=slot==17,values=v} end
     local tank=c.model=="Protection" or c.model=="Prot Warrior" or c.model=="Feral Bear"
     if tank and v.dodgeUse then

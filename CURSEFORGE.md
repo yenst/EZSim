@@ -28,6 +28,8 @@ Resave older profiles on the original character to include profession bonuses. S
 
 **Quick drop check** — Type `/ezs` followed by a space, Shift-click an item to insert its link, then press Enter. EZSim compares it against your selected loadout. The longer `/ezsim` command works the same way.
 
+You can also click the owl beside a Blizzard **Need / Greed** popup to check a drop. You still choose your roll, and the timer keeps running while you compare.
+
 ### What’s giving you DPS?
 
 - **Damage** breaks down your DPS by ability, auto-attack and proc.
@@ -59,7 +61,7 @@ EZSim includes **14 damage models** across all nine classes.
 
 EZSim is in **alpha**. It estimates single-target DPS over three-minute fights. Tank builds report damage only. Healing, threat and survivability aren’t simulated.
 
-EZSim checks 40 distinct reference profiles, 258 tier builds and 2,464 gear swaps against WoWSims Forever. The profile checks include Wrack, Destruction and both Demonic Brand Warlock builds. The 5% target applies to total DPS. Small upgrade estimates can still point the wrong way. Resave older Warrior profiles to capture learned Heroic Strike and Revenge ranks.
+EZSim checks 40 distinct reference profiles, 258 tier builds and 2,464 gear swaps against WoWSims Forever. Additional checks cover 60 Warrior builds and 59 weapon and trinket cases. The profile checks include Wrack, Destruction and both Demonic Brand Warlock builds. The 5% target applies to total DPS. Small upgrade estimates can still point the wrong way. Resave older Warrior profiles to capture learned Heroic Strike and Revenge ranks.
 
 **Too close to call** means random variation could explain the difference. The ± range measures that variation. Simplified rotations, pets, talents and item effects can also shift the result, even when the range is narrow. Double-check close or expensive upgrades before spending gold or loot priority.
 

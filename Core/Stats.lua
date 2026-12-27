@@ -19,6 +19,8 @@ local function effects(s, list, weapon, id, rules)
         if ns.MagicProc[id] then p.damage=p.damage*s.magicTaken end
         local rule=rules and rules[index]
         if rule then
+            if rule.ownHand then p.hand=weapon and 16 or 17 end
+            p.sharedAura=rule.sharedAura
             if rule.areas then
                 for area in pairs(rule.areas) do
                     if s.areas and s.areas[area] then
@@ -30,6 +32,13 @@ local function effects(s, list, weapon, id, rules)
                     end
                 end
             elseif (rule.mobs and rule.mobs[s.mob]) or (rule.families and rule.families[s.family]) then
+                if rule.meleeAP then
+                    p.ap=p.ap+rule.meleeAP
+                    -- Keep the conditional share local to this candidate.
+                    p.stats={}
+                    for k,value in pairs(a) do p.stats[k]=value end
+                    p.stats[14]=(a[14] or 0)+rule.meleeAP
+                end
                 p.damage=p.damage*(rule.damage or 1)
                 p.crit=p.crit*(rule.crit or 1)
                 p.critScale=rule.crit
@@ -200,8 +209,7 @@ function ns.Build(c, slot, replacement, omit)
     s.sp = a[5]+a[9]+int*.12*(t["Champion of the Light"] or 0)
     s.mana = 1232+15*int+a[30]
     -- Reverence retains a fraction of Spirit regeneration while casting.
-    local spirit=floor((75+a[13]+mark)*kings)
-    if race=="Human" then spirit=spirit*1.1 end
+    local spirit=floor((75+a[13]+mark)*kings*(race=="Human" and 1.1 or 1))
     if castEnchant and castEnchant.spirit then
         spirit=spirit*(1+castEnchant.spirit*(1-(1-castEnchant.chance)^(.25*castEnchant.duration)))
     end
@@ -221,7 +229,8 @@ function ns.Build(c, slot, replacement, omit)
     s.chili=consumes(12217,ns.ChiliStats)
     s.spellblasting=consumes(250937,ns.RetSpellblasting)
     s.weaponCrit=consumes(ns.SharpeningStone.id,ns.SharpeningStone.stats) and ns.SharpeningStone.stats[54]/100 or 0
-    s.judgeCost = 90.72*instant
+    -- Go rounds 6% of base mana before applying Benediction.
+    s.judgeCost = floor(.06*ns.Classes.PALADIN.Mana+.5)*instant
     -- Hammer receives Holy Conduit but not Benediction, even with Champion
     -- of the Light. Divine Favor also keeps its full base cost.
     s.hammerCost=425*(1-.2*(t["Holy Conduit"] or 0))

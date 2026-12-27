@@ -1,7 +1,7 @@
 local ns=dofile("tests/load.lua")
 local failures=0
 local limit=arg[1]=="--strict" and 2 or 5
--- Additional 1,000-iteration WoWSims 415a7577 runs with the Holy Shock
+-- Additional 1,000-iteration WoWSims runs with the Holy Shock
 -- requests' itemSwap removed and enableItemSwap=false, as on Live.
 local extra=dofile("tests/extra_reference.lua")
 for _,race in ipairs({"Human","Undead"}) do

@@ -60,7 +60,8 @@ function ns.TierOneActions(s,c)
                 end
             elseif id==2102 then
                 -- Bloodrage cooldown falls from 60s to 30s.
-                s.regen=s.regen+20/30-20/60
+                if s.bloodrage then s.bloodrageCD=30
+                else s.regen=s.regen+20/30-20/60 end
             elseif id==2114 then
                 for i,d in ipairs(s.actions) do
                     if s.sources[i]=="Insect Swarm" then

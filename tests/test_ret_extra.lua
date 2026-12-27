@@ -2,6 +2,23 @@ local ns=dofile("tests/load.lua")
 -- Mana per cast in the Forever Holy Shock resource report (20216, 24239).
 local shock=ns.Profile(true,"self")
 local costs=ns.Build(shock)
+assert(math.abs(costs.move-8.05)<1e-8 and math.abs(costs.judgeCost-81.9)<1e-8)
+-- The Holy Shock trace with Matron's Call rolls for six seals and two
+-- Divine Favors. Once mana runs out the next seal waits well past expiry.
+local calls,roll={},ns.MatronCast
+ns.MatronCast=function(p,time)
+    calls[#calls+1]=time
+    roll(p,time)
+end
+local mace=ns.Build(shock,16,ns.Parse("item:278551"))
+ns.Fight(mace,112648)
+ns.MatronCast=roll
+assert(#calls==8 and calls[1]>2 and calls[1]<2.3)
+assert(math.abs(calls[3]-calls[1]-20)<1e-8 and calls[5]-calls[4]>40)
+assert(math.abs(calls[6]-calls[2]-120)<1e-8)
+-- With no regeneration the model must still finish after its last cast.
+mace.regen,mace.restRegen=0,0
+assert(ns.Fight(mace,112648)>0)
 shock.talents["Divine Precision"]=0
 local noPrecision=ns.Build(shock)
 assert(noPrecision.procResist==costs.procResist and noPrecision.resist>costs.resist)

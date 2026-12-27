@@ -314,6 +314,17 @@ for rank,chance in ipairs({.33,.67,1}) do
     priest.talents["Shadow Weaving"]=rank
     equal(ns.Build(priest).weaving.chance,chance)
 end
+-- End the fight between ticks of the final channel. Improved Mind Flay
+-- at rank 2 increases each tick by 35% over the previous one.
+local flay=spells(priest,0)["Mind Flay"]
+local channel={actions={flay},sources={"Mind Flay"},weaving={flay=flay,chance=0}}
+flay.crit,flay.miss,flay.cost,flay.cd=0,0,0,10
+local first=flay.amount/(1+1.35+1.35^2)
+equal(damage(channel,.99),0)
+equal(damage(channel,1),first)
+equal(damage(channel,1.99),first)
+equal(damage(channel,2),first*2.35)
+equal(damage(channel,3),flay.amount)
 -- The raid list drinks Spellblasting twice. Major Mana waits for 25% mana.
 priest.preset,priest.consumables="raid",true
 local function spellblasting()

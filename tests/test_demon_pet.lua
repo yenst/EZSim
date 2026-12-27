@@ -2,7 +2,7 @@ local ns=dofile("tests/load.lua")
 assert(loadfile("tests/demo_fire_build.lua"))("EZSim",ns)
 assert(loadfile("tests/demo_shadow_build.lua"))("EZSim",ns)
 local function close(x,y) assert(math.abs(x-y)<1e-8,x.." vs "..y) end
-local function build(c,power,three)
+local function build(c,power,three,stats)
     local s={actions={},sources={},magicTaken=1,setCounts={[500]=three and 3 or 0},duration=180}
     local function passive(name,amount,cd)
         local d={amount=amount,cd=cd}
@@ -13,7 +13,8 @@ local function build(c,power,three)
     local function pct(name,index)
         return (ns.Classes.WARLOCK.curves[name][index or 1][rank(name)] or 0)/100
     end
-    ns.DemonPet(s,c,passive,400,power,460,.2,.085,1,rank,pct)
+    stats=stats or {[19]=0,[59]=0,[60]=0,[62]=0}
+    ns.DemonPet(s,c,passive,400,power,460,.2,.085,stats,rank,pct)
     ns.CasterSetActions(s,c)
     ns.DemonBrandSource(s)
     return s
@@ -33,6 +34,13 @@ ns.DemonMana(mana,2)
 close(mana.mana,95)
 close(mana.ready,6)
 assert(bolt.demon and melee.demon and lash.demon and bolt.cd==2 and lash.cd==12)
+-- Haste rating combines with the matching speed multiplier. Lash has a fixed cooldown.
+local speed={[19]=50,[59]=2,[60]=3,[62]=1}
+close(build(ns.DemoFireBuild,500,false,speed).actions[1].cd,bolt.cd/(1.05*1.02*1.01))
+local quicker=build(ns.DemoShadowBuild,500,false,speed)
+close(quicker.actions[1].cd,melee.cd/(1.05*1.03))
+close(quicker.actions[2].cd,lash.cd)
+assert(ns.Enchants[931][62]==1 and ns.Enchants[2543][62]==1 and not ns.Enchants[34][62])
 close(melee.miss,.065+.04)
 close(melee.crit,.2-.048)
 close(lash.miss,.085)

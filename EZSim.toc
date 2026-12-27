@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: |cfff0b846EZSim|r
 ## Notes: On-demand level 60 DPS gear estimates (alpha)
-## Version: 0.9.13
+## Version: 0.9.14
 ## X-Curse-Project-ID: 1884164
 ## Author: yenst
 ## SavedVariables: EZSimAccount
@@ -14,6 +14,7 @@ embeds.xml
 Init.lua
 Data/Meta.lua
 Data/Items.lua
+Data/EquipGroups.lua
 Data/Decode.lua
 Data/Suffixes.lua
 Data/SuffixPoints.lua

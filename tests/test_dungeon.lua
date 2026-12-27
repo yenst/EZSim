@@ -88,7 +88,15 @@ assert(low.White.stackChance<high.White.stackChance)
 assert(high.Stormstrike.totem==high["Windfury Totem"] and not high["Windfury Totem"].stackChance)
 assert(high.Windfury.doubleStack and not high.Stormstrike.focus)
 shaman.gear[18]=ns.Parse("item:272432")
-close(enhance()["Lightning Bolt"].stackChance,low.White.stackChance*.5)
+local instant=enhance()["Lightning Bolt"]
+assert(instant.cast==0)
+close(instant.stackChance,6*.5*1.5/60)
+local slower=ns.Build(shaman,16,ns.Parse("item:12784"))
+assert(slower.actions[1].stackChance~=low.White.stackChance)
+close(slower.maelstrom.stackChance,instant.stackChance)
+shaman.talents["Maelstrom Weapon"]=5
+close(enhance()["Lightning Bolt"].stackChance,10*.5*1.5/60)
+shaman.talents["Maelstrom Weapon"]=1
 close(high["Lightning Bolt"].amount/low["Lightning Bolt"].amount,1.75/1.15)
 print("Enhancement shocks, Stormstrike and Maelstrom ranks passed")
 

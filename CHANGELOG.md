@@ -1,3 +1,14 @@
+# EZSim 0.9.14
+
+- Updated gear, effects and reference builds to WoWSims Forever [v1.0.155](https://github.com/wowsims/forever/releases/tag/v1.0.155) (`98b4a38e`).
+- Click the owl beside a Blizzard Need / Greed popup to compare a drop. The roll stays in your hands and the timer keeps running.
+- Fury Warriors queue Heroic Strike at 35 rage before Execute and use the same priority with a two-handed weapon. The old Fury 2H option remains available. Fury can refresh Rend with 15 seconds left while in Battle Stance. Arms now accounts for the opening shout, Bloodrage ticks and the rage needed for Improved Slam during Execute.
+- Hunters gain Improved Tracking against eligible targets. The Wildstalker three-piece bonus shortens trap cooldowns. Hunter pets, hawks and Warlock demons use the appropriate haste effects.
+- Totem of the Maelstrom uses Lightning Bolt cast time for the chance to trigger Maelstrom Weapon. Instant casts use 1.5 seconds. Holy Shock accounts for mana waits, movement and seal refreshes with the equipped weapon.
+- Shadow Priests keep damage from completed Mind Flay ticks when combat ends during the channel.
+- Added Scarlet Judge's Mace, Matron's Call summons, Right Tusk of Umbrinoth damage against Demons and Quel'Shalla's extra melee power against Demons. Updated Teebu's Blazing Longsword proc rate.
+- Gear comparisons exclude conflicting unique-equipped items, including the two Tusks of Umbrinoth.
+
 # EZSim 0.9.13
 
 - Updated gear, reference builds and Go benchmarks to WoWSims Forever `415a7577`.

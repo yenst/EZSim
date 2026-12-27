@@ -50,6 +50,10 @@ assert(fury["Heroic Strike"].missRefund==.8*fury["Heroic Strike"].cost)
 assert(fury["Heroic Strike"].bonus==fury.Bloodthirst.bonus)
 local shield=actions(17,18826)
 assert(not shield["Gear procs"] and not shield["Off hand"])
+assert(fury.Overpower.maxRage==35 and fury.Rend.maxRage==35 and fury["Spearing Strike"].maxRage==35)
+assert(fury["Spearing Strike"].waitFor==fury.Whirlwind and fury["Spearing Strike"].missRefund==15)
+assert(fury.Overpower.yieldTo==fury.Execute and fury["Reckless Swings"].untilTime==144)
+c.rotation="fury2h"
 for _,id in ipairs({10626,280023}) do
     local two=actions(16,id)
     -- The two-handed Fury list weaves Spearing Strike only for its bonus.
@@ -62,6 +66,7 @@ for _,id in ipairs({10626,280023}) do
     assert(spear.stanceCap==25 and two.Overpower.stanceCap==25 and two.Rend.stanceCap==25)
     assert(math.abs(two.Bloodthirst.crit-spear.crit-.03)<1e-8)
 end
+c.rotation=nil
 local spear=actions()["Spearing Strike"].amount
 for _,target in ipairs({{mob=3},{mob=5},{mounted=1},{mob=5,mounted=1}}) do
     c.mob,c.mounted=target.mob,target.mounted
@@ -132,7 +137,7 @@ end
 c.consumables={}
 assert(not ns.Build(c).ragePotion and not actions()["SAF-T Clever Dynamite"])
 assert(actions().White.amount<damage.White.amount)
-assert(fury.White.threshold==40)
+assert(fury.White.threshold==35 and both.potionAt==30)
 c.talents["Mortal Strike"]=1
 local arms=actions(16,10626)
 assert(arms.White.threshold==80 and arms["Mortal Strike"].index<arms.Execute.index)
