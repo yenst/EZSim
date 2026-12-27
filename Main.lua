@@ -363,6 +363,9 @@ events:SetScript("OnEvent",function(self,event,addon)
         db.cap=math.max(100,math.min(500,math.floor((tonumber(db.cap) or 500)/100)*100))
         EZSimDB,ns.db=db,db
         ns.RegisterMinimap()
+        self:RegisterEvent("START_LOOT_ROLL")
+    elseif event=="START_LOOT_ROLL" then
+        ns.RefreshLootRolls()
     elseif event=="PLAYER_LOGIN" then
         self:UnregisterEvent(event)
         loadProfiles(ns.db)

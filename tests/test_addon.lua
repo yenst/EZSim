@@ -447,6 +447,52 @@ GameTooltip:Show()
 EZSimDrop()
 drain()
 assert(ns.Cached("item:280206").index==16)
+-- Simultaneous rolls reuse their frames and can expire before a click.
+do
+    local links={[21]="item:13098",[22]="item:11815",[23]="item:99999999"}
+    local deferred
+    C_Timer={After=function(delay,fn) assert(delay==0) deferred=fn end}
+    function GetLootRollItemLink(id) return links[id] end
+    function RollOnLoot() error("Comparing must never roll") end
+    local function refresh()
+        events.scripts.OnEvent(events,"START_LOOT_ROLL",21)
+        deferred()
+    end
+    SlashCmdList.EZSIM()
+    assert(not EZSimWindow:IsShown())
+    GroupLootFrame1=widget()
+    GroupLootFrame1.rollID=21
+    local second=widget()
+    second.rollID=22
+    GroupLootContainer={rollFrames={second}}
+    local before=#frames
+    refresh()
+    refresh()
+    assert(#frames==before+2 and not scheduler.scripts.OnUpdate)
+    local owl=frames[before+1]
+    assert(owl.parent==second and owl.icon.path:match("Media.+mark$"))
+    owl.scripts.OnEnter(owl)
+    assert(GameTooltip:GetText()=="EZSim – Sim drop")
+    owl.scripts.OnLeave(owl)
+    second.rollID=23
+    refresh()
+    assert(not owl:IsShown())
+    second.rollID=22
+    refresh()
+    assert(owl:IsShown() and #frames==before+2)
+    second.rollID=nil
+    owl.scripts.OnClick(owl)
+    assert(not EZSimWindow:IsShown())
+    second.rollID=24
+    links[24]="item:13098:1900"
+    owl.scripts.OnClick(owl)
+    assert(EZSimWindow:IsShown() and scheduler.scripts.OnUpdate)
+    second:Hide()
+    assert(not visible(owl))
+    drain()
+    assert(ns.Cached(links[24]).link==links[24])
+    GroupLootContainer,GroupLootFrame1,GetLootRollItemLink,RollOnLoot,C_Timer=nil,nil,nil,nil,nil
+end
 click("General")
 click("Rotation")
 assert(visibleText("Default  ·  Command + Righteousness"))
@@ -472,6 +518,7 @@ events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 local saved=ns.Snapshot()
 assert(saved.gear[16].enchant==1900 and not saved.gear[17] and not saved.omitted)
 assert(saved.talents["Unsealed Wrath"]==1 and ns.Fight(live,57)==ns.Fight(ns.Build(saved),57))
+GameTooltip:Show()
 EZSimDrop()
 tick()
 events.scripts.OnEvent(events,"PLAYER_TALENT_UPDATE")

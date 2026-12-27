@@ -189,7 +189,7 @@ local function showButtonTip(btn)
     local suffix = btn.toggle and (btn.selected and "  ·  On" or "  ·  Off") or ""
     GameTooltip:SetText(btn.tip..suffix)
     if btn.reason then GameTooltip:AddLine(btn.reason,1,1,1,true) end
-    if btn==ui.monitor and ns.db.monitor then
+    if ui and btn==ui.monitor and ns.db.monitor then
         local m=ns.lastPerformance
         if m then GameTooltip:AddLine(performanceText(m),1,1,1,true) end
         -- Memory accounting touches all addons. Refresh only on explicit hover.
@@ -1502,6 +1502,61 @@ SLASH_EZSIM2 = "/ezs"
 SlashCmdList.EZSIM = function(msg)
     local link=extractItemLink(msg)
     if link then compareDrop(link) else ns.Toggle() end
+end
+
+-- Blizzard reuses roll frames, including for queued drops. Keep the owl
+-- outside the roll controls and resolve the full item link again on click.
+local rollButtons={}
+local function rollLink(frame)
+    if frame.rollID then return GetLootRollItemLink(frame.rollID) end
+end
+
+local function updateRoll(frame)
+    if not frame or (frame.IsForbidden and frame:IsForbidden()) then return end
+    local gear=frame:IsShown() and ns.Parse(rollLink(frame))
+    local owl=rollButtons[frame]
+    if not gear or not ns.Items[gear.id] then
+        if owl then owl:Hide() end
+        return
+    end
+    if not owl then
+        owl=button(frame,"",32,32,function()
+            local link=rollLink(frame)
+            if link then compareDrop(link) end
+        end,"mark","EZSim – Sim drop")
+        owl.toggle=false
+        owl.icon:SetSize(28,28)
+        owl:SetPoint("LEFT",frame,"RIGHT",4,0)
+        rollButtons[frame]=owl
+    end
+    owl:Show()
+end
+
+local pendingRollUpdate=false
+function ns.RefreshLootRolls()
+    if pendingRollUpdate or not GetLootRollItemLink then return end
+    pendingRollUpdate=true
+    -- Wait until Blizzard has assigned roll IDs and finished its layout.
+    C_Timer.After(0,function()
+        pendingRollUpdate=false
+        local container,seen=GroupLootContainer,{}
+        if container and type(container.rollFrames)=="table" then
+            for _,frame in pairs(container.rollFrames) do
+                if frame.rollID then
+                    seen[frame]=true
+                    updateRoll(frame)
+                end
+            end
+        end
+        for i=1,max(4,container and container.maxIndex or 0) do
+            local frame=_G["GroupLootFrame"..i]
+            if not seen[frame] then updateRoll(frame) end
+        end
+    end)
+end
+
+if GroupLootContainer_AddFrame then
+    hooksecurefunc("GroupLootContainer_AddFrame",ns.RefreshLootRolls)
 end
 
 BINDING_NAME_EZSIM_DROP="Compare hovered drop"

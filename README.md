@@ -119,6 +119,7 @@ Combine terrain flags with water and either day or night. Only environment optio
 
 ## Check a drop
 
+- Click the owl beside a Blizzard **Need / Greed** popup to compare supported gear against your selected loadout. You still choose your roll yourself. The roll timer keeps running, even if combat pauses the simulation.
 - Open an item link in chat and click **Sim drop** below the item tooltip.
 - In Key Bindings under AddOns, bind **Compare hovered drop**. Hover loot or a roll item and press the key, even with EZSim closed. No key is assigned by default.
 - The comparison uses the linked item as shown, including its enchant, against the selected live or saved gear. It tests both slots for rings and trinkets when eligible. **Too close to call** means the estimate cannot confidently distinguish an upgrade from no gain. Gear coverage and the model's accuracy limits still apply.
