@@ -36,7 +36,6 @@ local BAR_HEIGHT = 20
 local BAR_GAP = 2
 local SECTION_TITLE = 18
 local MAX_ROWS = 10
-local MAX_BARS = 14
 local SCROLL_STEP = 3
 
 
@@ -301,13 +300,14 @@ end
 -- IDs match Forever's MobType, CreatureFamily and AreaType enums.
 local mobNames={"Beast","Demon","Dragonkin","Elemental","Giant","Humanoid","Mechanical","Undead"}
 local families={"Naga","Satyr","Aquatic","Earth elem.","Fire elem.","Mtn. giant","Swine","Plant",
-    "Troll","Orc","Ogre","Wolf","Worgen","Murloc","Furbolg","Dwarf","Dinosaur","Serpentine","Elf"}
+    "Troll","Orc","Ogre","Wolf","Worgen","Murloc","Furbolg","Dwarf","Dinosaur","Serpentine","Elf","Winged"}
 local areas={"Forest / grass","Mountain","Snow",[5]="Swamp",[6]="Wasteland",[7]="Haunted",
-    [9]="Volcanic",[10]="City / fort",[11]="Day",[12]="Night",[13]="In water"}
+    [8]="Cavernous",[9]="Volcanic",[10]="City / fort",[11]="Day",[12]="Night",[13]="In water",
+    [14]="Spring",[15]="Summer",[16]="Autumn",[17]="Winter"}
 local groups={
     {"Creature type","mob",mobNames,8},
-    {"Family","family",families,19},
-    {"Environment","areas",areas,13},
+    {"Family","family",families,#families},
+    {"Environment","areas",areas,17},
     {"Target","mounted",{"Mounted"},1},
 }
 
@@ -344,6 +344,11 @@ local function renderRotation()
     local label,reason,description,seals=ns.RotationLabel(c,main)
     ui.rotation:SetShown(choices~=nil)
     ui.fixedRotation:SetShown(not choices)
+    ui.imbue:SetShown(c.model=="Enhancement")
+    if c.model=="Enhancement" then
+        ui.imbue.label:SetText("Main-hand imbue · "..c.imbue)
+        ui.imbue:SetDisabled(state.running)
+    end
     if not choices then
         ui.fixedRotation:SetText(label)
         ui.rotationMenu:Hide()
@@ -519,7 +524,7 @@ local function resultsSize()
         w = WIDTH - 2 * PAD
     end
     if h <= 0 then
-        h = HEIGHT - TITLE_BAR - 96 - PAD
+        h = ui.frame:GetHeight() - TITLE_BAR - 94 - PAD
     end
     return w, h
 end
@@ -630,7 +635,7 @@ local function layoutRows(r, y, cap)
         line.data = data
         line.name:SetText(data.link or "")
         local slotText = data.slot or ""
-        if data.sets and data.sets ~= "" then
+        if data.warning or (data.sets and data.sets ~= "") then
             slotText = ACCENT_HEX .. "•|r " .. slotText
         end
         line.slot:SetText(slotText)
@@ -641,6 +646,31 @@ local function layoutRows(r, y, cap)
         y = y - ROW_HEIGHT
     end
     return y - 8
+end
+
+-- The report height includes every source. Grow the pool to match, as
+-- buff and consumable lists vary by model and can exceed fourteen rows.
+local function createBar(results)
+    local barRow = CreateFrame("Frame", nil, results)
+    barRow:SetHeight(BAR_HEIGHT)
+    barRow.icon=thumbnail(barRow,16)
+    local track = barRow:CreateTexture(nil,"BACKGROUND")
+    track:SetPoint("LEFT",192,0)
+    track:SetPoint("RIGHT",-120,0)
+    track:SetHeight(5)
+    track:SetColorTexture(unpack(Theme.hairline))
+    barRow.fill = barRow:CreateTexture(nil, "ARTWORK")
+    barRow.fill:SetPoint("LEFT",192,0)
+    barRow.fill:SetHeight(5)
+    barRow.name = text(barRow, 11, Theme.text)
+    barRow.name:SetPoint("LEFT", 25, 0)
+    barRow.name:SetWidth(165)
+    barRow.val = text(barRow, 11, Theme.text, "RIGHT")
+    barRow.val:SetPoint("RIGHT", -60, 0)
+    barRow.percent = text(barRow, 11, Theme.muted, "RIGHT")
+    barRow.percent:SetPoint("RIGHT", -2, 0)
+    barRow:Hide()
+    return barRow
 end
 
 local function layoutBars(r, y)
@@ -664,9 +694,6 @@ local function layoutBars(r, y)
     if visible > #entries then
         visible = #entries
     end
-    if visible > MAX_BARS then
-        visible = MAX_BARS
-    end
     if visible < 1 then
         return y
     end
@@ -676,6 +703,7 @@ local function layoutBars(r, y)
     local lookup=C_Item and C_Item.GetItemIconByID or GetItemIcon
     for i = 1, visible do
         local e = entries[i]
+        if not ui.bars[i] then ui.bars[i]=createBar(ui.results) end
         local bar = ui.bars[i]
         local frac = maxDps > 0 and math.abs(e.dps) / maxDps or 0
         bar.icon:SetTexture(e.item and lookup and lookup(e.item) or abilityIcon(e.name,e.spell))
@@ -695,7 +723,7 @@ local function layoutBars(r, y)
 end
 
 local function renderResults()
-    for i = 1, MAX_BARS do
+    for i = 1, #ui.bars do
         ui.bars[i]:Hide()
     end
     for i = 1, MAX_ROWS do
@@ -728,8 +756,12 @@ local function renderResults()
     ui.hMode:SetText(state.stale and ("Previous  ·  "..r.source.."  ·  "..r.preset) or heading)
     ui.resultInfo.tip=label.."  ·  "..r.source
     ui.resultInfo.reason=r.setup
+    -- A resim retains the setup but samples fresh uptime and performance.
+    if r.sliceUptime then
+        ui.resultInfo.reason=ui.resultInfo.reason..format("\nSlice and Dice uptime %.1f%%. Haste is included in both swing totals.",r.sliceUptime)
+    end
     if r.performance and ns.db.monitor then
-        ui.resultInfo.reason=r.setup.."\n"..performanceText(r.performance)
+        ui.resultInfo.reason=ui.resultInfo.reason.."\n"..performanceText(r.performance)
     end
 
     local y = -34
@@ -883,6 +915,7 @@ local function rowOnEnter(self)
     if self.sets and self.sets ~= "" then
         GameTooltip:AddLine(self.sets, Theme.accent[1], Theme.accent[2], Theme.accent[3], true)
     end
+    if v.warning then GameTooltip:AddLine(v.warning,.94,.72,.28,true) end
     GameTooltip:Show()
 end
 
@@ -1077,6 +1110,9 @@ local function createWindow()
     field(form,"Rotation",44)
     ui.fixedRotation=text(form,11,Theme.text)
     ui.fixedRotation:SetPoint("TOPLEFT",PAD+80,-49)
+    ui.imbue=button(form,"Main-hand imbue",226,24,ns.NextImbue,nil,"Main-hand imbue")
+    ui.imbue:SetPoint("TOPRIGHT",-PAD,-44)
+    ui.imbue.reason="Click to cycle Windfury, Flametongue, Frostbrand, Rockbiter and None."
     ui.rotation=button(form,"Auto",WIDTH-2*PAD-72,24,function()
         state.picking=false
         ui.rotationMenu.model=select(2,ns.CurrentModel())
@@ -1333,29 +1369,6 @@ local function createWindow()
     ui.barsTitle:SetPoint("TOPLEFT",0,-39)
     ui.rowsTitle = text(results, 11, Theme.muted)
 
-    for i = 1, MAX_BARS do
-        local barRow = CreateFrame("Frame", nil, results)
-        barRow:SetHeight(BAR_HEIGHT)
-        barRow.icon=thumbnail(barRow,16)
-        local track = barRow:CreateTexture(nil,"BACKGROUND")
-        track:SetPoint("LEFT",192,0)
-        track:SetPoint("RIGHT",-120,0)
-        track:SetHeight(5)
-        track:SetColorTexture(unpack(Theme.hairline))
-        barRow.fill = barRow:CreateTexture(nil, "ARTWORK")
-        barRow.fill:SetPoint("LEFT",192,0)
-        barRow.fill:SetHeight(5)
-        barRow.name = text(barRow, 11, Theme.text)
-        barRow.name:SetPoint("LEFT", 25, 0)
-        barRow.name:SetWidth(165)
-        barRow.val = text(barRow, 11, Theme.text, "RIGHT")
-        barRow.val:SetPoint("RIGHT", -60, 0)
-        barRow.percent = text(barRow, 11, Theme.muted, "RIGHT")
-        barRow.percent:SetPoint("RIGHT", -2, 0)
-        barRow:Hide()
-        ui.bars[i] = barRow
-    end
-
     for i = 1, MAX_ROWS do
         local row = CreateFrame("Button", nil, results)
         row:SetHeight(ROW_HEIGHT)
@@ -1475,11 +1488,14 @@ function ns.Finish(result, err)
                 if description then result.setup=result.setup.."\n"..description end
             end
         end
+        local c=result.snapshot
+        if c and c.model=="Enhancement" then
+            result.setup=result.setup.."\nMain-hand imbue · "..(c.imbue or "Windfury")
+        elseif c and c.model=="Hunter" and c.hunterPet~=nil then
+            result.setup=result.setup.."\nHunter pet · "..(c.hunterPet and "Active" or "None")
+        end
         local encounter=encounterSummary(false)
         if encounter then result.setup=result.setup.."\n"..encounter end
-        if result.sliceUptime then
-            result.setup=result.setup..format("\nSlice and Dice uptime %.1f%%. Haste is included in both swing totals.",result.sliceUptime)
-        end
         state.result,state.scroll=result,0
     elseif not state.err and not state.result then
         state.general=true

@@ -88,6 +88,10 @@ for id=2098,2115 do
                 equal(action(ns.Build(c),"White").cd,action(ns.Build(c,slot,plain),"White").cd)
                 c.talents.Flurry=rank
             elseif id==2111 then equal(active.masteryCD,90)
+            elseif id==2113 then
+                equal(before.bear.bark.cd,60)
+                equal(active.bear.bark.cd,40)
+                assert(active.actions[1].cd>before.actions[1].cd)
             elseif id==2114 then equal(action(active,"Insect Swarm").dot-action(before,"Insect Swarm").dot,4)
             elseif id==2115 then equal(active.shiftCD,7) end
         end

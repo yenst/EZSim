@@ -53,7 +53,10 @@ print("Weapon enchant procs, enchanted hand, creature type, scopes and shield sp
 local pal=ns.Builds.Protection
 local normal,chilled=swap(pal,16,0),swap(pal,16,1894)
 assert(chilled.chillHands==1 and chilled.blockRate<normal.blockRate)
-assert(action(chilled,"Holy Shield").amount<action(normal,"Holy Shield").amount)
+-- The damage per blocked swing is unchanged. The slower boss offers
+-- fewer chances to trigger the shield in its ten-second window.
+assert(chilled.protection.swing>normal.protection.swing)
+assert(action(chilled,"Holy Shield").onBlock==action(normal,"Holy Shield").onBlock)
 local ratio=action(chilled,"Retribution Aura").cd/action(normal,"Retribution Aura").cd
 assert(ratio>1 and ratio<1.25)
 for _,name in ipairs({"Feral Bear","Prot Warrior"}) do

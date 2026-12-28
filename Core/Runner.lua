@@ -48,7 +48,7 @@ function ns.Run(c,mode,list,cap,progress)
         result.profile,result.baseline=c,baseline
     end
     for i,name in ipairs(base.sources or ns.Sources) do
-        if (totals[i] or 0)>0 then result.breakdown[name]=totals[i]/n*(base.undeadSlaying and 1.02 or 1) end
+        if (totals[i] or 0)>0 then result.breakdown[name]=(result.breakdown[name] or 0)+totals[i]/n end
     end
     for i,row in ipairs(list) do
         local swap=ns.Build(c,row.index,row.gear)

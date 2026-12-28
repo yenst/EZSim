@@ -21,6 +21,10 @@ for name,c in pairs(ns.Builds) do
     c.preset,c.consumables="raid",name=="Protection" and {[12662]=true} or true
     -- The pinned Cat FullBuffs request has an empty consumables object.
     if name=="Feral Cat" then c.consumables=false end
+    if name=="Rogue" then
+        c.consumables={[274274]=true,[250072]=true,[250943]=true,[7676]=true,[8928]=true,[8985]=true}
+        c.deadlyMain=false
+    end
     local s=ns.Build(c)
     local fight=ns.Fight
     fight(s,42)

@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: |cfff0b846EZSim|r
 ## Notes: On-demand level 60 DPS gear estimates (alpha)
-## Version: 0.9.15
+## Version: 0.9.16
 ## X-Curse-Project-ID: 1884164
 ## Author: yenst
 ## SavedVariables: EZSimAccount
@@ -15,9 +15,11 @@ Init.lua
 Data/Meta.lua
 Data/Items.lua
 Data/EquipGroups.lua
+Data/ItemRestrictions.lua
 Data/Decode.lua
 Data/Suffixes.lua
 Data/SuffixPoints.lua
+Data/CasterWeapons.lua
 Data/Enchants.lua
 Data/EnchantDamage.lua
 Data/Spells.lua
@@ -42,11 +44,13 @@ Specs/CasterSets.lua
 Specs/Relics.lua
 Specs/Ravager.lua
 Specs/PaladinRet.lua
+Specs/Protection.lua
 Specs/Rotations.lua
 Specs/Hunter.lua
 Specs/Poisons.lua
 Specs/DemonPet.lua
 Specs/Demonology.lua
+Specs/Mage.lua
 Specs/Damage.lua
 Specs/Special.lua
 Core/Stats.lua

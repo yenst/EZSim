@@ -9,16 +9,32 @@ local function kit(name)
 end
 
 local prot=kit("Protection")
-local function block(stats)
+local function block(stats,omit)
     ns.Items[999998]={11,0,stats,0,0,0,0,0,0}
-    return ns.Build(prot,11,ns.Parse("item:999998")).blockRate
+    return ns.Build(prot,11,ns.Parse("item:999998"),omit).blockRate
 end
 prot.preset="raid" -- full Holy Shield coverage isolates rating changes
 local base=block({})
--- Five rating points give 1% block and the boss swings every two seconds.
-assert(math.abs(block({[23]=5})-base-.005)<1e-8)
-assert(math.abs(block({[22]=10})-base-.002)<1e-8)
+-- Five rating points give 1% block. Thunder Clap slows the boss by 20%.
+assert(math.abs(block({[23]=5})-base-.01/2.4)<1e-8)
+assert(math.abs(block({[22]=10})-base-.004/2.4)<1e-8)
+local fast=block({},"clap")
+assert(math.abs(block({[23]=5},"clap")-fast-.005)<1e-8)
+assert(math.abs(block({[22]=10},"clap")-fast-.002)<1e-8)
 
+-- A Shieldsworn Holy Strike and Seal of Fury can each trigger the
+-- equipped weapon even though neither can chain Windfury Totem.
+local teebu=ns.Build(prot,16,ns.Parse("item:1728"))
+local spells={}
+for i,d in ipairs(teebu.actions) do spells[teebu.sources[i]]=d end
+local seal=spells["Seal of Fury"]
+assert(spells["Holy Strike"].ppmDamage==spells.White.ppmDamage and not spells["Holy Strike"].wind)
+assert(seal.sealWeapon==spells.White.ppmDamage and seal.onSwing>0)
+assert(spells.White.fury==seal and spells.Reckoning.fury==seal and not spells["Holy Strike"].fury)
+assert(not spells.Consecration.weaponDamage and not spells["Judgement of Fury"].weaponDamage)
+local totals={}
+ns.Fight(teebu,42,totals)
+assert(totals[teebu.ppmIndex]>0 and totals[seal.index]>0)
 -- A two-handed damage proc rolls on Holy Strike as well as autos.
 local thunder=ns.Build(prot,16,ns.Parse("item:17223"))
 local gearProc
@@ -51,7 +67,7 @@ ns.Items[280960][2]=0
 local off=ns.Build(ele)
 ns.Items[280960][2]=2111
 assert(on.masteryCD==90 and off.masteryCD==120)
-assert(on.priority[1].focus)
+assert(on.masteryChain.focus)
 local gain=0
 for i=1,100 do
     local seed=104729*i+7919

@@ -7,7 +7,10 @@ from pathlib import Path
 root, traces = (Path(arg).resolve() for arg in sys.argv[1:])
 sources = json.loads(Path('tests/references.json').read_text())
 sources['Holy Shock'] = ('TestRetribution', 'Human-holy_shock-HolyShock-holy_shock')
-slots = {13: 13, 16: 15, 17: 16}  # Addon slot to one-based WoWSims slot
+# WoWSims orders wrists and gloves before legs and boots. Use the same
+# complete ordered slot list as profiles.py and swaps.lua.
+slots = {slot: index for index, slot in enumerate(
+    (1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18))}
 cases = {}
 
 
@@ -20,7 +23,9 @@ def compare(model, slot, item, *mobs):
         player.pop('itemSwap', None)
         player['enableItemSwap'] = False
     for index in ((16, 17) if slot == 'both' else (slot,)):
-        player['equipment']['items'][slots[index] - 1] = {'id': item}
+        player['equipment']['items'][slots[index]] = {'id': item}
+    if slot == 16 and item in (10626, 278477):  # Two-handers unequip the off hand
+        player['equipment']['items'][slots[17]] = {}
     request['simOptions']['iterations'] = 1000
     for mob in mobs:
         request['encounter']['targets'][0]['mobType'] = mob
@@ -42,6 +47,27 @@ for model in ('Balance', 'Feral Cat', 'Feral Bear', 'DPS Priest', 'Elemental', '
               'Protection', 'Retribution', 'Holy Shock', 'DPS Warrior'):
     compare(model, 16, 278551, 0)  # Matron's Call
 compare('Retribution', 16, 284072, 0, 8)  # Scarlet Judge's Mace, regular and Undead
+
+# Weapon skill, avoidance, target-specific AP and independent speed bonuses.
+for model in ('DPS Warrior', 'Prot Warrior', 'Retribution'):
+    compare(model, 16, 10626, 0)
+    compare(model, 16, 13246, 0, 8)
+    compare(model, 16, 18348, 0, 3)
+for model in ('Feral Cat', 'Feral Bear'):
+    compare(model, 7, 9414, 0)
+    compare(model, 16, 278477, 0)
+for model in ('Prot Warrior', 'Protection', 'Feral Bear'):
+    compare(model, 13, 4130, 0)
+compare('Prot Warrior', 10, 12639, 0)
+compare('DPS Warrior', 10, 14551, 0)
+compare('Rogue', 16, 21126, 0)
+compare('Rogue', 17, 18392, 0)
+compare('Hunter', 10, 280026, 0)
+compare('Mage', 13, 22268, 0, 3)
+compare('Mage', 13, 19339, 0)
+compare('Retribution', 13, 19343, 0)
+for model in ('Mage', 'Retribution', 'Hunter'):
+    compare(model, 13, 22954, 0)
 
 values = subprocess.check_output(
     ['go', 'run', '-tags=with_db', str(Path('tools/swaps.go').resolve())],

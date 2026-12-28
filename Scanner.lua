@@ -29,7 +29,7 @@ function ns.Parse(link)
     return {id=tonumber(id), enchant=tonumber(enchant) or 0, suffix=suffix,link=link,key=key}
 end
 
-local function activeConfig()
+function ns.ActiveTalentConfig()
     local class = C_ClassTalents
     local id = class and class.GetActiveConfigID and class.GetActiveConfigID()
     if id then return id end
@@ -43,7 +43,7 @@ end
 local function readTalents(ranks,class)
     local api = C_Traits
     if api and api.GetConfigInfo and api.GetTreeNodes and api.GetNodeInfo and api.GetEntryInfo then
-        local id = activeConfig()
+        local id = ns.ActiveTalentConfig()
         local config = id and api.GetConfigInfo(id)
         local loading = "Active talents unavailable. Open Talents and try again."
         assert(config and config.treeIDs and #config.treeIDs>0, loading)
@@ -55,7 +55,8 @@ local function readTalents(ranks,class)
                 local rank = node and (node.currentRank or node.ranksPurchased) or 0
                 if rank>0 and node.activeEntry then
                     local entry = api.GetEntryInfo(id,node.activeEntry.entryID)
-                    local name = entry and ns.Classes[class].names[entry.definitionID]
+                    assert(entry and entry.definitionID, loading)
+                    local name = ns.Classes[class].names[entry.definitionID]
                     if name then ranks[name]=rank end
                 end
                 if i%8==0 then ns.Checkpoint() end
@@ -85,10 +86,27 @@ function ns.CurrentModel(forceLive)
 end
 
 function ns.HasLoadout()
-    return ns.db.activeProfile~=nil or UnitLevel("player")==60
+    local id=ns.db.activeProfile
+    if id then return ns.profiles[id]~=nil end
+    return UnitLevel("player")==60
 end
 
-local function warlockOptions(c,settings)
+-- Forever's ChrRaces IDs (tools/database/dbc/util.go) are distinct
+-- even on clients that return the same "Skyborne" token for both.
+function ns.LiveRace()
+    local _,token,id=UnitRace("player")
+    if id==95 then return "HighOrderSkyborne" end
+    if id==96 then return "WindshaperSkyborne" end
+    if token=="Skyborne" and UnitFactionGroup then
+        local side=UnitFactionGroup("player")
+        if side=="Alliance" then return "HighOrderSkyborne" end
+        if side=="Horde" then return "WindshaperSkyborne" end
+    end
+    return token
+end
+
+local function modelOptions(c,settings)
+    if c.class=="SHAMAN" then c.imbue=settings.imbue or "Windfury" end
     if c.model~="Warlock" then return end
     c.demon=settings.demon or "Auto"
     c.sacrifice=settings.sacrifice or "Auto"
@@ -101,7 +119,7 @@ function ns.RotationPreview()
     local saved=ns.profiles[ns.db.activeProfile]
     local c={model=model,class=class,rotation=ns.RotationChoice(model,saved or ns.db),
         talents=saved and saved.talents or {}}
-    warlockOptions(c,saved or ns.db)
+    modelOptions(c,saved or ns.db)
     if not ns.Rotations[model] then return c end
     if not saved and not pcall(readTalents,c.talents,class) then c.loading=true end
     local link
@@ -112,62 +130,132 @@ end
 
 -- Use skill line IDs for localized clients. Classic clients also expose
 -- profession ranks through the spellbook.
+local professionNames={[197]="Tailoring",[165]="Leatherworking",[164]="Blacksmithing",[202]="Engineering"}
 local function professions()
     local known={}
-    local ids={[197]="Tailoring",[165]="Leatherworking",[164]="Blacksmithing"}
     if GetProfessions and GetProfessionInfo then
         local first,second=GetProfessions()
         for _,index in pairs({first,second}) do
-            local skill=select(7,GetProfessionInfo(index))
-            if ids[skill] then known[ids[skill]]=true end
+            local _,_,level,_,_,_,skill,bonus=GetProfessionInfo(index)
+            if skill==202 and type(level)=="number" then
+                known.sapperReady=level+(tonumber(bonus) or 0)>=ns.SapperSkill
+            end
+            if professionNames[skill] then known[professionNames[skill]]=true end
         end
     end
     local has=C_SpellBook and C_SpellBook.IsSpellKnown or IsSpellKnown
     if has then
         for name,ranks in pairs({Tailoring={3908,3909,3910,12180},Leatherworking={2108,3104,3811,10662},
-            Blacksmithing={2018,3100,3538,9785}}) do
+            Blacksmithing={2018,3100,3538,9785},Engineering={4036,4037,4038,12656}}) do
             for _,spell in ipairs(ranks) do
                 if has(spell) then known[name]=true break end
+            end
+        end
+    end
+    if known.Engineering and known.sapperReady==nil then
+        -- Older clients may expose only the localized skills panel.
+        local getName=C_Spell and C_Spell.GetSpellName or GetSpellInfo
+        local engineering=getName and getName(4036)
+        known.sapperReady=has and has(12656) or false
+        if engineering and GetNumSkillLines and GetSkillLineInfo then
+            for index=1,GetNumSkillLines() do
+                local name,header,_,level,temporary,bonus=GetSkillLineInfo(index)
+                if name==engineering and not header and type(level)=="number" then
+                    known.sapperReady=level+(tonumber(temporary) or 0)+(tonumber(bonus) or 0)>=ns.SapperSkill
+                    break
+                end
             end
         end
     end
     return known
 end
 
+-- Book ranks are character knowledge, separate from talent ranks. Missing
+-- fields in an old saved profile keep the trainer rank on every viewer.
+local bookSpells={
+    WARRIOR={bookRevenge=25288,bookHeroic=25286,bookShout=25289},
+    DRUID={bookBite=31018,bookStarfire=25298},
+    ROGUE={bookEvis=31016,bookBackstab=25300},
+    HUNTER={bookSting=25295,bookHawk=25296},
+    MAGE={bookFrostbolt=25304,bookMissiles=25345,bookFireball=25306},
+    SHAMAN={bookFlameShock=29228,bookEarth=25361},
+}
+local function knowsBook(id)
+    local known=C_SpellBook and C_SpellBook.IsSpellKnown or IsSpellKnown
+    return known and known(id) or false
+end
+function ns.CopyBookRanks(c,source)
+    local books=bookSpells[c.class]
+    if not books then return end
+    for key,id in pairs(books) do
+        if source then c[key]=source[key]
+        else c[key]=knowsBook(id) end
+    end
+end
+
+-- A skill increase or an unrelated spell update leaves the inputs intact.
+function ns.TrainingChanged(c,event)
+    if event=="SKILL_LINES_CHANGED" then
+        local current=professions()
+        if c.professions.sapperReady~=current.sapperReady then return true end
+        for _,name in pairs(professionNames) do
+            if c.professions[name]~=current[name] then return true end
+        end
+    elseif bookSpells[c.class] then
+        for key,id in pairs(bookSpells[c.class]) do
+            if c[key]~=knowsBook(id) then return true end
+        end
+    end
+end
+
+-- UnitCreatureFamily returns client family IDs. Saved profiles use the
+-- WoWSims pet keys so a change of client locale keeps the same attacks.
+local petFamilies={
+    [1]="Wolf",[2]="Cat",[3]="Spider",[4]="Bear",[5]="Boar",[6]="Crocilisk",
+    [7]="CarrionBird",[8]="Crab",[9]="Gorilla",[11]="Raptor",[12]="Tallstrider",
+    [20]="Scorpid",[21]="Turtle",[24]="Bat",[25]="Hyena",[26]="BirdOfPrey",
+    [27]="WindSerpent",[45]="CoreHound",[50]="Fox",
+}
+function ns.LiveHunterPet()
+    if not UnitExists then return end
+    if not UnitExists("pet") then return false end
+    if not UnitCreatureFamily then return true end
+    local name,id=UnitCreatureFamily("pet")
+    if petFamilies[id] then return true,petFamilies[id] end
+    if type(name)=="string" and name~="" then
+        local lookup=C_CreatureInfo and C_CreatureInfo.GetCreatureFamilyInfo
+        if lookup then
+            for key,family in pairs(petFamilies) do
+                local info=lookup(key)
+                if info and info.name==name then return true,family end
+            end
+        end
+        local key=name=="Owl" and "BirdOfPrey" or name=="Crocolisk" and "Crocilisk" or name:gsub(" ","")
+        if ns.RotationRanks.HUNTER.families[key] then return true,key end
+    end
+    return true
+end
+
 function ns.Snapshot(forceLive)
     local saved=not forceLive and ns.profiles[ns.db.activeProfile]
+    assert(forceLive or not ns.db.activeProfile or saved,"Waiting for character information.")
     local class,model=ns.CurrentModel(forceLive)
     assert(model and (saved and not saved.live or not saved and UnitLevel("player")==60),"Select a supported level 60 loadout.")
-    local c = {class=class,model=model,gear={},talents={},race=saved and saved.race or select(2,UnitRace("player")),
+    local race
+    if saved then race=type(saved.race)=="string" and saved.race or "Unknown"
+    else race=assert(ns.LiveRace(),"Waiting for character information.") end
+    local c = {class=class,model=model,gear={},talents={},race=race,
         preset=ns.db.preset,mob=ns.db.mob,family=ns.db.family,mounted=ns.db.mounted,areas=ns.db.areas,consumables=ns.db.consumables}
-    c.professions=saved and (saved.professions or {}) or professions()
-    if class=="WARRIOR" then
-        if saved then
-            c.bookRevenge,c.bookHeroic=saved.bookRevenge,saved.bookHeroic
-        else
-            local known=C_SpellBook and C_SpellBook.IsSpellKnown or IsSpellKnown
-            c.bookRevenge=known and known(25288) or false
-            c.bookHeroic=known and known(25286) or false
-        end
-    end
-    if class=="DRUID" then
-        if saved then c.bookBite=saved.bookBite
-        else
-            local known=C_SpellBook and C_SpellBook.IsSpellKnown or IsSpellKnown
-            c.bookBite=known and known(31018) or false
-        end
-    end
-    if class=="ROGUE" then
-        if saved then c.bookEvis=saved.bookEvis
-        else
-            local known=C_SpellBook and C_SpellBook.IsSpellKnown or IsSpellKnown
-            c.bookEvis=known and known(31016) or false
-        end
-    end
     for i=1,18 do
         if i~=4 then
             local link
-            if saved then link=saved.links[i] else link=GetInventoryItemLink("player",i) end
+            if saved then link=saved.links[i]
+            else
+                link=GetInventoryItemLink("player",i)
+                if not link and GetInventoryItemID and (GetInventoryItemID("player",i) or 0)>0 then
+                    error("Waiting for item data for "..names[i]..". Try again.",0)
+                end
+            end
             local item=ns.Parse(link)
             if item then
                 if ns.Items[item.id] then
@@ -186,25 +274,50 @@ function ns.Snapshot(forceLive)
     else
         readTalents(c.talents,class)
     end
+    c.professions=saved and (saved.professions or {}) or professions()
+    ns.CopyBookRanks(c,saved)
+    if class=="HUNTER" then
+        if saved then c.hunterPet,c.hunterPetFamily=saved.hunterPet,saved.hunterPetFamily
+        else c.hunterPet,c.hunterPetFamily=ns.LiveHunterPet() end
+    end
     c.rotation=ns.RotationChoice(model,saved or ns.db)
-    warlockOptions(c,saved or ns.db)
+    modelOptions(c,saved or ns.db)
     return c
 end
 
 function ns.Candidates(c,link)
     local list,seen = {},{}
+    local class=c.class or "PALADIN"
+    local canDualWield=class=="ROGUE" or class=="WARRIOR" or class=="HUNTER"
+    local restrictions=ns.ItemRestrictions
+    local side=restrictions.races[c.race=="Scourge" and "Undead" or c.race]
     local function consider(raw)
         local g = ns.Parse(raw)
         local item = g and ns.Items[g.id]
         if not item or seen[g.key] then return end
-        local class=c.class or "PALADIN"
         if item[10] and math.floor(item[10]/ns.Classes[class].bit)%2==0 then return end
+        -- Forever filters opposite-faction drops by race. Old snapshots
+        -- without a known faction should still be able to compare them.
+        local faction=restrictions.faction[g.id]
+        if side and faction and faction~=side then
+            if link then error("This item is available to the "..faction.." only.",0) end
+            return
+        end
+        -- Off-hand weapons require dual wield even if the class can use
+        -- their weapon type in the main hand. Frills and shields are exempt.
+        if item[5]==3 and item[4]~=5 and item[4]~=7 and not canDualWield then return end
         seen[g.key]=true
         local targets = item[5]==3 and offhand or slots[item[1]]
-        if item[5]==2 and (class=="ROGUE" or class=="WARRIOR" or class=="HUNTER") then targets=dual end
+        if item[5]==2 and canDualWield then targets=dual end
         if item[1]==13 and item[5]~=3 and item[6]<=0 then return end
         if class=="HUNTER" and item[1]==14 and (item[11]>3 or item[6]<=0) then return end
         local group=ns.EquipGroups[g.id]
+        -- Crafted bind-on-pickup gear may predate a profession change.
+        local profession=restrictions.profession[g.id]
+        local warning
+        if profession and not (c.professions and c.professions[profession]) then
+            warning="Crafting requires "..profession..", which is missing from this loadout."
+        end
         for _,slot in ipairs(targets) do
             local old = c.gear[slot]
             local other = #targets==2 and c.gear[targets[1]+targets[2]-slot]
@@ -217,7 +330,7 @@ function ns.Candidates(c,link)
             if other and group and group==ns.EquipGroups[other.id] then blocked=true end
             if not blocked and not (other and other.id==g.id and item[9]==1)
                 and (link or not old or old.key~=g.key) then
-                list[#list+1]={gear=g,index=slot,slot=names[slot],link=raw}
+                list[#list+1]={gear=g,index=slot,slot=names[slot],link=raw,warning=warning}
             end
         end
     end
@@ -228,7 +341,14 @@ function ns.Candidates(c,link)
         local bags = C_Container or _G
         for bag=0,NUM_BAG_SLOTS or 4 do
             for index=1,bags.GetContainerNumSlots(bag) do
-                consider(bags.GetContainerItemLink(bag,index))
+                local raw=bags.GetContainerItemLink(bag,index)
+                if not raw and bags.GetContainerItemID then
+                    local id=bags.GetContainerItemID(bag,index)
+                    if id and ns.Items[id] then
+                        error("Waiting for item data in bag "..bag..". Try again.",0)
+                    end
+                end
+                consider(raw)
                 ns.Checkpoint()
             end
         end

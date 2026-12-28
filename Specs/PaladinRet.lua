@@ -17,7 +17,7 @@ ns.Sources = {
     "White", "Righteousness", "Command", "Fury", "Judgement", "Holy Strike",
     "Consecration", "Hammer of Wrath", "Exorcism", "Holy Shock",
     "Weapon procs", "Gear procs", "Touch of the Grave", "Windfury", "Dragonbreath Chili", "Holy Hand Grenade",
-    "Right Tusk of Umbrinoth", "Onyxia Whelpling",
+    "Right Tusk of Umbrinoth", "Onyxia Whelpling", "Goblin Sapper Charge",
 }
 
 -- The first stack is immediate. Anchor ticks to this activation so a
@@ -33,11 +33,10 @@ end
 -- shared item descriptors. Fights can alternate between two prepared profiles.
 function ns.Prepare(s)
     local t = s.talents
-    local diff=15-s.skill
-    s.avoid = max(0,.05+diff*(diff>10 and .002 or .001)-s.hit)
-    s.dodge = max(0, .065 - s.skill*.001 - (s.expertise or 0))
-    s.glance = (min(.91,1.3-.05*diff)+min(.99,1.2-.03*diff))*.5
-    s.resist = max(.01, .17 - s.spellhit)
+    s.avoid = max(0,ns.WeaponMiss(s.skill)-s.hit)
+    s.dodge = max(0,.065-s.skill*.001-(s.expertise or 0))
+    s.glance = ns.GlanceMultiplier(s.skill)
+    s.resist = max(0, .17 - s.spellhit)
     s.physical = 5500 / (5500 + max(0,s.armor))
     s.general = s.damageMult * (1 + (s.two and .02*(t["Two-Handed Weapon Specialization"] or 0) or 0))
     s.improved = 1 + .03*(t["Improved Seals"] or 0)
@@ -63,7 +62,9 @@ function ns.Prepare(s)
     -- Preserve the same talent and libram reductions for each.
     s.otherSealCost=s.command and s.sealCost*(200/210) or s.sealCost
     s.strikeCost=20*(1-.02*(t.Benediction or 0))*(s.costFactor or 1)
-    s.twist = ns.TwistsSeals(t,s.rotation,s.pummeler)
+    s.twist = ns.TwistsSeals(t,s.rotation)
+    s.groundMin=max(s.groundCost,s.mana*.1)
+    s.exoMin=max(s.exoCost,s.mana*.1)
     s.shock = (t["Holy Shock"] or 0)>0
     -- Incompatible selections retain the talent-driven simple rotation.
     if s.rotation=="default" then
@@ -76,14 +77,16 @@ function ns.Prepare(s)
     s.sorBase = righteousness*s.speed*(s.two and 1.2 or .85-.17*max(0,2-s.speed))
     s.sorCoef = s.two and .12 or .10
     s.procReady, s.procEnd, s.damage = {}, {}, {}
-    s.triggered,s.waiting={},{}
+    s.triggered,s.waiting,s.timed={},{},{}
     s.weaponFlat,s.gearFlat=0,0
     if s.tusk then
         s.tusk.chance=s.speed*s.tusk.rate
         s.tusk.hit=s.tusk.hit*(1-s.procResist)*(1+.5*max(0,s.spellcrit-.03))
     end
     for i,p in ipairs(s.procs) do
+        if s.shock and s.command and p.id==9449 then s.pummelerHaste=i end
         p.ramp=ns.APRamps[p.id]
+        if p.cd>0 or p.duration>0 then s.timed[#s.timed+1]=i end
         local chance=min(1,p.ppm>0 and p.ppm*s.speed/60 or p.chance)
         if p.cd==0 and chance>0 then
             if ns.LandedSpellProcs[p.id] then
@@ -113,8 +116,7 @@ function ns.Prepare(s)
     return s
 end
 
--- With Holy Shock, mana shortages often decide how many seals get
--- refreshed. A failed mana check starts neither a cooldown nor a global.
+-- A failed mana check starts neither a cooldown nor a global.
 -- Allow for the five-second rule and check on the next reaction interval.
 local function affordable(s,time,mana,untilTime,cost,delay)
     local need=cost-mana
@@ -161,57 +163,69 @@ end
 -- seconds. Independent gear rolls keep a new proc from shifting every swing.
 function ns.Fight(s,seed,totals)
     if s.sources then
-        local dps=ns.DamageFight(s,seed,totals)
-        return s.undeadSlaying and dps*1.02 or dps
+        if s.versus then return ns.VersusFight(s,seed,totals) end
+        return ns.DamageFight(s,seed,totals)
     end
     local d, procs, ready, expires = s.damage,s.procs,s.procReady,s.procEnd
+    -- Keep fixed spell costs and frequently checked effects local to this fight.
+    local judgeCost,judgeCD,groundMin,strikeCost,hammerCost=s.judgeCost,s.judgeCD,s.groundMin,s.strikeCost,s.hammerCost
+    local isShock,furyTwist,pummelerHaste,wildSky,eternal=s.shock,s.furyTwist,s.pummelerHaste,s.wildSky,s.eternal
+    local arthas,physical,glance,sorBase,sorCoef=s.arthas,s.physical,s.glance,s.sorBase,s.sorCoef
+    local castProc,fatalBonus,spellGear,spellblasting=s.castProc,s.fatalBonus,s.spellGear,s.spellblasting
+    local refundChance,refundFraction,magicTaken,procResist=s.refundChance,s.refundFraction,s.magicTaken,s.procResist
+    local matron,tusk=s.matron,s.tusk
     local ravager=s.ravager
     if ravager then ns.ResetRavager(ravager,seed) end
     local triggered,waiting=s.triggered,s.waiting
     local count=#triggered
     local weaponFlat,gearFlat=s.weaponFlat,s.gearFlat
-    local n = #procs
+    local n,timed = #procs,s.timed
     for i=1,#d do d[i]=0 end
     for i=1,n do ready[i],expires[i]=0,0 end
     local procSeed = ((seed+12345)*48271)%M
     local triggerSeed=((seed+123456)*16807)%M
+    local pendingWeapon,pendingEquip,nearest,blocked=0,0,math.huge,0
     for i=1,count do
         triggerSeed=(triggerSeed*48271)%M
         waiting[i]=log(triggerSeed/M)*triggered[i].scale
+        if waiting[i]<nearest then nearest=waiting[i] end
     end
     local ap,sp,crit,sc,haste = s.ap,s.sp,s.crit-.048,s.spellcrit-.03,1+s.haste
+    local castSpeed=s.castSpeed
     local lacerations=s.lacerations
     if lacerations then ns.ResetLacerations(lacerations,seed) end
     local speed,low,spread = s.speed,s.min,s.max-s.min
     local miss,avoid,resist = s.avoid,s.avoid+s.dodge,s.resist
     local norm,jotc,imp = s.two and 3.3 or 2.4,s.jotc,s.improved
-    local swing,judge,strike,ground,hammer,exo,shock = 0,0,0,0,144,s.exorcism and 0 or 999,s.shock and 0 or 999
+    local swing,judge,strike,ground,hammer,exo,shock = 0,0,0,0,144,s.exorcism and 0 or 999,isShock and 0 or 999
     local tickEnd,gcd = -1,0
     local pulseDamage,pulseSP,pulseMult,pulseCrit
     local vengeance,untilV,stacks,untilStack,commandCD = 0,0,0,0,0
-    local primary = s.command and not s.pummeler and 3 or 2
-    local other = primary==3 and 2 or 4
+    local primary = s.command and not pummelerHaste and 3 or 2
+    local echoAt,desired=0
     local seal,stored = primary,primary
     local extra,wf,grave,refresh,useCD = 0,0,0,0,0
     local windReady=0
     -- Judgement of the Crusader opens at 10 yards before the first damaging judgement.
     local delay=.15+.20*((seed*69621)%M)/M
-    if s.tusk or s.matron then
+    -- The default sequence checks range on each input, then waits one more
+    -- input delay between the opening Judgement and the first seal.
+    local reach=15/s.move
+    local opening=isShock and reach+delay or math.ceil(reach/delay)*delay
+    local firstSeal=isShock and opening or opening+delay
+    if tusk or matron then
         ns.ResetCombatProcs(s,seed,180)
         -- The opening judgement is followed by the first in-combat seal.
-        if s.matron then ns.MatronCast(s.matron,15/s.move+delay) end
+        if matron then ns.MatronCast(matron,firstSeal) end
     end
     local time,cast = 0,20/s.move
     swing=cast
-    cast=max(swing,15/s.move+delay+1.5/(1+s.haste))
+    cast=max(swing,firstSeal+1.5/castSpeed)
     ground,strike=cast,cast
     if s.restartsSwing then swing=swing+speed/haste end
-    -- The default sequence waits for input between Judgement and the
-    -- first seal. Holy Shock casts both in the same step.
-    judge=15/s.move+(s.shock and delay or 0)+s.judgeCD
-    local favor,sealEnd=s.favor and 0 or 999,30
-    local judgeReady,chosen,favorActive=judge
-    if s.shock then gcd,sealEnd=cast,30+15/s.move+delay end
+    local favor,sealEnd=s.favor and 0 or 999,30+firstSeal
+    local judgeReady,chosen,favorActive=opening+judgeCD
+    gcd=cast
     local chiliSeed=((seed+311)*48271)%M
     local chili=s.chili and 0 or 999
     local chiliHits=log(chiliSeed/M)*chiliScale
@@ -219,29 +233,94 @@ function ns.Fight(s,seed,totals)
     local sealCost=primary==3 and s.sealCost or s.otherSealCost
     -- Pre-pull Seal of the Crusader and its opening judgement.
     local crusader=160*(1-.02*(s.talents.Benediction or 0))*(s.costFactor or 1)
-    if s.refundChance>refundSeed then crusader=crusader*(1-s.refundFraction) end
-    local mana,lastMana,regen = s.mana-sealCost-crusader-s.judgeCost,0,s.regen
-    local castingUntil=5
+    if refundChance>refundSeed then crusader=crusader*(1-refundFraction) end
+    local mana,lastMana,regen = s.mana-sealCost-crusader-judgeCost,0,s.regen
+    local castingUntil=isShock and 5 or firstSeal+5
+    -- The cooldown manager only drinks when the maximum roll and five
+    -- seconds of regeneration fit. Spellblasting takes both potion slots.
+    local rune=s.rune and 0 or 999
+    local potion=s.manaPotion and not spellblasting and 0 or 999
     -- The assigned seal is cast 1.5 seconds before the pull.
-    if s.shock then mana=mana+1.5*regen end
-    -- Keep enough mana to refresh a seal after the next ground cast.
+    mana=mana+1.5*regen
     local lastSwing,focusEnd,focusSeed=-1,0,seed
     local instantHammer=(s.talents["Champion of the Light"] or 0)>=5
     local focus=not instantHammer and s.edward
-    local hammerReserve=s.hammerCost+(s.twist and s.sealCost or 0)
-    local reserve = s.groundCost+s.sealCost
     local groundBonus,vengeanceRank,baseMult=s.ground,s.vengeance,s.general
     local maxMana,twist,windfury,touch=s.mana,s.twist,s.windfury,s.touch
-    -- With one seal, the default APL recasts it on the first free global
-    -- cooldown once it would run out before the next swing.
-    local oneSeal=not twist and not s.shock
     local commandThreshold=M*7*speed/60
     local playerCrit,playerSpellCrit=s.crit-.048,s.spellcrit-.03
     while true do
         if extra==0 then
-            if s.shock then
-                judge,cast,chosen=shockReady(s,lastMana,mana,castingUntil,gcd,judgeReady,sealEnd,sealCost,
-                    ground,strike,shock,favor,hammer,exo,haste,delay)
+            if isShock then
+                -- Holy Shock keeps Righteousness for the Pummeler's Haste.
+                -- Recast Command as soon as the aura ends, even if the
+                -- current Righteousness still has time left.
+                local swap=pummelerHaste and seal==2 and expires[pummelerHaste]>0 and lastMana>=expires[pummelerHaste]
+                judge,cast,chosen=shockReady(s,lastMana,mana,castingUntil,gcd,judgeReady,
+                    swap and lastMana or sealEnd,swap and s.sealCost or sealCost,
+                    ground,strike,shock,favor,hammer,exo,castSpeed,delay)
+            else
+                -- default.apl.siml and uw_sor_sof.apl.siml. Judgement is independent
+                -- of the global cooldown. Reconsider the next cast after it or a swing,
+                -- since either event can change mana, the active seal or the Echo stacks.
+                judge=judgeReady<lastMana and lastMana or judgeReady
+                if seal==4 or judge>=sealEnd then judge=999
+                elseif mana<judgeCost then
+                    judge=max(judge,affordable(s,lastMana,mana,castingUntil,judgeCost,delay))
+                    if judge>=sealEnd then judge=999 end
+                end
+                local wake=swing<judge and swing or judge
+                cast,chosen,desired=999,nil,nil
+                if gcd<wake and lastMana<wake then
+                    local global=gcd<lastMana and lastMana or gcd
+                    if hammer<wake then
+                        local at=hammer<global and global or hammer
+                        if mana<hammerCost then at=max(at,affordable(s,lastMana,mana,castingUntil,hammerCost,delay)) end
+                        if at<wake then wake,chosen=at,"hammer" end
+                    end
+                    -- Holy Strike and seals wait one input delay after Judgement.
+                    local lock=judgeReady-judgeCD+delay
+                    if lock<global then lock=global end
+                    if strike<wake and lock<wake then
+                        local at=strike<lock and lock or strike
+                        if mana<strikeCost then at=max(at,affordable(s,lastMana,mana,castingUntil,strikeCost,delay)) end
+                        if at<wake then wake,chosen=at,"strike" end
+                    end
+                    if lock<wake then
+                        local at=lock
+                        if not twist then
+                            if sealEnd<=swing then desired=primary end
+                        elseif seal==stored and lock<untilStack and
+                            (seal~=primary and stacks>=1 or seal==primary and stacks==3 and
+                            (judgeReady>=swing+1.5/castSpeed or sealEnd<=lock and not furyTwist)) then
+                            -- The return seal needs a landed swing with the other seal up.
+                            desired=seal~=primary and primary or furyTwist and 4 or 2
+                            if at<echoAt then at=echoAt end
+                        elseif sealEnd<=swing then
+                            desired=primary
+                            if at<sealEnd then at=sealEnd end
+                        end
+                        if desired and at<wake then
+                            local need=desired==3 and s.sealCost or s.otherSealCost
+                            -- Judgement of Fury taunts. Reserve the return to Righteousness.
+                            if desired==4 then need=need+s.sealCost end
+                            if mana<need then at=max(at,affordable(s,lastMana,mana,castingUntil,need,delay)) end
+                            if at<wake then wake,chosen=at,"seal" end
+                        end
+                    end
+                    if ground<wake and global<wake then
+                        local at=ground<global and global or ground
+                        if mana<groundMin then at=max(at,affordable(s,lastMana,mana,castingUntil,groundMin,delay)) end
+                        if at<wake then wake,chosen=at,"ground" end
+                    end
+                    if exo<wake and global<wake then
+                        local at=exo<global and global or exo
+                        if mana<s.exoMin then at=max(at,affordable(s,lastMana,mana,castingUntil,s.exoMin,delay)) end
+                        if at<wake then wake,chosen=at,"exo" end
+                    end
+                    if chosen then cast=wake end
+                end
+                if ravager then judge=max(judge,ravager.finish) end
             end
             time=swing<judge and swing or judge
             if cast<time then time=cast end
@@ -256,12 +335,14 @@ function ns.Fight(s,seed,totals)
         if time>=refresh then
             refresh=999
             ap,sp,crit,sc,haste=s.ap,s.sp,playerCrit,playerSpellCrit,1+s.haste
+            castSpeed=s.castSpeed
             -- Spell 1251932 has its own cooldown, independent of trinkets.
-            if s.spellblasting and time<150 then
+            if spellblasting and time<150 then
                 if time<30 or time>=120 then sp=sp+47 end
                 refresh=time<30 and 30 or time<120 and 120 or 150
             end
-            for i=1,n do
+            for k=1,#timed do
+                local i=timed[k]
                 local p=procs[i]
                 if p.cd>0 then
                     if time>=ready[i] and time>=useCD then
@@ -280,6 +361,7 @@ function ns.Fight(s,seed,totals)
                         ap,sp=ap+p.ap,sp+p.sp
                     end
                     crit,sc,haste=crit+p.crit,sc+p.crit,haste+p.haste
+                    castSpeed=castSpeed+p.castHaste
                     refresh=min(refresh,expires[i])
                 end
             end
@@ -299,6 +381,12 @@ function ns.Fight(s,seed,totals)
             if time>lastMana then
                 mana=mana+(time-lastMana)*regen
                 if time>castingUntil then mana=mana+(time-max(lastMana,castingUntil))*s.restRegen end
+                if time>=rune and mana+1500+5*regen<=maxMana then
+                    mana,rune=mana+1200,time+120
+                end
+                if time>=potion and mana+2250+5*regen<=maxMana then
+                    mana,potion=mana+1800,time+120
+                end
                 if mana>maxMana then mana=maxMana end
                 lastMana=time
             end
@@ -313,27 +401,6 @@ function ns.Fight(s,seed,totals)
                     lastSwing=time
                     swing=time+speed/haste
                     if time>=untilStack then stacks=0 end
-                    if not s.shock and time>=gcd and (not twist or judge<=time+s.judgeCD-delay) then
-                        local desired=primary
-                        if twist and stored==primary and stacks==3 and judge>=time+1.5/haste then
-                            -- Leave a swing and a GCD to return to Righteousness before Judgement.
-                            if not s.furyTwist or judge>=swing+1.5/haste then desired=other end
-                        end
-                        local due=sealEnd-time<=speed/haste
-                        local cost=desired==3 and s.sealCost or s.otherSealCost
-                        -- Reserve the return seal on the outbound swap only.
-                        -- Returning to the primary seal pays just its own cost.
-                        if (desired~=seal or due) and mana>=cost+((due or desired==primary) and 0 or s.sealCost) then
-                            mana,sealCost=mana-cost,cost
-                            castingUntil=time+5
-                            seal,sealEnd=desired,time+30
-                            if s.matron then ns.MatronCast(s.matron,time) end
-                            gcd=time+1.5/haste
-                            if cast<gcd then cast=gcd end
-                        end
-                    elseif oneSeal and sealEnd<=swing and mana>=sealCost then
-                        cast=gcd
-                    end
                 else
                     extra=extra-1
                     if wind then wf=wf-1 end
@@ -342,22 +409,22 @@ function ns.Fight(s,seed,totals)
                 local roll=seed/M
                 if roll>=avoid then
                     local factor=1
-                    if not wind and not storm and roll<avoid+.4 then factor=s.glance
+                    if not wind and not storm and roll<avoid+.4 then factor=glance
                     elseif roll>1-crit then factor,crits=2,1 end
                     seed=(seed*48271)%M
                     local weapon=low+spread*seed/M+(ap+(wind and 246 or 0))*speed/14
                     if storm then weapon=weapon+ravager.bonus end
                     local slot=storm and 11 or wind and 14 or 1
-                    d[slot]=d[slot]+(weapon*mult+s.arthas)*factor*s.physical
+                    d[slot]=d[slot]+(weapon*mult+arthas)*factor*physical
                     if lacerations then
-                        d[slot]=d[slot]+ns.Lacerations(lacerations,time,0)*factor*s.physical
+                        d[slot]=d[slot]+ns.Lacerations(lacerations,time,0)*factor*physical
                     end
                     weaponHits,equipHits,racialHits=1,1,1
 
                     local copies,echo=0,stored
                     if twist and normal and time<sealEnd then
                         if stored~=seal then copies,stacks,stored=stacks,0,seal end
-                        if stacks<3 then stacks=stacks+1 end
+                        if stacks<3 then stacks,echoAt=stacks+1,time+delay end
                         untilStack=time+15
                     end
                     -- The active seal resolves before accumulated echoes. Command
@@ -379,7 +446,7 @@ function ns.Fight(s,seed,totals)
                             end
                         else
                             hit=true
-                            if kind==2 then damage=(s.sorBase+s.sorCoef*(sp+jotc))*imp*holy
+                            if kind==2 then damage=(sorBase+sorCoef*(sp+jotc))*imp*holy
                             else damage=(29+.082*sp)*imp*holy+.082*jotc end
                         end
                         if hit then
@@ -392,25 +459,21 @@ function ns.Fight(s,seed,totals)
                 end
             else
                 local kind,damage,fail,chance=0,0,miss,crit
-                if time==judge and s.furyTwist and seal==4 then
-                    -- Judgement of Fury taunts. Retry after the next seal swap.
-                    judge=swing
-                elseif time==judge then
-                    judge=time+s.judgeCD
-                    judgeReady=judge
-                    if mana>=s.judgeCost and time<sealEnd then
+                if time==judge then
+                    if mana>=judgeCost and time<sealEnd then
+                        judgeReady=time+judgeCD
                         castingUntil=time+5
-                        mana=mana-s.judgeCost
+                        mana=mana-judgeCost
                         -- Sanctified Judgement triggers on the cast even if the
                         -- judgement misses. Keep refunds independent of hit RNG.
-                        if s.refundChance>0 then
-                            if s.refundChance<M then refundSeed=(refundSeed*48271)%M end
-                            if refundSeed<s.refundChance then
-                                mana=min(maxMana,mana+sealCost*s.refundFraction)
+                        if refundChance>0 then
+                            if refundChance<M then refundSeed=(refundSeed*48271)%M end
+                            if refundSeed<refundChance then
+                                mana=min(maxMana,mana+sealCost*refundFraction)
                             end
                         end
-                        if s.wildSky then strike=max(time,strike-1) end
-                        if s.eternal then
+                        if wildSky then strike=max(time,strike-1) end
+                        if eternal then
                             procSeed=(procSeed*48271)%M
                             if procSeed<.2*M then mana=mana+100 end
                         end
@@ -420,7 +483,7 @@ function ns.Fight(s,seed,totals)
                     if not command then chance=crit-s.rangedPenalty end
                     damage=(((command and judgeCommand or judgeRight)+coefficient*sp)*holy*imp*s.judgeMult+coefficient*jotc)
                 else
-                    gcd=time+1.5/haste
+                    gcd=time+1.5/castSpeed
                     -- The APL waits for the 200 ms post-swing window unless
                     -- Focus makes Hammer instant. Both use a one-second GCD.
                     if time>=hammer and not instantHammer and time>=focusEnd and time-lastSwing>=.2 then hammer=swing end
@@ -430,21 +493,23 @@ function ns.Fight(s,seed,totals)
                         mana=mana-s.favorCost
                         favor,favorActive=time+120,true
                         gcd,castingUntil=time,time+5
-                        if s.matron then ns.MatronCast(s.matron,time) end
-                    elseif time>=hammer and (not chosen or chosen=="hammer") then
+                        if matron then ns.MatronCast(matron,time) end
+                    elseif chosen=="hammer" and time>=hammer then
                         hammer,gcd=time+6,time+1
-                        if mana>=hammerReserve then mana,kind,focusEnd=mana-s.hammerCost,8,0 end
+                        mana,kind,focusEnd=mana-hammerCost,8,0
                         chance=crit-s.rangedPenalty
                         damage=(hammerBase+coefficient*sp)*holy+coefficient*jotc
-                    elseif time>=strike and (not chosen or chosen=="strike") then
+                    elseif chosen=="strike" then
                         strike=time+10
-                        if s.shock then gcd=time+1.5 end
-                        if mana>=s.strikeCost then mana=mana-s.strikeCost kind,fail=6,avoid end
+                        gcd=time+1.5
+                        if mana>=strikeCost then mana=mana-strikeCost kind,fail=6,avoid end
                         seed=(seed*48271)%M
                         damage=(low+spread*seed/M+ap*norm/14+strikeBase+coefficient*sp)*s.arbiter*holy+coefficient*jotc
-                    elseif chosen=="seal" or oneSeal and sealEnd<=swing and mana>=sealCost then
+                    elseif chosen=="seal" then
+                        if desired then seal,sealCost=desired,desired==3 and s.sealCost or s.otherSealCost end
+                        if pummelerHaste and time>=expires[pummelerHaste] then seal,sealCost=3,s.sealCost end
                         mana,sealEnd=mana-sealCost,time+30
-                        if s.matron then ns.MatronCast(s.matron,time) end
+                        if matron then ns.MatronCast(matron,time) end
                         castingUntil=time+5
                     elseif chosen=="shock" then
                         shock=time+(s.shockCD or 10)
@@ -454,17 +519,17 @@ function ns.Fight(s,seed,totals)
                             if favorActive then chance,favorActive=1,false end
                         end
                         damage=(shockBase+coefficient*sp)*holy+coefficient*jotc
-                    elseif time>=exo and (not chosen or chosen=="exo") then
+                    elseif chosen=="exo" then
                         exo=time+s.exoCD
-                        if mana>=s.exoCost and (s.shock or mana>=reserve) then
+                        if mana>=s.exoCost then
                             mana=mana-s.exoCost
                             kind,fail,chance=9,resist,sc
                         end
                         damage=(exoBase+coefficient*sp)*holy+coefficient*jotc
-                    elseif time>=ground and (not chosen or chosen=="ground") then
+                    elseif chosen=="ground" then
                         ground=time+8
-                        if chosen or mana>=s.groundCost and mana>=reserve then
-                            if s.castProc then d[12]=d[12]+s.castProc end
+                        if mana>=s.groundCost then
+                            if castProc then d[12]=d[12]+castProc end
                             mana=mana-s.groundCost
                             castingUntil=time+5
                             local pulses=time<172 and 8 or floor(179.999999-time)
@@ -476,14 +541,10 @@ function ns.Fight(s,seed,totals)
                     else
                         gcd=time
                     end
-                    if not chosen then
-                        cast=min(strike,ground,hammer,exo)
-                        if cast<gcd or oneSeal and sealEnd<=swing and mana>=sealCost then cast=gcd end
-                    end
                 end
                 if kind>0 then
                     castingUntil=time+5
-                    if s.castProc and kind~=6 then d[12]=d[12]+s.castProc end
+                    if castProc and kind~=6 then d[12]=d[12]+castProc end
                     seed=(seed*48271)%M
                     if seed>=M*fail then
                         seed=(seed*48271)%M
@@ -492,8 +553,8 @@ function ns.Fight(s,seed,totals)
                             crits=1
                         end
                         d[kind]=d[kind]+damage
-                        if kind>=9 and s.spellGear then
-                            d[12]=d[12]+s.spellGear*(1-resist)*(1+.5*sc)
+                        if kind>=9 and spellGear then
+                            d[12]=d[12]+spellGear*(1-resist)*(1+.5*sc)
                         end
                         racialHits=1
                         if kind==6 or (kind==5 and seal==3) then weaponHits,equipHits=1,1 end
@@ -510,7 +571,7 @@ function ns.Fight(s,seed,totals)
                     procSeed=(procSeed*48271)%M
                     if procSeed<.2*M then
                         grave=time+15
-                        d[13]=d[13]+s.hp*.04
+                        d[13]=d[13]+s.hp*.04*(1-procResist)
                         break
                     end
                 end
@@ -551,60 +612,81 @@ function ns.Fight(s,seed,totals)
                         chiliSeed=(chiliSeed*48271)%M
                         chiliHits=log(chiliSeed/M)*chiliScale
                         -- Forever 15851 no longer has a spell power coefficient.
-                        d[15]=d[15]+65*s.magicTaken*(1-s.procResist)*(1+.5*sc)
+                        d[15]=d[15]+65*magicTaken*(1-procResist)*(1+.5*sc)
                     end
                 end
                 d[11]=d[11]+weaponFlat*weaponHits
-                if s.fatalBonus and time>=135 then d[11]=d[11]+s.fatalBonus*weaponHits end
+                if fatalBonus and time>=135 then d[11]=d[11]+fatalBonus*weaponHits end
                 d[12]=d[12]+gearFlat*equipHits
-                if s.tusk then
-                    for i=1,equipHits do ns.TuskHit(s.tusk,time,s.tusk.chance) end
+                if tusk then
+                    for i=1,equipHits do ns.RollHitProc(tusk,time,tusk.chance) end
                 end
-                for i=1,count do
-                    local p=triggered[i]
-                    local j=p.index
-                    if time>=ready[j] then
-                        local left=waiting[i]-(p.weapon and weaponHits or equipHits)
-                        while left<0 do
-                            local slot=p.weapon and 11 or 12
-                            d[slot]=d[slot]+p.damage
-                            if p.duration>0 then expires[j],refresh=time+p.duration,time end
-                            if p.extra>0 then extra=extra+p.extra end
-                            triggerSeed=(triggerSeed*48271)%M
-                            local nextHit=log(triggerSeed/M)*p.scale
-                            if p.icd>0 or p.extra>0 then
-                                ready[j]=time+max(.001,p.icd)
-                                left=nextHit
-                                break
+                -- Batch eligible hits until a proc can fire. While any
+                -- cooldown is running, check each hit against its own timer.
+                if count>0 then
+                    pendingWeapon,pendingEquip=pendingWeapon+weaponHits,pendingEquip+equipHits
+                    if time<blocked or pendingWeapon>nearest or pendingEquip>nearest then
+                        nearest=math.huge
+                        for i=1,count do
+                            local p=triggered[i]
+                            local j=p.index
+                            if time>=ready[j] then
+                                local left=waiting[i]-(p.weapon and pendingWeapon or pendingEquip)
+                                while left<0 do
+                                    local slot=p.weapon and 11 or 12
+                                    d[slot]=d[slot]+p.damage
+                                    if p.duration>0 then expires[j],refresh=time+p.duration,time end
+                                    if p.extra>0 then extra=extra+p.extra end
+                                    triggerSeed=(triggerSeed*48271)%M
+                                    local nextHit=log(triggerSeed/M)*p.scale
+                                    if p.icd>0 or p.extra>0 then
+                                        ready[j]=time+max(.001,p.icd)
+                                        if ready[j]>blocked then blocked=ready[j] end
+                                        left=nextHit
+                                        break
+                                    end
+                                    left=nextHit+floor(left)+1
+                                end
+                                waiting[i]=left
                             end
-                            left=nextHit+floor(left)+1
+                            if waiting[i]<nearest then nearest=waiting[i] end
                         end
-                        waiting[i]=left
+                        pendingWeapon,pendingEquip=0,0
                     end
                 end
             end
         end
     end
+    -- Settle any deferred hits before returning the prepared state.
+    if pendingWeapon>0 then
+        for i=1,count do
+            waiting[i]=waiting[i]-(triggered[i].weapon and pendingWeapon or pendingEquip)
+        end
+    end
     if s.grenade then
-        -- The sapper charge takes one of the three explosive cooldowns, as
-        -- in WoWSims. Both throws gain the full Crusader judgement bonus.
-        d[16]=2*(400+jotc)*s.magicTaken*(1-s.procResist)*(1+.5*playerSpellCrit)
+        -- Sapper takes a shared cooldown only when it can be used.
+        d[16]=(s.sapper and 2 or 3)*(400+jotc)*magicTaken*(1-procResist)*(1+.5*playerSpellCrit)
     end
     -- Curse of the Elements (1311680) affects all magic schools in Forever.
-    -- Apply once to Holy sources and Touch of the Grave. Weapon and gear
-    -- damage can be physical, so their school is handled per descriptor.
-    if s.magicTaken~=1 then
-        for i=2,10 do d[i]=d[i]*s.magicTaken end
-        d[13]=d[13]*s.magicTaken
+    -- Touch of the Grave ignores attacker and target damage modifiers.
+    if magicTaken~=1 then
+        for i=2,10 do d[i]=d[i]*magicTaken end
     end
-    if s.perfected then d[11]=d[11]+s.perfected*180*s.physical end
-    if s.guardian then d[12]=d[12]+s.guardian.damage*s.physical*.75 end
-    if s.tusk then d[17]=s.tusk.total end
-    if s.matron then d[18]=s.matron.total end
+    if s.perfected then d[11]=d[11]+s.perfected*180*physical end
+    if tusk then d[17]=tusk.total end
+    if s.versus then
+        for i=1,17 do if i~=13 then d[i]=d[i]*s.versus end end
+    end
+    if s.sapper then
+        -- Count only the enemy-facing effect of 13241.
+        d[19]=600*magicTaken*(1-procResist)*(1+.5*playerSpellCrit)*(s.versus or 1)
+    end
+    if s.guardian then d[12]=d[12]+s.guardian.damage*physical*.75 end
+    if matron then d[18]=matron.total end
     local sum=0
     for i=1,#d do
         sum=sum+d[i]
         if totals then totals[i]=(totals[i] or 0)+d[i]/180 end
     end
-    return sum/180*(s.undeadSlaying and 1.02 or 1)
+    return sum/180
 end

@@ -3,7 +3,6 @@ local max,min,exp=math.max,math.min,math.exp
 function ns.OtherSetStats(s,c,a,effects)
     local n=s.setCounts
     s.setDefense=((n[321] or 0)>=2 and 7 or 0)+((n[124] or 0)>=2 and 3 or 0)+((n[2135] or 0)>=3 and 5 or 0)
-    if (n[444] or 0)>=3 and c.professions and c.professions.Blacksmithing then s.setDefense=s.setDefense+20 end
     if (n[241] or 0)>=2 and s.mob==3 then a[5]=a[5]+53 end
     if (n[261] or 0)>=2 and s.mob==6 then a[14],a[15]=a[14]+30,a[15]+30 end
     if (n[261] or 0)>=3 and s.areas and s.areas[12] then a[54],a[55]=a[54]+1,a[55]+1 end
@@ -26,9 +25,13 @@ function ns.OtherSetStats(s,c,a,effects)
         a[20]=a[20]+100*(1-.95^(20/s.speed))
     end
     local melee=not s.generic or tank or c.class=="ROGUE" or c.class=="WARRIOR" or c.model=="Enhancement" or c.model=="Feral Cat"
+    if c.class=="HUNTER" then melee=not ns.HunterRangedOnly(c) end
     if melee then
         for id,proc in pairs(ns.SetDamageProcs) do
-            if (n[id] or 0)>=(id==142 and 2 or 3) then effects(s,proc,false) end
+            -- A Rogue rolls Stormshroud on each landed melee hit below.
+            if (n[id] or 0)>=(id==142 and 2 or 3) and not (id==142 and c.class=="ROGUE") then
+                effects(s,proc,false)
+            end
         end
     end
     if melee or c.class=="HUNTER" then
@@ -47,12 +50,12 @@ end
 
 -- Fold expected bonus damage into eligible actions. This avoids changing
 -- rotation RNG streams and allocating new events during the fight.
-function ns.OtherSetActions(s,c,main,off)
+function ns.OtherSetActions(s,c)
     local n=s.setCounts
     if (n[490] or 0)>=3 and s.rest then
         s.regen,s.rest=s.regen+.15*s.rest,.85*s.rest
     end
-    if (n[142] or 0)>=3 and (c.class=="ROGUE" or c.model=="Feral Cat") then
+    if (n[142] or 0)>=3 and c.model=="Feral Cat" then
         for i,d in ipairs(s.actions) do
             if s.sources[i]=="White" or s.sources[i]=="Off hand" then
                 s.regen=s.regen+.03*18*(1-d.miss)/d.cd
@@ -70,8 +73,7 @@ function ns.OtherSetActions(s,c,main,off)
     local violet=(n[2134] or 0)>=4
     local blood=(n[123] or 0)>=3
     local defias=n[161] or 0
-    local swords=(n[2136] or 0)>=4
-    if not (necro or violet or blood or defias>=4 or swords or s.enragingLight) then return end
+    if not (necro or violet or blood or defias>=4 or s.enragingLight) then return end
     if violet and s.rest then
         local share=(s.areas and s.areas[10] and .30 or .15)*(1-exp(-15/60))
         s.regen,s.rest=s.regen+s.rest*share,s.rest*(1-share)
@@ -95,10 +97,6 @@ function ns.OtherSetActions(s,c,main,off)
                 extra=extra+max(1.5,d.cast)*rate/(1+15*rate)*20*.62*72.543495*.75
             end
         elseif not d.magic and d.amount>0 and not d.dot and (name=="White" or name=="Off hand" or name=="Melee" or not d.passive and c.class~="HUNTER") then
-            local w=(name=="Off hand" or name=="Shank") and off or main
-            if w and ((swords and w[4]==9 and w[5]~=4) or (defias>=5 and w[4]==2)) then
-                d.miss=max(0,d.miss-.005)
-            end
             if d.passive then extra=bleed end
             if defias>=4 and c.model~="Protection" and c.model~="Prot Warrior" and c.model~="Feral Bear" then extra=extra+.05*75 end
             extra=extra+(s.enragingLight or 0)*s.magicTaken

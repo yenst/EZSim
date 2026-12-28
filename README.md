@@ -4,19 +4,19 @@
 
 An experimental, on-demand level 60 DPS and gear simulator on WoW Forever (interface 16001). Runs locally in Lua 5.1.
 
-**Level 60 accuracy** — We check the 5% total DPS target against 40 WoWSims reference profiles, 258 tier builds and 2,464 single-item swaps. Another 60 cases cover DPS Warrior rotations across gear phases, races and buffs. There are 59 targeted comparisons for weapon and trinket effects, including creature type and weapon hand. Ten additional 1,000-fight Go comparisons check Destruction with Succubus sacrifice, Holy Shock with a fixed weapon and Unsealed Wrath without Seal of Command. The standard Holy Shock reference swaps in a Manual Crowd Pummeler, which WoWSims now leaves off by default. EZSim uses the equipped weapon throughout. The swap sample uses Wrack for Warlocks. SM/Ruin remains available for older profiles and has separate mechanics tests. The 95% interval describes random sampling noise only. Model errors can be larger.
+**Level 60 accuracy** — The reference is [WoWSims Forever 46742a71](https://github.com/wowsims/forever/commit/46742a71b2bac3092d252ede0d7c838b494cc514). We check a 5% total DPS target against 392 long single-target cases across all 14 damage models, 258 tier builds and 2,464 single-item swaps. Focused comparisons cover 60 Warrior cases, 16 Mage cases, 93 item cases and 18 additional Paladin and Warlock setups. These checks overlap. Passing them does not establish accuracy on unseen builds or guarantee a small upgrade has the right sign. The 95% interval describes random sampling noise only.
 
 Live sims and profile saves require level 60. On an alt, choose a saved level 60 profile to compare gear. Older low-level profiles remain in saved data and are hidden from the picker.
 
 **Tier sets** — Drop and bag comparisons recalculate T0, T0.5 and T1 bonuses across all 36 Forever class sets. Hover a swap to see which bonuses it adds or removes. Choose the matching creature type in Encounter for conditional T1 damage. Some procs and cooldowns use average uptime. Bonuses to abilities outside the simulated rotation can show zero gain. Healing, threat and survival are outside the DPS score.
 
-**Other gear** — Gear comparisons include Devilsaur hit, crafted and PvP sets, weapon damage enchants, scopes, extra attacks and selected summoned guardians. EZSim skips swaps that would conflict with another item in the same unique-equipped group. Choose Demon in Encounter for Right Tusk of Umbrinoth and the extra melee power from Quel'Shalla. Matron's Call can summon a whelpling from eligible helpful casts. Live scans record Tailoring, Leatherworking and Blacksmithing for profession bonuses. Resave older profiles on their original characters to pick these up. Missing profession data disables those bonuses.
+**Other gear** — Gear comparisons include Devilsaur hit, crafted and PvP sets, weapon damage enchants, scopes, extra attacks and selected summoned guardians. Live scans check known faction restrictions, off-hand eligibility and unique-equipped groups. Choose Demon in Encounter for Right Tusk of Umbrinoth and the extra melee power from Quel'Shalla. Matron's Call can summon a whelpling from eligible helpful casts. Tailoring, Leatherworking and Blacksmithing affect profession bonuses. Goblin Sapper Charge requires Engineering 205. Missing profession data disables those effects.
 
-**Feral Cat** — Shifting Power uses mana alongside energy. Innervate, returning to Cat Form and melee Clearcasting are modeled. Live scans check for Ferocious Bite VI. Resave older Druid profiles to capture the book rank.
+**Feral Cat** — Shifting Power uses mana alongside energy. Innervate, returning to Cat Form and melee Clearcasting are modeled. Adaptive Cat uses Claw when the build lacks Shredding Attacks.
 
-**Warrior ranks** — Live scans check for Revenge and Heroic Strike book ranks. Resave older Warrior profiles to record them.
+**Book ranks** — Live scans check 14 learned upgrades. These cover Warrior Revenge, Heroic Strike and Battle Shout, Druid Ferocious Bite and Starfire, Rogue Backstab and Eviscerate, Hunter Serpent Sting and Aspect of the Hawk, Mage Frostbolt, Arcane Missiles and Fireball, and Shaman Flame Shock and Strength of Earth Totem. Replace older profiles on their original characters to capture these ranks, professions and Hunter pet state.
 
-**Rogue rotations** — Use **General → Rotation** to select from the [WoWSims Rotation tab](https://www.wowsims.com/forever/rogue/dps/) settings. The [build presets](https://github.com/wowsims/forever/blob/master/ui/specs/rogue/dps/presets.ts) share settings across Pre-raid and BiS. EZSim keeps your own gear and talents.
+**Rogue rotations** — Use **General → Rotation** to select from the [WoWSims Rotation tab](https://www.wowsims.com/forever/rogue/dps/) settings. The [build presets](https://github.com/wowsims/forever/blob/master/ui/specs/rogue/dps/presets.ts) share settings across Pre-raid and BiS. EZSim keeps your own gear and talents. With consumables enabled, Combat Sinister Strike, Backstab and Death Mark use Deadly Poison on the main hand. Mutilate, Venom and Seal Fate use Instant Poison there. Both weapons receive Elemental Sharpening Stone.
 
 | Rotation | WoWSims builds | Slice and Dice |
 |---|---|---|
@@ -24,9 +24,9 @@ Live sims and profile saves require level 60. On an alt, choose a saved level 60
 | Combat Backstab | Combat Backstab | On |
 | Direct APL | Raw action list. Subtlety Death Mark uses the same no-Slice settings | Off |
 
-Backstab needs a main-hand dagger. Otherwise the builder follows your talents and weapons, using Mutilate with two daggers, Hemorrhage if learned, or Sinister Strike. The selection is saved separately for live and saved loadouts. Old profiles start on Configurable. Results show the rotation and Slice uptime when enabled. Live scans check for Eviscerate IX. Resave older profiles to capture the book rank.
+Backstab needs a main-hand dagger. Otherwise the builder follows your talents and weapons, using Mutilate with two daggers, Hemorrhage if learned, or Sinister Strike. The selection is saved separately for live and saved loadouts. Old profiles start on Configurable. Results show the rotation and Slice uptime when enabled.
 
-These are local estimates of the [priority list](https://github.com/wowsims/forever/blob/master/ui/specs/rogue/dps/apls/default.apl.json). Death Mark estimates bleed overlap and excludes extra attack procs. Energy pooling, stealth sequences, cooldowns and talent effects remain approximate. Consumables include Instant Poison VI, Deadly Poison IV with an off hand, and Thistle Tea.
+These are local estimates of the [priority list](https://github.com/wowsims/forever/blob/46742a71/ui/specs/rogue/dps/apls/default.apl.json). Death Mark estimates bleed overlap and excludes extra attack procs. Energy pooling, stealth sequences, cooldowns and talent effects remain approximate. Consumables include Instant Poison VI, Deadly Poison IV with an off hand, and Thistle Tea.
 
 ## Level 60 damage models
 
@@ -40,7 +40,7 @@ EZSim covers the 14 Alpha simulations in [WoWSims Forever](https://github.com/wo
 
 ### Rotation coverage
 
-The [live Rotation tabs](https://www.wowsims.com/forever/) separate saved rotations from build configurations. The table summarizes the December 2026 check against [upstream presets](https://github.com/wowsims/forever/tree/master/ui/specs). Use **General → Rotation** to override Auto on the six models with multiple choices. Auto shows the priority selected for the equipped setup. It follows your talents and weapon, so it can pick a different rotation from the WoWSims Auto setting for Hunter, Mage, Warlock and DPS Warrior. Hover over the rotation or a menu option to see which abilities it uses. For Retribution, the menu and the Damage results show the seals for that loadout. Switching models preserves each selection. Live and saved profiles remember separate choices. An unavailable talent or weapon can disable a choice. If a saved choice becomes unavailable the panel shows the fallback. Other models display their single rotation.
+The [live Rotation tabs](https://www.wowsims.com/forever/) separate saved rotations from build configurations. The table summarizes the December 2026 check against [upstream presets](https://github.com/wowsims/forever/tree/46742a71/ui/specs). Use **General → Rotation** to override Auto on the six models with multiple choices. Auto shows the priority selected for the equipped setup. It follows your talents and weapon, so it can pick a different rotation from the WoWSims Auto setting for Hunter, Mage, Warlock and DPS Warrior. Hover over the rotation or a menu option to see which abilities it uses. For Retribution, the menu and the Damage results show the seals for that loadout. Switching models preserves each selection. Live and saved profiles remember separate choices. An unavailable talent or weapon can disable a choice. If a saved choice becomes unavailable the panel shows the fallback. Other models display their single rotation.
 
 | Model | WoWSims rotations | EZSim coverage |
 |---|---|---|
@@ -54,7 +54,9 @@ The [live Rotation tabs](https://www.wowsims.com/forever/) separate saved rotati
 | DPS Warrior | Simple, Fury, Arms | Heroic Strike queues at 35 rage for Fury and 80 for Arms before Execute. Arms stays in Battle Stance, skips Whirlwind and prioritizes Improved Slam at 30 rage or more during Execute. EZSim retains the legacy Fury 2H choice with a 70-rage threshold. |
 | Protection Warrior | Generic | One simplified priority |
 
-**Warrior Auto** selects Arms with Mortal Strike and Fury with Bloodthirst. With neither talent, a two-handed weapon selects Arms. WoWSims Auto selects Arms for any two-hander. EZSim follows the [Simple Fury preset](https://github.com/wowsims/forever/blob/98b4a38e/ui/specs/warrior/dps/spec.ts) for Bloodthirst builds so a weapon comparison keeps the same Fury priority.
+**Warrior Auto** selects Arms with Mortal Strike and Fury with Bloodthirst. With neither talent, a two-handed weapon selects Arms. WoWSims Auto selects Arms for any two-hander. EZSim follows the [Simple Fury preset](https://github.com/wowsims/forever/blob/46742a71/ui/specs/warrior/dps/spec.ts) for Bloodthirst builds so a weapon comparison keeps the same Fury priority.
+
+**Hunter and Enhancement** — Hunter scans save pet presence and family where available. A present pet is assumed to attack for the whole fight. The estimate covers its main attacks and uses the Cat and Raptor attack mix for unknown families. The Enhancement panel on General lets you choose Windfury, Flametongue, Frostbrand, Rockbiter or no main-hand imbue. Windfury is the preset default. Windfury Totem is a separate effect.
 
 **Warlock settings** are at the bottom of **General → Rotation**. Click Demon or Sacrifice to cycle through Auto, Imp, Succubus, Voidwalker, Felhunter and None. Set the starting Soul Shards with – and + (0–32, default 32). Live and each saved profile remember these settings separately. Hover over the rotation for the resolved setup.
 
@@ -68,7 +70,7 @@ For Demonic Brand builds without Wrack or Incinerate, Improved Imp selects Fire 
 
 On **General**, click the spec name beside EZSim to cycle through the selected character’s damage models. The first listed model is the default. Choose manually when switching roles. Live and each saved loadout remember separate choices per character. Saving captures the Live model with the gear and talents. Older Paladin profiles default to Retribution.
 
-The new models use simplified Lua rotations and selected talent and spell effects. They omit many upstream priorities, cooldowns and interactions. Each model has a fixed consumable list. Potion timing, proc uptime and pets are approximate. Hunters require a bow, gun or crossbow. Bear and Protection Warrior include estimated rage from boss attacks. No threat or survival metrics are simulated. Avoid using these experimental rankings to make loot decisions.
+The Lua rotations simplify upstream priorities, cooldowns and interactions. Potion timing, proc uptime and pets are approximate. Hunters require a bow, gun or crossbow. Tanks include estimated incoming attacks. The score covers damage alone. EZSim uses the equipped weapon throughout, including Holy Shock. Review small differences carefully before making loot decisions.
 
 ## In game
 
@@ -117,7 +119,7 @@ Use a profile for drop comparisons, bag scans, damage or gain simulations while 
 
 Click **Encounter** on **General** to expand the checkboxes. Check a creature type and optionally a family. Click a checked option again to clear it. A family supplies its default type unless you explicitly choose one, so you can also simulate an Undead Troll. Old Undead / Demon settings migrate to Undead. Both targets enable Exorcism. Check **Mounted** for a mounted target, which takes double damage from Spearing Strike.
 
-Combine terrain flags with water and either day or night. Only environment options with modeled effects are shown. Seasonal shield effects, zone-specific flasks, desert and cavern effects are outside the current model. A selection only changes DPS if a supported effect applies. **Done** collapses the panel and **Reset** clears all encounter choices. Hover the skull to review active settings.
+Combine terrain flags with water, a season and either day or night. Winged is an available family. Cavernous terrain and seasonal choices affect supported effects such as Bulwark of Lost Seasons. Zone-specific flasks and desert movement or invisibility effects are outside the DPS model. **Done** collapses the panel and **Reset** clears all encounter choices. Hover the skull to review active settings.
 
 ## Check a drop
 
@@ -136,7 +138,7 @@ Extract the packaged EZSim directory into the Forever Interface/AddOns directory
 
 ## Scope
 
-Forever talents are matched by definition ID across client languages. The legacy fallback uses English talent names. The model assumes a stationary level 63 target and attacks from behind. Buff presets, mana regeneration, consumables, rotation, proc triggers and cooldowns are approximate. Holy Shock lacks the reference weapon-swap rotation. Special items, set bonuses, librams, racials and temporary imbues have partial coverage. Some database items contribute only base stats. Recognized link suffixes use the base item’s stat budget. Scaling variants and some equip restrictions remain unresolved. Unsupported bag items are skipped. The Argent Dawn Commission counts as a unique trinket with no combat stats. Unknown equipped items are reported in chat and excluded along with swaps that replace them. A supported main-hand weapon is required.
+Forever talents are matched by definition ID across client languages. The legacy fallback uses English talent names. The model assumes a stationary level 63 target and attacks from behind. Buff presets, mana regeneration, consumables, rotation, proc triggers and cooldowns are approximate. Mage assumes Mage Armor and Warlock assumes Curse of the Elements. The raid preset follows the test suite. A fresh WoWSims page can use different party buffs and consumables. Holy Shock lacks the reference weapon-swap rotation. Special items, set bonuses, librams, racials and temporary imbues have partial coverage. Some database items contribute only base stats. Recognized link suffixes use the base item’s stat budget. Scaling variants and some equip restrictions remain unresolved. Unsupported bag items are skipped. The Argent Dawn Commission counts as a unique trinket with no combat stats. Unknown equipped items are reported in chat and excluded along with swaps that replace them. A supported main-hand weapon is required.
 
 The [plan](PLAN.md) records design targets and earlier benchmark estimates. Run the tests below to measure this implementation.
 
@@ -144,7 +146,7 @@ The [plan](PLAN.md) records design targets and earlier benchmark estimates. Run 
 
 From the repository root, use Lua 5.1 and Python 3.
 
-Keep the reference checkout in the ignored `.upstream/forever` folder. Clone once with `git clone https://github.com/wowsims/forever.git .upstream/forever` and refresh with `git -C .upstream/forever pull --ff-only`.
+Keep the reference checkout in the ignored `.upstream/forever` folder. Clone once with `git clone https://github.com/wowsims/forever.git .upstream/forever`. To reproduce this audit use `git -C .upstream/forever checkout --detach 46742a71b2bac3092d252ede0d7c838b494cc514` in a clean checkout. For an update, fetch the new revision and review the changed Go sources, live Rotation tabs, presets and raw APLs before refreshing the fixtures.
 
 ```sh
 python3 tools/harvest.py .upstream/forever
@@ -153,6 +155,8 @@ lua5.1 tests/run_all.lua
 lua5.1 tests/test_parity.lua
 lua5.1 tests/test_warrior_reference.lua
 lua5.1 tests/test_item_reference.lua
+lua5.1 tests/test_mage_reference.lua
+lua5.1 tests/test_long_profiles.lua
 lua5.1 tests/test_wrack.lua
 lua5.1 tests/test_destruction.lua
 lua5.1 tests/test_demonology.lua
@@ -163,7 +167,7 @@ lua5.1 tests/test_perf.lua --strict
 python3 tools/package.py
 ```
 
-The general suite covers the engine, mocked client, scheduler and timing reports. Add `--strict` to `tests/test_parity.lua` or `tests/model_comparison.lua` for the original 2% diagnostic. The additional Warrior, item, Wrack, Destruction and Demonology checks use 5%. The separate throughput goal is 100 fights in 20 ms. Packaging checks Lua syntax, binding XML and ZIP contents.
+The general suite covers the engine, mocked client, scheduler and timing reports. Add `--strict` to `tests/test_parity.lua` or `tests/model_comparison.lua` for the original 2% diagnostic. The standard DPS comparisons use 5%. The separate CPU throughput goal is 100 fights in 20 ms. Frame timing uses a simulated 144 Hz workload. Neither benchmark measures client FPS. Packaging checks Lua syntax, binding XML and ZIP contents.
 
 ### Independent gear comparison
 
@@ -176,6 +180,13 @@ python3 tools/reference.py "$root" "$out"
 python3 tools/extra_reference.py "$root" "$out"
 python3 tools/warrior_reference.py "$root" "$out"
 python3 tools/item_reference.py "$root" "$out"
+python3 tools/mage_reference.py "$root" "$out"
+EZSIM_ITERATIONS=500 python3 tools/reference.py "$root" "$out/all500"
+python3 tools/profiles.py "$root" "$out/all500" --freeze
+python3 tools/profiles.py "$root" "$out/all500" > "$out/profiles.tsv"
+python3 tools/profile_variants.py "$root" "$out/all500" hunter
+python3 tools/profile_variants.py "$root" "$out/all500" rogue
+python3 tools/profile_variants.py "$root" "$out/all500" races
 python3 tools/sources.py "$root" "$out" > "$out/sources.tsv"
 lua5.1 tools/swaps.lua --inputs | python3 tools/swap_inputs.py "$out" > "$out/inputs"
 runner="$PWD/tools/swaps.go"
@@ -183,15 +194,19 @@ runner="$PWD/tools/swaps.go"
 lua5.1 tools/swaps.lua "$out/swaps.tsv" --strict
 ```
 
-The source report compares 500 Lua fights per unbuffed model with the Go trace. It groups ranks by spell name and splits weapon hands. Differences are in DPS. Check both models’ grouping before interpreting a zero. For example, Lua includes Ignite in fire spell damage and groups several item procs together. The report is diagnostic and does not change addon behavior.
+The long-profile check compares 500 fights per engine for each 180-second single-target request. Run `lua5.1 tests/test_long_profiles.lua --all` for the individual results. It flags 28 option differences. EZSim stays in Battle Stance on 24 Arms cases where the two Go stance settings produce identical results. Four Holy Shock cases use a weapon swap only in Go. The extra references include fixed-weapon checks. The matching script reads the selected consumable IDs, talents, gear and supported class options from each request.
 
-The frozen sample contains 176 swaps per model. The Wrack build uses a two-handed staff, so seven incompatible off-hand swaps were replaced with evenly spaced eligible items from the new sample. Each swaps one item into the first eligible slot of an unbuffed profile, with no new enchant. The strict check runs 500 Lua fights per item against 200 Go fights and also reports the first 100 Lua fights. Without `--strict`, the tool runs only 100 fights. Run without `--inputs` to draw a new sample of 160 per model. The addon package excludes these fixtures.
+The optional variant runs use the same 500-fight request format. The Hunter run covers 88 combinations of shot priorities, melee weaving, talents, buffs and weapons. The Rogue run checks the 12 UI builds on two races with no buffs, with the Go test consumables, and with the UI consumables. It uses the same Go raid buffs in both buffed cases. The race run replays each distinct build, rotation and buff combination across its supported races for 1,559 cases. These are additional Go simulations derived from the upstream requests. They overlap the original cases. Each run writes a `comparison.tsv` beside its traces.
 
-CI requires every 500-fight swap estimate to land within 5% of Go total DPS. Both sample sizes must agree with Go on the direction of every change of at least 2%. In the 2,464 swaps at revision `98b4a38e`, 630 changed DPS by at least 5%, including 37 upgrades. Near ties can still point the wrong way. In a separate 5,000-fight check of Greatflank Flayer on the DPS Warrior, Go estimated −0.13% and Lua +0.37%. These examples guided development, so passing the checks cannot establish accuracy for unseen builds. The Cat raid fixture uses the empty Go consumable list. The Protection Paladin raid fixture matches the Go Demonic Rune selection. The in-game consumable preset also includes flasks, food and elixirs.
+The source report compares 500 Lua fights per unbuffed model with the Go trace. It groups ranks by spell name, splits weapon hands, combines Swift Judgement with Judgement of Fury under spell 20414 and excludes self-damage. Check both models’ grouping before interpreting a zero. Several item procs share a row in Lua. The report is diagnostic and does not change addon behavior.
 
-The targeted item checks use 1,000 fights in each engine with fixed gear and no raid buffs. Run `lua5.1 tests/test_item_reference.lua --all` for individual results. The generator refreshes `tests/item_reference.tsv` from the saved Go requests and records the source revision.
+The frozen sample contains 176 swaps per model. The Wrack build uses a two-handed staff, so seven incompatible off-hand swaps were replaced with evenly spaced eligible items from the new sample. Each swaps one item into the first eligible slot of an unbuffed profile, with no new enchant. The strict check runs 500 Lua fights per item against 200 Go fights and also reports the first 100 Lua fights. Without `--strict`, the tool runs only 100 fights. Run without `--inputs` to draw a new sample of 160 per model. This historical sample includes 42 combinations that live faction checks now exclude. The addon package excludes these fixtures.
 
-The set comparison uses 258 progressive gear changes across 36 sets. Run `lua5.1 tools/sets.lua tests/sets.tsv --all` for individual results. The isolated check keeps item stats fixed and removes just the newly reached bonus in each engine. It divides the difference between the two gains by Go DPS before the bonus. Small gains can still have the wrong sign. See tools/sets.lua for fixture regeneration instructions.
+CI requires every 500-fight swap estimate to land within 5% of Go total DPS. Both sample sizes must agree with Go on the direction of every change of at least 2%. In the 2,464 swaps at revision `46742a71`, 630 changed DPS by at least 5%, including 37 upgrades. Near ties can still point the wrong way. These examples guided development, so passing the checks cannot establish accuracy for unseen builds. The Cat raid fixture uses the empty Go consumable list. The Protection Paladin raid fixture matches the Go Demonic Rune selection. The in-game consumable preset also includes flasks, food and elixirs.
+
+The targeted item checks include weapon skills, conditional procs, dodge, parry and melee, ranged and casting speed. They use 1,000 fights in each engine with fixed gear and no raid buffs. Run `lua5.1 tests/test_item_reference.lua --all` for individual results. The generator refreshes `tests/item_reference.tsv` from the saved Go requests and records the source revision.
+
+The set comparison uses 258 progressive gear changes across 36 sets. Run `lua5.1 tools/sets.lua tests/sets.tsv --all` for individual results. At 126 modeled thresholds, the isolated check keeps item stats fixed and removes just the newly reached bonus in each engine. It divides the difference between the two gains by Go DPS before the bonus. Small gains can still have the wrong sign. See tools/sets.lua for fixture regeneration instructions.
 
 ### Checking effect coverage
 

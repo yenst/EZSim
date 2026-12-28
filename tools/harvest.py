@@ -29,7 +29,7 @@ def emit(name, data, path=None):
 def stats(values):
     if isinstance(values,list):
         values = dict(enumerate(values))
-    return {int(k):v for k,v in values.items() if v and int(k) in (0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,29,30,31,37)}
+    return {int(k):v for k,v in values.items() if v and int(k) in (0,1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,29,30,31,37)}
 
 
 def attributes(record, values):
@@ -39,7 +39,7 @@ def attributes(record, values):
         # Forever's ranged totals include the physical hit/crit already applied.
         if k in (24,25):
             v -= pseudo[12 if k==24 else 14]
-        if v and k in (9,12,13,14,15,20,21,22,24,25,27,38):
+        if v and k in (4,5,9,12,13,14,15,16,20,21,22,24,25,27,37,38):
             out[40+k] = v
     return out
 
@@ -73,6 +73,13 @@ for line in (root/'sim/core/spelldata/spells_auto_gen.go').open():
             spells.setdefault(sid,[]).append([field(line,x) for x in ('BasePoints','PPL','BaseLevel','SPCoef')])
 
 
+# A_MOD_STAT uses the client's five attributes, not the proto Stat indices.
+# Spirit is client attribute 4 and proto stat 13. A -1 selects all five.
+client_stats = (0, 1, 2, 3, 13)
+stat_modifiers = {i: (stat,) for i, stat in enumerate(client_stats)}
+stat_modifiers[-1] = client_stats
+
+
 def bonus(ids, is_set=False):
     out = {}
     for sid in ids:
@@ -81,11 +88,12 @@ def bonus(ids, is_set=False):
             if not aura:
                 continue
             kind, misc = aura[1], int(field(line,'Misc'))
-            keys = {'ATTACK_POWER':[14], 'STAT':range(4) if misc==-1 else [misc],
+            keys = {'ATTACK_POWER':[14], 'STAT':stat_modifiers.get(misc, ()),
                     'DAMAGE_DONE':[5] if misc==126 else [9] if misc==2 else [],
                     'RATING':[k for bit,k in [(6,17),(9,18),(17,19)] if misc & (1<<bit)]}.get(kind,[])
             if is_set:
-                keys = {'HIT_CHANCE':[52], 'SPELL_HIT_CHANCE':[53],
+                keys = {'SKILL':[22] if misc==95 else [],
+                        'HIT_CHANCE':[52], 'SPELL_HIT_CHANCE':[53],
                         'WEAPON_CRIT_PERCENT':[54], 'SPELL_CRIT_CHANCE':[55],
                         'CRIT_PCT':[54,55], 'POWER_REGEN':[31],
                         'RANGED_ATTACK_POWER':[15]}.get(kind,keys)
@@ -164,7 +172,7 @@ for i in db['items']:
     if not mask:
         continue
     opt = i.get('scalingOptions',{}).get('0',{})
-    if slot!=14 and opt.get('ilvl',0)<45 and i['id'] not in low_ilvl_items and i.get('setId') not in (161,162,163,221,2131,2133,2134):
+    if slot!=14 and opt.get('ilvl',0)<45 and i['id'] not in low_ilvl_items and i.get('setId') not in (161,162,163,221,1972,2131,2133,2134):
         continue
     key, group = i['id'], i.get('setId',0)
     if group:
@@ -172,6 +180,11 @@ for i in db['items']:
     items[key] = [slot,group,attributes(i,opt.get('stats',{})),i.get('weaponType',0),
                   i.get('handType',0),i.get('weaponSpeed',0),opt.get('weaponDamageMin',0),
                   opt.get('weaponDamageMax',0),int(i.get('unique',False)),mask,i.get('rangedWeaponType',0)]
+    # A skill bonus applies only to a matching weapon. Keep the upstream
+    # WeaponSkill enum value distinct from the WeaponType of the item.
+    for entry in opt.get('weaponSkills', []):
+        stat = 80 + entry['skill']
+        items[key][2][stat] = items[key][2].get(stat, 0) + entry['value']
     for field_name,kind in [('mobTypeStats','mob'),('areaStats','area')]:
         for entry in opt.get(field_name,[]):
             values = unit_attributes(entry)
@@ -233,9 +246,30 @@ emit('Packed',packed,'Data/Items.lua')
 # A pair can be unique across different item IDs, e.g. Umbrinoth's Tusks.
 emit('EquipGroups',{i['id']:i['limitCategory'] for i in db['items']
      if i['id'] in items and i['type'] in (11,12,13) and i.get('limitCategory') and i.get('limitQuantity')==1})
+# Keep rare restrictions out of the packed stat rows. The default item
+# picker filters by race, while profession requirements are advisory.
+sides={int(value):name.title() for name,value in re.findall(
+    r'FACTION_RESTRICTION_(\w+)_ONLY = (\d+)',(root/'proto/ui.proto').read_text())}
+skills={int(value):name for name,value in re.findall(
+    r'(\w+) = (\d+)',proto.split('enum Profession {')[1].split('}')[0])}
+race_sides=dict(re.findall(r'\[Race\.Race(\w+)\]: Faction\.(Alliance|Horde)',
+    (root/'ui/sim/proto/utils.ts').read_text()))
+assert set(race_sides)==set(enum('Race'))-{'Unknown'} and set(race_sides.values())==set(sides.values())
+emit('ItemRestrictions',dict(
+    races=race_sides,
+    faction={i['id']:sides[i['factionRestriction']] for i in db['items']
+             if i['id'] in items and i.get('factionRestriction')},
+    profession={i['id']:skills[i['requiredProfession']] for i in db['items']
+                if i['id'] in items and i.get('requiredProfession')}))
 emit('Suffixes',{x['id']:unit_attributes(x) for x in db['randomSuffixes']})
 emit('SuffixPoints',{i['id']:i['scalingOptions']['0']['randPropPoints'] for i in db['items']
      if i['id'] in items and i.get('randomSuffixOptions') and i.get('scalingOptions',{}).get('0',{}).get('randPropPoints')})
+# NewItem in sim/core/database.go applies a separate weapon damage range
+# only when both the suffix and the base weapon opt in.
+emit('CasterWeapons',dict(
+    items={i['id']:[reduced['weaponDamageMin'],reduced['weaponDamageMax']] for i in db['items']
+           if i['id'] in items and (reduced:=i.get('scalingOptions',{}).get('0',{}).get('reducedCasterWeaponDamage'))},
+    suffixes={s['id']:True for s in db['randomSuffixes'] if s.get('reducedCasterDps')}))
 emit('EnchantDamage',{e['effectId']:e['weaponDamage'] for e in db['enchants'] if e.get('weaponDamage')})
 emit('Enchants',{e['effectId']:unit_attributes(e) for e in db['enchants'] if unit_attributes(e)})
 emit('Conditions',conditional)
@@ -270,11 +304,36 @@ for name,(cid,*_) in classes.items():
     catalog[name]=data
 emit('Classes',catalog)
 emit('RaceStats',rows(base,'Race'))
+# Pet attacks come from the tamed family's triggered ladders. Like
+# hunter/pets.go, skip its multi-target abilities on a single target.
+pet_source=(root/'sim/hunter/pet_families_auto_gen.go').read_text()
+pet_attacks={name:int(ids.split(',')[-1]) for name,ids in re.findall(
+    r'(\w+)Triggered:\s+spelldata\.Ranked\(([^)]+)\)',(root/'sim/hunter/spell_data_auto_gen.go').read_text())}
+pet_families={}
+pet_ranks={19574,19615,1263100}
+for name,passive,abilities in re.findall(
+        r'"(\w+)":\s+\{Name: "[^"]+", Passive: spelldata\.Ranked\((\d+)\).*?Abilities: .*?\{([^}]+)\}',pet_source):
+    family={'damage':1+field(effects[int(passive)][0],'BasePoints')/100}
+    for ability in re.findall(r'spellData\.(\w+)Triggered',abilities):
+        if ability in ('Prowl','ShellShield','Charge','Dash','Dive'): continue
+        sid=pet_attacks[ability]
+        if field(headers[sid],'MaxTargets')>1: continue
+        family[ability]=sid
+        pet_ranks.add(sid)
+    pet_families[name]=family
+assert 'Cat' in pet_families and 'Raptor' in pet_families
 ranks={}
 for sid in (11763,11668,17923,17924,18871,18932,603,11672,17926,11713,18881,1316697,11661,11780,408511,10057,10058,1277328,1239700,18809,10436,10392,20662,9904,9896,1235827,1238070,1322605,9912,25298,9830,31018,9881,9908,15208,10605,10414,17364,10947,18807,10894,1309636,
-            10151,10199,10207,10274,1237313,1240047,1326082,
-            25304,25306,25346,25345,25307,25311,25309,1293813,20904,14287,2643,25295,11294,31016,
-            25300,1241584,23894,21553,1680,23925,11601,11567,25288,25286,1239570,20414,20418,20423,10333,20924,20286,10314):
+            10151,10161,10181,10199,10207,10212,10274,12042,19280,400573,1237313,1240047,1326082,
+            12579,13033,1326891,400647,400669,1953,
+            9835,9850,24977,408255,11551,25289,13555,14322,25296,14325,3045,1242512,1242688,1310533,1310536,1310726,
+            1329285,1310703,1329256,16511,14278,1329326,14183,
+            9876,10448,29228,10438,10441,10442,25361,25362,
+            10444,16344,16353,16313,
+            25304,25306,25346,25345,25307,25311,25309,1293813,20904,19434,14287,2643,25295,13551,11294,31016,
+            25300,1241584,23894,21553,1680,23925,11601,11567,25288,25286,1239570,20414,20418,20423,10333,20924,20286,10314,
+            13750,13877,27787,27788,18979,18980,23863,23864,
+            20930,25902,25780,20308,20271,1311015,1310925,*sorted(pet_ranks)):
     h=headers[sid]
     vals=[]
     for e in effects[sid]:
@@ -285,10 +344,12 @@ for sid in (11763,11668,17923,17924,18871,18932,603,11672,17926,11713,18881,1316
                 field(h,'DurationMs')/1000,*vals]
 emit('Ranks',ranks)
 # Highest player ranks used by the level 60 Rogue and Cat rotations.
-rotation={}
+rotation={'HUNTER':dict(families=pet_families,
+    auto=1+field(next(line for line in effects[415429] if 'A_MOD_AUTOATTACK_DAMAGE' in line),'BasePoints')/100,
+    baseDps=field(re.search(r'^\s*60: \{.*?AutoAttackDps: .*',extra,re.M)[0],'AutoAttackDps'))}
 for cls,names in {
     'ROGUE':['Sinister Strike','Eviscerate','Slice and Dice','Shank','Mutilate','Backstab'],
-    'DRUID':['Rake','Rip','Shred','Ferocious Bite'],
+    'DRUID':['Rake','Rip','Shred','Claw','Ferocious Bite'],
 }.items():
     source=(root/f'sim/{cls.lower()}/spell_data_auto_gen.go').read_text()
     rotation[cls]={}
@@ -298,16 +359,19 @@ for cls,names in {
         sid=int(ids.split(',')[-1])
         e=effects[sid][1 if ability=='Slice and Dice' else 0]
         extra=field(e,'PointsPerResource')
-        if ability in ('Shank','Rake','Shred'): extra=field(effects[sid][1],'BasePoints')
+        if ability in ('Shank','Rake','Shred','Claw'): extra=field(effects[sid][1],'BasePoints')
         if ability=='Mutilate':
             extra=sum(field(effects[int(field(trigger,'TriggerID'))][0],'BasePoints')
                       for trigger in effects[sid] if 'TriggerID:' in trigger)
         rotation[cls][ability]=dict(base=field(e,'BasePoints'),cost=costs.get(sid,0),
             duration=field(headers[sid],'DurationMs')/1000,extra=extra,apCoef=field(e,'APCoef'))
+rotation['ROGUE']['Mutilate']['poison']=field(effects[1241584][3],'BasePoints')/100
+rotation['ROGUE']['Mutilate']['off']=field(effects[1241590][0],'BasePoints')
 # The default APL uses trainer rank 8. Book rank 9 is optional.
-rotation['ROGUE']['Eviscerate IX']=rotation['ROGUE']['Eviscerate']
-e=effects[11300][0]
-rotation['ROGUE']['Eviscerate']=dict(base=field(e,'BasePoints'),cost=costs[11300],extra=field(e,'PointsPerResource'))
+for sid, name in [(11300,'Eviscerate'),(11281,'Backstab')]:
+    rotation['ROGUE'][name+' IX']=rotation['ROGUE'][name]
+    e=effects[sid][0]
+    rotation['ROGUE'][name]=dict(base=field(e,'BasePoints'),cost=costs[sid],extra=field(e,'PointsPerResource'))
 for sid, name in [(22829,'Ferocious Bite'),(31018,'Ferocious Bite VI')]:
     e, dummy = effects[sid][:2]
     rotation['DRUID'][name]=dict(base=field(e,'BasePoints'),cost=costs[sid],
@@ -371,6 +435,8 @@ emit('Fixtures',fixtures,'tests/fixtures.lua')
 # Match the race, gear and talent set of one long fight per model.
 # Rotations, consumables, target behavior and movement can still differ.
 references=json.loads(Path('tests/references.json').read_text())
+prot_suite=(root/'sim/warrior/protection/protection_test.go').read_text()
+prot_talents=re.search(r'var DefaultProtectionTalents\s*=\s*"([0-9-]+)"',prot_suite)[1]
 builds={}
 for model,folder,gear,talents in [
     ('Balance','druid/balance','',''),
@@ -388,7 +454,7 @@ for model,folder,gear,talents in [
     ('DemoFire','warlock/dps','demo_fire_brand',None),
     ('DemoShadow','warlock/dps','demo_shadow_brand',None),
     ('DPS Warrior','warrior/dps','p1_fury','30303213102-050530035122100231'),
-    ('Prot Warrior','warrior/protection','p1_bis','05-05050005-150531120300001351'),
+    ('Prot Warrior','warrior/protection','p1_bis',prot_talents),
 ]:
     directory=root/'ui/specs'/folder
     default=directory/'defaults.siml'
@@ -416,6 +482,17 @@ rogue_apl=json.loads((root/'ui/specs/rogue/dps/apls/default.apl.json').read_text
 slice_flag=next(v for v in rogue_apl['valueVariables'] if v['name']=='Use Slice and Dice')
 assert slice_flag['value']['const']['val']=='false', 'Review the Direct APL preset'
 builds['Rogue']['roguePreset']='direct'
+# The two tank and cat tests use different starting options from the live presets.
+cat_options=(root/'sim/druid/feralcat/feralcat_test.go').read_text().split('var DefaultSpecOptions =',1)[1].split('\n}',1)[0]
+builds['Feral Cat']['assumeBleed']=bool(re.search(r'AssumeBleedActive:\s+true',cat_options))
+builds['Feral Cat']['prepullClearcasting']=bool(re.search(r'PrepullClearcasting:\s+true',cat_options))
+bear_options=(root/'sim/druid/feralbear/feralbear_test.go').read_text().split('var DefaultSpecOptions =',1)[1].split('var DefaultConsumables',1)[0]
+builds['Feral Bear']['startingRage']=int(re.search(r'StartingRage:\s+(\d+)',bear_options)[1])
+builds['Feral Bear']['assumeBleed']=bool(re.search(r'AssumeBleedActive:\s+true',bear_options))
+# TestProtectionWarrior enables the Wrath shout snapshot. The live
+# Protection preset has it off, so carry it only on this reference build.
+if re.search(r'HasBsT2:\s+true',prot_suite):
+    builds['Prot Warrior']['hasBsT2']=True
 for variant in ('Destruction','DemoFire','DemoShadow'):
     profile=builds.pop(variant)
     profile['model']='Warlock'

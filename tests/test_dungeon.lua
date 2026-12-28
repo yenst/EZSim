@@ -17,17 +17,21 @@ end
 local function trial(group,count,class,model)
     local s={setCounts={[group]=count},speed=2,regen=0,sources={"White","Off hand","Spell"},
         actions={{cd=2,miss=.1,passive=true},{cd=1.5,miss=.2,passive=true},{magic=true,cost=120,cast=0}}}
+    s.sources[4],s.actions[4]="Arcane Missiles",{magic=true,cost=0,cast=5}
     local c={class=class,model=model}
     local a={[5]=0}
     ns.DungeonStats(s,c,a)
     ns.DungeonActions(s,c)
-    return s.regen,s.actions[3].cost,a[5]
+    return s.regen,s.actions[3].cost,a[5],s.actions[3].manaOnCast,s.actions[4],s.actions
 end
 for _,id in ipairs({181,1671,182,1675}) do
     local n=id<200 and 5 or 4
     local _,before=trial(id,n-1,"MAGE","Mage")
-    local _,after=trial(id,n,"MAGE","Mage")
-    assert(before==120 and after==110)
+    local _,after,_,mana,channel=trial(id,n,"MAGE","Mage")
+    assert(before==120 and after==120 and mana==10)
+    assert(channel.cost==0 and channel.manaOnCast==60)
+    local _,cost=trial(id,n,"PRIEST","DPS Priest")
+    assert(cost==110)
 end
 for _,id in ipairs({187,1679}) do
     local _,_,storm=trial(id,id==187 and 5 or 4,"SHAMAN","Elemental")
@@ -47,8 +51,13 @@ for _,id in ipairs({184,1676}) do
 end
 close(trial(189,5,"WARRIOR","DPS Warrior"),10*(.9+.8)/60)
 close(trial(1778,4,"WARRIOR","DPS Warrior"),10*(.9+.8)/60)
-close(trial(186,5,"HUNTER","Hunter"),10*(.9/2+.8/1.5))
-close(trial(1669,4,"HUNTER","Hunter"),10*(.9/2+.8/1.5))
+for _,id in ipairs({186,1669}) do
+    local n=id==186 and 5 or 4
+    local _,_,_,_,_,before=trial(id,n-1,"HUNTER","Hunter")
+    local regen,_,_,_,_,after=trial(id,n,"HUNTER","Hunter")
+    assert(regen==0 and not before[1].autoMana and not before[2].autoMana)
+    assert(after[1].autoMana and after[2].autoMana and not after[3].autoMana)
+end
 
 local c=ns.Profile(false,"self")
 local function wrath(s)
@@ -80,8 +89,11 @@ local function enhance()
     return result
 end
 local high=enhance()
-assert(high.Stormstrike.cd==8)
-close(1/high["Earth Shock"].cd+1/high["Flame Shock"].cd,1/5.4)
+assert(high.Stormstrike.cd==8 and high.Stormstrike.cost==122)
+close(high["Earth Shock"].cd,5.4)
+assert(high["Earth Shock"].otherShock==high["Flame Shock"])
+assert(high["Flame Shock"].otherShock==high["Earth Shock"])
+close(high["Flame Shock"].shockCD,5.4)
 shaman.talents["Maelstrom Weapon"]=1
 local low=enhance()
 assert(low.White.stackChance<high.White.stackChance)

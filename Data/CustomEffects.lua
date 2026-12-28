@@ -36,6 +36,16 @@ ns.Guardians={[10725]={name="Battle Chicken",meleeHaste=.05*(180-7.5)/180,
 -- Siphon Health (18652), five 49-damage ticks at 1.9 PPM.
 ns.SiphonHealth = {[14541]={ppm=1.9,damage=49*5}}
 ns.BlockDamage = {[18168]=30,[7726]=14} -- Force Reactive Disk and Aegis of the Scarlet Commander
+-- Bulwark of Lost Seasons. Forever's bulwarkSeasonSpell uses Frost
+-- when the encounter has no season. All four spells average 57 damage.
+ns.BlockDamage[278216]=57
+ns.BlockVariance={[7726]=.20} -- Scarlet Retribution, 1293539
+ns.BulwarkSeasons={
+    [14]={school="Nature",spell=1306677,variance=.70},
+    [15]={school="Fire",spell=1306675,variance=1.95},
+    [16]={school="Shadow",spell=1306678,variance=.25},
+    [17]={school="Frost",spell=1306679},
+}
 -- Fatal Wound effect 2, active below 25% health (effect 3).
 ns.FatalWound={[9425]=.5,[9475]=.5,[2164]=1,[12583]=.5,[10628]=.75,[17075]=.75}
 ns.Custom = {
@@ -52,6 +62,14 @@ ns.Custom = {
         {0,.1,0,8,0,{[19]=300},0}},
     [19289] = {{0,1,0,0,0,{},250}},
 }
+-- Ragehammer's item row lists the AP, while Enrage (12686) also
+-- grants 6% melee attack speed for the same 15 seconds.
+ns.Procs[10626][1][6][60]=6
+ns.Conditions[10626]={proc={{ownHand=true}}}
+-- Argent Avenger (17352) and Quel'Serrar (22850) have a second,
+-- target-specific melee AP effect in addition to the generic proc.
+ns.Conditions[13246].proc={{ownHand=true,mobs={[8]=1},meleeAP=100}}
+ns.Conditions[18348]={proc={{ownHand=true,mobs={[3]=1},meleeAP=36}}}
 -- These debuffs reduce the target’s attack power, not the character’s.
 for _,id in ipairs({9372,14531,275630}) do ns.Procs[id][1][6][14]=nil end
 -- Forever T1. The Go class modules register these separately from the
@@ -60,7 +78,7 @@ local hit={[52]=1,[53]=1}
 local haste={[19]=10}
 local power={[14]=24,[15]=24}
 local healing={[2]={[13]=10},[4]={[5]=9}}
-local tank={[4]={[21]=12}}
+local tank={[2]={[22]=7},[4]={[21]=12}}
 local function tier(id,two,four,five)
     ns.Sets[id][2]={[2]=two,[4]=four,[5]=five and {} or nil}
 end
@@ -68,7 +86,11 @@ for _,id in ipairs({2098,2100,2105,2111,2114}) do tier(id,hit,{[5]=14},true) end
 for _,id in ipairs({2101,2102,2106,2110,2115}) do tier(id,haste,power,true) end
 ns.Sets[2101][2][3]={} -- Wildstalker Armor, Immolation Trap in the melee rotation
 tier(2099,hit,power,true)
-for _,id in ipairs({2103,2113}) do ns.Sets[id][2]=tank end
+-- Battleplate of Glory and Grovekeeper Rage grant +7 Defense (1300970,
+-- 1300942) and +12 expertise. Only Grovekeeper Rage shortens Barkskin.
+ns.Sets[2103][2]=tank
+tier(2113,tank[2],tank[4],true)
+ns.GrovekeeperBarkskinReduction=20 -- 1301249
 -- Justice Battleplate's Defense affects block-triggered damage and mana.
 ns.Sets[2108][2]={[2]={},[4]=tank[4]}
 ns.JusticeDefense=7
@@ -90,6 +112,13 @@ ns.Sets[506][2] = {[3]={}}
 -- Individual effects and their aggregate share one source of truth.
 ns.ChiliStats={}
 ns.RetSpellblasting={}
+ns.RuneStats,ns.ManaPotionStats,ns.SapperStats={},{},{}
+ns.SapperSkill=205 -- 10646, reqProfRank in the Forever database
+function ns.CanUseSapper(c)
+    -- The synthetic Go fixtures supply Engineering without a numeric rank.
+    local p=c.professions
+    return not p or p.Engineering and p.sapperReady~=false
+end
 ns.HolyGrenade={id=284868,name="Holy Hand Grenade of Alterac",stats={}}
 ns.SharpeningStone={id=18262,name="Elemental Sharpening Stone",stats={[54]=2}}
 ns.Consumes = {
@@ -105,6 +134,9 @@ ns.Consumes = {
     {id=13933,name="Lobster Stew",stats={[5]=28}},
     ns.SharpeningStone,
     ns.HolyGrenade,
+    {id=10646,name="Goblin Sapper Charge",stats=ns.SapperStats},
+    {id=12662,name="Demonic Rune",stats=ns.RuneStats},
+    {id=13444,name="Major Mana Potion",stats=ns.ManaPotionStats},
     {id=12217,name="Dragonbreath Chili",stats=ns.ChiliStats},
     {id=21546,name="Elixir of Holy Power",stats={[9]=40}},
     {id=250937,name="Major Spellblasting Potion",stats=ns.RetSpellblasting},
@@ -117,13 +149,11 @@ for _,item in ipairs({
     -- Average one opening 30s potion across a 180s encounter.
     {id=250943,name="Major Frenzy Potion",stats={[14]=80/6,[15]=80/6}},
     {id=250937,name="Major Spellblasting Potion",stats={[5]=47/6}},
-    {id=13444,name="Major Mana Potion",stats={}},
     -- Mighty Rage (17528), two 20s Strength buffs in the 180s fight.
     {id=13442,name="Mighty Rage Potion",stats={[0]=60*40/180}},
     {id=260814,name="SAF-T Clever Dynamite",stats={}},
-    {id=12662,name="Demonic Rune",stats={}},
-    {id=12643,name="Dense Weightstone",stats={[37]=8}},
-    {id=12404,name="Dense Sharpening Stone",stats={[79]=8}},
+    {id=12643,name="Dense Weightstone",stats={}},
+    {id=12404,name="Dense Sharpening Stone",stats={}},
     {id=8423,name="Cerebral Cortex Compound",stats={[3]=25}},
     {id=9264,name="Elixir of Shadow Power",stats={[11]=40}},
     {id=6373,name="Elixir of Fire Power",stats={[7]=10}},
@@ -131,6 +161,8 @@ for _,item in ipairs({
     {id=250337,name="Elixir of the Owl",stats={[3]=25}},
     {id=250338,name="Elixir of Sages",stats={[13]=25}},
     {id=277493,name="Scroll of Cat Familiar",stats={[3]=12}}, -- EV-0329, stacks with Arcane Intellect
+    {id=277502,name="Scroll of Imbue Precision",stats={}},
+    {id=10309,name="Scroll of Agility IV",stats={[1]=17}},
     {id=250348,name="Elixir of the Whale",stats={[13]=25}},
     {id=13935,name="Baked Salmon",stats={[5]=28}},
     {id=20750,name="Wizard Oil",stats={[5]=24}},
@@ -139,6 +171,9 @@ for _,item in ipairs({
     -- The reference target has no zone. Natural Aggression's 28 crit
     -- rating only applies in its listed zones.
     {id=274274,name="Flask of Natural Aggression",stats={[2]=30}},
+    {id=274275,name="Flask of Natural Precision",stats={[2]=30}},
+    {id=8412,name="Ground Scorpok Assay",stats={[1]=25}},
+    {id=247755,name="Elixir of Minor Force",stats={[37]=1}},
     {id=7676,name="Thistle Tea",stats={}},
     {id=8928,name="Instant Poison VI",stats={}},
     {id=8985,name="Deadly Poison IV",stats={}},
@@ -147,23 +182,43 @@ for _,item in ipairs({
     {id=20452,name="Smoked Desert Dumplings",stats={[0]=20}},
     {id=5206,name="Bogling Root",stats={[37]=1}},
     {id=10310,name="Scroll of Strength IV",stats={[0]=17}},
+    -- TestFeralBear's tank consumables. Armor and healing do not contribute
+    -- damage directly. The boss grants rage before armor and absorbs.
+    {id=10305,name="Scroll of Protection IV",stats={[38]=240}},
+    {id=21023,name="Dirge's Kickin' Chimaerok Chops",stats={[2]=25}},
+    {id=13455,name="Greater Stoneshield Potion",stats={[38]=2000}},
+    {id=9088,name="Gift of Arthas",stats={[36]=10}},
+    {id=9421,name="Major Healthstone",stats={}},
+    {id=18588,name="Ez-Thro Dynamite II",stats={}},
+    {id=17048,name="Rumsey Rum",stats={[2]=10}},
+    {id=21151,name="Rumsey Rum Black Label",stats={[2]=15}},
+    {id=250335,name="Elixir of Greater Fortitude",stats={[29]=400}},
+    {id=13445,name="Elixir of Greater Defense",stats={[38]=450}},
 }) do pool[item.id]=item end
+-- Hunter and Protection Warrior drink twice. The Rogue APL drinks once.
+pool.twoFrenzy={id=250943,name="Major Frenzy Potion",stats={[14]=80/3,[15]=80/3}}
 -- In raids the Shadow APL drinks at the pull and again after two minutes.
 pool.twoSpellblasting={id=250937,name="Major Spellblasting Potion",stats={[5]=2*47/6}}
 -- Drunk before the pull. It lasts the fight and displaces Spellblasting.
 pool.purging={id=250954,name="Potion of Elemental Purging",stats={[5]=105}}
-local melee={20452,12451,12460,8410,13452,5206}
+-- Both Rogue weapon slots get the same stone. Each copy grants melee
+-- crit to both hands (EV-0310). The report omits them as a pair.
+pool.rogueStones={id=18262,name="Elemental Sharpening Stone",stats={}}
 local feral={250072,12451,12460,8410,13452}
 local menus={
-    ["DPS Warrior"]={20452,12451,12460,8410,13452,5206,12643,12404,13442,260814},["Prot Warrior"]=melee,["Feral Cat"]=feral,["Feral Bear"]=feral,
-    Rogue={274274,250072,7676,8928,8985,250943},
-    Hunter={12662,250072,10310,13452,250341},
-    Enhancement={18262,13444,12662,13512,250067,12451,12460,8410,13452,250341,250343,13454,9264,6373},
-    Elemental={250937,13444,12662,13512,13935,20750,8423,250343,6373,13454,250338,250341},
-    Balance={250937,13444,12662,13512,13933,20750,8423,13454,250343,250337,250341},
-    Mage={13444,13512,13935,20750,13454,250348,250341,6373,277493},
-    ["DPS Priest"]={250937,13444,12662,13512,13935,20750,8423,9264,13454,250341,250337},
-    Warlock={250937,13444,12662,13512,13935,20750,13603,250341,13454,250337,9264,6373},
+    ["DPS Warrior"]={20452,12451,12460,8410,13452,5206,12643,12404,13442,10646,260814},
+    ["Prot Warrior"]={20452,12451,12460,8410,13452,5206,12643,9421,10646,260814,17048,9088,250335,13445,"twoFrenzy"},
+    ["Feral Cat"]=feral,
+    ["Feral Bear"]={21023,13452,9088,13455,9421,10646,10310,10305},
+    Rogue={274275,250072,7676,8928,8985,250943,13452,250335,247755,12460,12451,8412,12217,"rogueStones"},
+    RogueAggression={274274,250072,7676,8928,8985,250943},
+    Hunter={12662,250072,10310,13452,250341,"twoFrenzy",10646,18588},
+    Enhancement={18262,13444,12662,13512,250067,12451,12460,8410,13452,250341,250343,13454,9264,6373,10646,260814,21151,9088,250329,12217},
+    Elemental={250937,13444,12662,13512,13935,20750,8423,250343,6373,13454,250338,250341,250335},
+    Balance={250937,13444,12662,13512,13933,20750,8423,13454,250343,250337,250341,260814},
+    Mage={13444,13512,13935,20750,13454,250348,250341,277502,277493},
+    ["DPS Priest"]={250937,13444,12662,13512,13935,20750,8423,9264,13454,250341,250337,250335},
+    Warlock={250937,13444,12662,13512,13935,20750,13603,250341,13454,250337,9264,6373,250335,18269,10309},
     Protection={12662,13512,13933,12451,13454,21546,250341,13452},
 }
 local lists={Retribution=ns.Consumes}
@@ -174,6 +229,10 @@ for i,id in ipairs(menus["DPS Priest"]) do
 end
 for i,id in ipairs(menus.Warlock) do menus.Destruction[i]=id==13603 and 13701 or id end
 function ns.ConsumeModel(c)
+    -- The Go suite requests a smaller list than the live Rogue builds.
+    if c.model=="Rogue" and type(c.consumables)=="table" and c.consumables[274274] then
+        return "RogueAggression"
+    end
     if c.model=="DPS Priest" and c.preset=="raid" then
         return ns.TargetMob(c)==4 and "ElementalPriest" or "RaidPriest"
     end
@@ -216,21 +275,39 @@ function ns.ConsumablesFor(model,selection)
     return lists[model],totals[model]
 end
 
-function ns.ResourceItems(s,model,omit,selection)
+function ns.ResourceItems(s,model,omit,selection,main,off,a)
     local uses=resources[model]
     if type(selection)=="table" then
         local subset={}
         for id,stats in pairs(uses) do if selection[id] then subset[id]=stats end end
         uses=subset
     end
-    if model=="Rogue" then
+    if model=="Rogue" or model=="RogueAggression" then
+        if uses[18262] and omit~=uses[18262] and main then
+            a[54]=a[54]+(off and off[6]>0 and 4 or 2)
+        end
         s.instantPoison=uses[8928] and omit~=uses[8928]
         s.deadlyPoison=uses[8985] and omit~=uses[8985]
         s.thistleTea=uses[7676] and omit~=uses[7676]
+    elseif model=="Hunter" then
+        s.ezThro=uses[18588] and omit~=uses[18588]
+    elseif model=="Feral Bear" then
+        s.arthas=uses[9088] and omit~=uses[9088]
     end
+    -- The regular simulator checks the named stone against each hand.
+    -- Only its separate bulk comparison swaps stones automatically.
+    if uses[12643] and omit~=uses[12643] and main and (main[4]==3 or main[4]==4 or main[4]==8) then
+        a[37]=a[37]+8
+    end
+    if uses[12404] and omit~=uses[12404] and off and (off[4]==1 or off[4]==2 or off[4]==6 or off[4]==9) then
+        a[79]=a[79]+8
+    end
+    if uses[277502] and omit~=uses[277502] and main and main[4]==8 then a[18]=a[18]+14 end
+    s.chili=uses[12217] and omit~=uses[12217]
+    s.sapper=uses[10646] and omit~=uses[10646]
+    s.dynamite=uses[260814] and omit~=uses[260814]
     s.rune=uses[12662] and omit~=uses[12662]
     if model=="DPS Warrior" then
-        s.dynamite=uses[260814] and omit~=uses[260814]
         if uses[13442] and omit~=uses[13442] then s.ragePotion,s.potion=true,0 end
     end
     if uses[13444] and omit~=uses[13444] then
@@ -269,7 +346,8 @@ ns.Conditions[11684]={proc={{chance=2,families={[10]=1}}}}
 ns.OnUse[280071][1][6][1]=33
 ns.Conditions[280071]={use={{crit=2,mobs={[4]=1}}}}
 -- Forever sim/core/versus.go. An explicit type overrides the family default.
-ns.FamilyMob={6,2,0,4,4,5,1,4,6,6,6,1,6,6,6,6,1,0,6}
+-- Aquatic, Swine, Serpentine and Winged each span multiple mob types.
+ns.FamilyMob={6,2,0,4,4,5,0,4,6,6,6,1,6,6,6,6,1,0,6,0}
 ns.Conditions[11815]={proc={{chance=3,families={[16]=1}}}}
 ns.Conditions[278224]={proc={{areas={[3]=1},amount=2,duration=1}}}
 ns.MagicProc = {[10758]=true,[278224]=true,[280206]=true,[22321]=true,[19289]=true}
@@ -287,9 +365,11 @@ for _,effect in ipairs(ns.BuffEffects.raid) do
     end
     if effect.id~="int" and effect.id~="sta" then physicalRaid[#physicalRaid+1]=effect end
 end
-local bearRaid={{id="thorns",name="Thorns",spell=9910},{id="retAura",name="Retribution Aura",spell=10301}}
+local clap={id="clap",name="Thunder Clap",spell=11581}
+local sting={id="scorpid",name="Scorpid Sting",spell=3043}
+local bearRaid={{id="thorns",name="Thorns",spell=9910},{id="retAura",name="Retribution Aura",spell=10301},clap,sting}
 for _,effect in ipairs(physicalRaid) do bearRaid[#bearRaid+1]=effect end
-local protectionRaid={{id="thorns",name="Thorns",spell=9910},atiesh,physicalRaid[1]}
+local protectionRaid={{id="thorns",name="Thorns",spell=9910},atiesh,physicalRaid[1],clap,sting}
 for _,effect in ipairs(ns.BuffEffects.raid) do protectionRaid[#protectionRaid+1]=effect end
 local catRaid={spirit,physicalRaid[1],atiesh}
 for _,effect in ipairs(ns.BuffEffects.raid) do
@@ -297,8 +377,10 @@ for _,effect in ipairs(ns.BuffEffects.raid) do
 end
 local hybridRaid={atiesh,physicalRaid[1],spirit}
 for _,effect in ipairs(ns.BuffEffects.raid) do hybridRaid[#hybridRaid+1]=effect end
-local profiles={Enhancement=hybridRaid,Retribution=hybridRaid,["Feral Cat"]=catRaid,Protection=protectionRaid,["Feral Bear"]=bearRaid,Mage=casterParty,Warlock=casterParty,Balance=casterRaid,Elemental=casterParty,
-    ["DPS Priest"]=casterRaid,["DPS Warrior"]=physicalRaid,Rogue=physicalRaid}
+local hunterRaid={{id="trueshot",name="Trueshot Aura",spell=20906},physicalRaid[1]}
+for _,effect in ipairs(ns.BuffEffects.raid) do hunterRaid[#hunterRaid+1]=effect end
+local profiles={Hunter=hunterRaid,Enhancement=hybridRaid,Retribution=hybridRaid,["Feral Cat"]=catRaid,Protection=protectionRaid,["Feral Bear"]=bearRaid,Mage=casterParty,Warlock=casterParty,Balance=casterRaid,Elemental=casterParty,
+    ["DPS Priest"]=casterRaid,["DPS Warrior"]=physicalRaid,["Prot Warrior"]=bearRaid,Rogue=physicalRaid}
 function ns.BuffsFor(c)
     if c.preset=="raid" then return profiles[c.model or "Retribution"] or ns.BuffEffects.raid end
     return ns.BuffEffects[c.preset]
@@ -342,7 +424,8 @@ ns.CasterEffects={
     [8217]={revelation=.08}, -- weapon enchant
     [13968]={hit=.07, duration=20}, -- Eye of the Beast
     [272438]={crit=.05,duration=15}, -- Weakness Analyzer
-    [22268]={sp=35,duration=20,cooldown=60}, -- Draconic Infused Emblem
+    -- Draconic Infused Emblem (1318931) rolls on landed harmful spell hits.
+    [22268]={sp=35,duration=10,chance=.08,doubleMob=3},
 }
 
 -- Hand-written registrations in sim/common/forever/items_sets.go. Empty
@@ -362,12 +445,12 @@ do
     register(123,{[2]=attack,[3]={},[5]={[18]=21}})
     register(124,{[2]={},[3]={},[5]={[21]=20}})
     register(2135,{[3]={}})
-    register(2136,{[3]={[2]=15},[4]={},[5]={}})
+    register(2136,{[3]={[2]=15},[4]={[85]=1},[5]={}}) -- +1 one-handed Swords
     register(65,{[2]={}})
     register(2071,{[2]={}})
     register(2131,{[2]={[0]=22}}) -- Angry has no measured rate in Go
     register(1,{[3]={[14]=20,[15]=20},[4]={},[5]=crit})
-    register(161,{[3]={},[4]={},[5]={}})
+    register(161,{[3]={},[4]={},[5]={[89]=1}}) -- +1 Daggers
     register(163,{[3]={},[4]={},[5]={[52]=1,[53]=1}})
     register(2133,{[3]={[3]=10},[4]={}})
     register(2134,{[3]={[13]=10},[4]={},[5]={}})
@@ -419,7 +502,7 @@ ns.SpecialEffects={
 ns.ShockSets={[301]=4,[386]=3,[538]=4}
 for id=2088,2097 do ns.ShockSets[id]=id%2==0 and 4 or 3 end
 for id,n in pairs(ns.ShockSets) do ns.Sets[id][2][n]={} end
-for id,n in pairs({[141]=3,[142]=2,[241]=2,[261]=2,[444]=3,[474]=5,[477]=5,
+for id,n in pairs({[141]=3,[142]=2,[241]=2,[261]=2,[474]=5,[477]=5,
     [478]=5,[490]=3,[497]=5,[498]=3,[520]=3,[533]=3,[534]=3,[535]=3,[536]=3,[2130]=3}) do
     ns.Sets[id][2][n]={}
 end
@@ -480,8 +563,8 @@ ns.Custom[12590]={{0,.5,0,3,0,{[54]=75},0}}
 -- lose one charge per eligible hit. Use the midpoint of the charge range.
 ns.UseBonuses={
     [11819]={mana=630},[18637]={mana=304},[20512]={mana=340},[23027]={mana=500},
-    [19339]={haste=.33*20/180},[19343]={haste=.25*20/180},
-    [22954]={haste=.20*30/180},
+    [19339]={castHaste=.33*20/180},[19343]={meleeHaste=.25*20/180,castHaste=.33*20/180},
+    [22954]={meleeHaste=.20*30/180,rangedHaste=.20*30/180},
     [19949]={physical=2*10.5*40/180},[19950]={sp=17*6.5*40/180},
     [19951]={resource=30},[19954]={resource=60},
     [19342]={poison=.30*20/180},[19344]={nature=.20*20/180},
@@ -517,7 +600,7 @@ ns.EquipmentEffects={
     [18326]={reflect=7}, [3475]={reflect=7}, [11669]={reflect=3}, [20517]={reflect=3},
     [275649]={reflect=3}, [275833]={reflect=3}, [278506]={reflect=6},
     [282080]={reflect=2}, [18815]={reflect=13},
-    [278216]={block=57}, [276742]={block=25},
+    [276742]={block=25},
     [274651]={onHitMana=88,icd=15,chance=.05},
     [17943]={meleeMana=32,ppm=3.2}, [18321]={spellMana=48,ppm=2},
     [18371]={mana=1250,intPenalty=60,duration=10},
@@ -547,10 +630,6 @@ ns.LightningShieldProc={[18825]=true,[18826]=true,[272591]=true,[272838]=true}
 -- the mean AP in the descriptor above over the same active window.
 ns.APRamps={[23570]={period=2,ap=65}}
 
--- Battleplate of Glory and Grovekeeper Rage share the tank thresholds.
--- Go spells 1300970 and 1300942 grant seven Defense skill, affecting
--- parry haste and Revenge opportunities in the Warrior rotation.
-tank[2]={[22]=7}
 -- Vindicator's Battlegear, spell 13675. Five block rating per percent.
 ns.Sets[474][2][2]={[23]=10}
 -- Cloth PvP spell 14467 also contributes to health-based damage.
@@ -637,7 +716,8 @@ ns.MagicProc[278957],ns.MagicProc[278665],ns.MagicProc[278217]=true,true,true
 -- PPM damage that rolls on every landed hit, specials included. Weapons roll
 -- on their own hand. Trinkets roll on both hands.
 -- EV-0316. 278665 also reacts to casts, but the target dummy never casts.
-ns.WeaponHitProc={[1728]=true,[278665]=true,[278217]=true}
+ns.WeaponHitProc={[1728]=true,[278665]=true,[278217]=true,[17068]=true}
+ns.MagicProc[17068]=true -- Deathbringer, Shadow Bolt (1305398)
 ns.MagicProc[1728]=true -- Teebu's Blazing Longsword, Fire
 -- EV-0338. Avatar of Vengeance grants both kinds of AP. Only melee
 -- receives the additional 60 against Demons (1309318, effect 4).

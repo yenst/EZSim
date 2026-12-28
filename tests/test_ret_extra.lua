@@ -67,3 +67,48 @@ local totals={}
 ns.Fight(stoned,42,totals)
 assert(totals[16]>0 and not ns.Build(c,nil,nil,ns.HolyGrenade.stats).grenade)
 print("Retribution talent, refund and Exorcism checks passed")
+
+-- Justice Battlegear, matching the five-piece row in tests/sets.tsv.
+-- Leave item stats unchanged when removing the half-second cooldown bonus.
+local profile=ns.Profile(false,"self","Human")
+local slots={1,3,5,10,7,8,9,6}
+for i,id in ipairs({280930,280929,280928,280925,280927,16725,16722,16723}) do
+    profile.gear[slots[i]]=ns.Parse("item:"..id)
+end
+local on,off=ns.Build(profile),ns.Build(profile)
+assert(on.judgeCD==7.5)
+off.judgeCD=8
+local gain=0
+for i=1,500 do
+    local seed=104729*i+7919
+    gain=gain+ns.Fight(on,seed)-ns.Fight(off,seed)
+end
+assert(gain>0,"Justice 5pc lost damage when Judgement became available sooner")
+
+-- With no misses the third swing supplies Command's last Echo stack.
+-- Cast Righteousness after reacting to it and return after the fourth hit.
+on.avoid,on.dodge,on.matron=0,0,{chance=0}
+calls={}
+ns.MatronCast=function(_,time) calls[#calls+1]=time end
+ns.Fight(on,112648)
+ns.MatronCast=roll
+local interval=on.speed/(1+on.haste)
+local third=20/on.move+2*interval
+assert(calls[2]>third and calls[2]<third+interval)
+assert(calls[3]>third+interval and calls[3]<third+2*interval)
+
+-- Isolate Judgement with free seals, no random damage multipliers and
+-- no competing paid casts. The opening Crusader costs 144 mana.
+local dry=ns.Build(profile)
+dry.twist,dry.sealCost,dry.refundChance=false,0,0
+dry.avoid,dry.crit,dry.vengeance=0,0,0
+dry.strikeCost,dry.hammerCost,dry.groundCost,dry.groundMin=999,999,999,999
+dry.mana,dry.regen,dry.restRegen=144+2*dry.judgeCost+.01,0,0
+local once,waiting={},{}
+ns.Fight(dry,112648,once)
+-- The first attempt is unaffordable. Regeneration pays for cast 15
+-- just before the fight ends, provided failed attempts spend no cooldown.
+dry.mana,dry.regen=144+dry.judgeCost,15*dry.judgeCost/178
+ns.Fight(dry,112648,waiting)
+assert(once[5]>0 and math.abs(waiting[5]-15*once[5])<1e-8)
+print("Justice Battlegear, Echo timing and Judgement mana retries passed")

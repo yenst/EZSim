@@ -112,7 +112,9 @@ for _,model in ipairs({"Protection","Prot Warrior"}) do
     for i,name in ipairs(s.sources) do
         if name=="Scarlet Retribution" then
             local d=s.actions[i]
-            assert(d.amount==14 and d.miss==0 and d.crit==0)
+            local stance=model=="Prot Warrior" and .9 or 1
+            assert(d.amount==14*stance and d.miss==0 and d.crit==0)
+            assert(d.rollBase==14 and d.spread==14*.2 and d.rollScale==stance)
             assert(d.cd==1/(s.blockRate or .2))
             found=true
         end
@@ -123,6 +125,9 @@ for id,bonus in pairs({[9425]=.5,[9475]=.5,[2164]=1,[12583]=.5,[10628]=.75,[1707
     local s=equipment("DPS Warrior",id,16)
     local white=s.white
     assert(white.fatal>0 and white.fatalBonus==white.fatal*bonus)
+    if s.sunder then
+        assert(s.sunder.fatal==white.fatal and white.fatalArmor[5]>white.fatalArmor[0])
+    end
     local totals={}
     ns.Fight(s,42,totals)
     assert(totals[s.ppmIndex]>0)
@@ -142,14 +147,17 @@ tank.areas={}
 local normal=ns.Build(tank)
 tank.areas={[10]=true}
 local city=ns.Build(tank)
-assert(math.abs(normal.blockRate-.202)<1e-8 and math.abs(city.blockRate-.204)<1e-8)
+assert(math.abs(normal.blockBonus-.002)<1e-8 and math.abs(city.blockBonus-.004)<1e-8)
+assert(normal.blockRate>.2 and city.blockRate>=normal.blockRate)
+assert(city.blockRate*city.clapSwing<=city.bossHit+1e-9)
+assert(normal.blockRate*normal.clapSwing<=normal.bossHit+1e-9)
 local pal=ns.Builds.Protection
 pal.gear=tank.gear
 pal.areas={}
 local boosted=ns.Build(pal)
 ns.Items[999998]=ns.Items[272440]
 local plain=ns.Build(pal,13,ns.Parse("item:999998"))
-assert(boosted.blockWindow==15 and boosted.blockSwing==2 and boosted.openingManaChance>0)
+assert(boosted.blockWindow==15 and boosted.protection.swing==2 and boosted.openingBlock>0)
 assert(boosted.regen==plain.regen and boosted.blockRate>plain.blockRate)
 local first=ns.Fight(boosted,42)
 ns.Fight(boosted,45)
@@ -158,7 +166,7 @@ print("Stabilized area multiplier passed")
 
 for _,model in ipairs({"Protection","Prot Warrior"}) do
     local tower=equipment(model,1204,17)
-    local expected=(3+5*(1-.992^14))*.8/2
+    local expected=(3+5*(1-.992^14))*.8/2*(model=="Prot Warrior" and .9 or 1)
     local found=false
     for i,name in ipairs(tower.sources) do
         if name=="Gear procs" then

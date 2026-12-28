@@ -32,13 +32,13 @@ local function manaflare(s,c)
         local name=s.sources[i]
         if d.magic and not d.passive then
             -- One more 15s Arcane Power window over a 180s fight.
-            if (t["Arcane Power"] or 0)>0 then
+            if not s.mage and (t["Arcane Power"] or 0)>0 then
                 local extra=.30*15/180
                 d.amount,d.cost=d.amount*(1+extra),d.cost*(1+extra)
             end
             if fire[name] and (t.Combustion or 0)>0 then
                 s.combustion=4
-            elseif name=="Frostbolt" and charges>0 and shatter>0 then
+            elseif not s.mage and name=="Frostbolt" and charges>0 and shatter>0 then
                 -- Expected additional frozen casts for a Frostbolt filler.
                 -- A new Fingers proc renews the previous charges.
                 local hit=1-d.miss

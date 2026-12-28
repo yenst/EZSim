@@ -37,8 +37,12 @@ function ns.DungeonActions(s,c)
         -- Sudden Insight rolls 5% per cast. Nature's Bounty rolls by time
         -- spent casting at 1 PPM, with a 1.5 second floor even for instants.
         if perCast or bounty then
-            for _,d in ipairs(s.actions) do
-                if d.magic and not d.passive and d.cost>0 then
+            for i,d in ipairs(s.actions) do
+                if perCast and c.class=="MAGE" and d.magic and not d.passive then
+                    -- Sudden Insight rolls on the channel and each missile,
+                    -- including free casts. Stacking costs do not scale it.
+                    d.manaOnCast=200*.05*(s.sources[i]=="Arcane Missiles" and 6 or 1)
+                elseif d.magic and not d.passive and d.cost>0 then
                     local mana=200*(perCast and .05 or max(d.cast,1.5)/60)
                     d.cost=max(0,d.cost-mana)
                     if d.lowCost then d.lowCost=max(0,d.lowCost-mana) end
@@ -47,11 +51,13 @@ function ns.DungeonActions(s,c)
         end
     end
     if not energy and not rage and ((n[186] or 0)>=5 or (n[1669] or 0)>=4) then
-        -- 450577 uses landed melee and ranged autos instead.
+        -- 450577 hears only landed autos. A queued Raptor Strike replaces
+        -- the main-hand swing and a short weave may skip the off hand.
+        s.autoManaSeed=0
         for i,d in ipairs(s.actions) do
             local name=s.sources[i]
             if name=="White" or name=="Off hand" or name=="Melee" or name=="Auto Shot" then
-                s.regen=s.regen+200*.05*(1-d.miss)/d.cd
+                d.autoMana=true
             end
         end
     end
@@ -66,7 +72,10 @@ function ns.DungeonActions(s,c)
     end
     if (n[184] or 0)>=5 or (n[1676] or 0)>=4 then
         if energy then
-            s.regen=s.regen+20*.8*swings(s,c.model=="Feral Cat")/60
+            -- Slice shortens both white clocks while active. Use the
+            -- mean swing count for this 0.8 PPM energy return.
+            local haste=s.sliceHaste and 1+.9*(s.sliceHaste-1) or 1
+            s.regen=s.regen+ns.Ranks[27788][5][1]*.8*swings(s,c.model=="Feral Cat")*haste/60
         end
     end
     if (n[189] or 0)>=5 or (n[1778] or 0)>=4 then

@@ -1,5 +1,67 @@
 local _,ns=...
 
+-- EV-0025 and EV-0297. Item spells have their own hit and crit rolls.
+-- School-wide modifiers apply, but class spell bonuses (Shadow Focus,
+-- Malevolence, Shadow Mastery, etc.) do not. Stats already priced the
+-- target's vulnerability, creature bonuses and each spell's base damage.
+function ns.PrepareCasterItems(s,c,rank,pct,miss,crit,piercing,pierce)
+    local shadow,fire,other,prism=1,1,1,1
+    if c.model=="DPS Priest" then
+        shadow=(1+.02*rank("Darkness"))*(1+.1*rank("Shadowform"))
+    elseif c.model=="Balance" then
+        other=1+pct("Naturalist",2)
+        shadow,fire,prism=other,other,other*(1+.1*rank("Moonkin Form"))
+    elseif c.model=="Warlock" then
+        shadow,fire,other,prism=s.itemShadow,s.itemFire,s.itemCurse,s.itemCurse
+    end
+    local sources={}
+    for _,p in ipairs(s.spellProcs) do
+        local id=p.id
+        if not sources[id] then
+            sources[id]=#s.sources+1
+            s.sources[sources[id]]=ns.LandedSpellProcs[id]
+        end
+        p.itemIndex=sources[id]
+        p.shadow=id==278229 or id==17780 or id==274647
+        p.fire=id==9419 or id==273003
+        local factor=p.shadow and shadow or p.fire and fire or id==278304 and prism or other
+        if p.duration==0 then
+            -- Soulrip and Engulfing Shadows are binary. Only the latter
+            -- suppresses the damage roll for piercing (EV-0142).
+            local resist=p.shadow and math.max(0,miss-piercing/600) or miss
+            factor=factor*(1-resist)*(1+.5*crit)*(id==17780 and 1 or pierce)
+        end
+        p.itemFactor=factor
+    end
+end
+
+-- A channel's first landing and a missile's actual impact are separate
+-- opportunities. Use the cast's live duration for haste and instant casts.
+function ns.CasterItemDamage(s,d,time,cast,totals,duration,vulnerable,start)
+    local sum=0
+    local at=time+(d.channelProc and 0 or cast)
+    local f=s.destro
+    for _,item in ipairs(d.itemHits) do
+        local p=item.proc
+        local amount=item.damage
+        if start then
+            if p.ppm==0 then amount=0 end
+        elseif d.missiles then
+            amount=amount*math.min(5,math.floor((duration-time)/d.firstTick))
+        elseif p.ppm>0 and not d.channelProc and cast~=d.cast then
+            amount=amount*math.max(1.5,cast)/math.max(1.5,d.cast)
+        end
+        if p.shadow then
+            if s.weaving then amount=amount*(1+.03*s.weaving.itemStacks)
+            elseif f and at<f.shadowEnd then amount=amount*(1+f.shadow)
+            elseif d.shadow and at<vulnerable then amount=amount*(1+d.shadow) end
+        elseif p.fire and f and at<f.fireEnd then amount=amount*(1+f.fire) end
+        sum=sum+amount
+        if totals and amount>0 then totals[p.itemIndex]=(totals[p.itemIndex] or 0)+amount/duration end
+    end
+    return sum
+end
+
 -- EV-0337. A single Tusk ICD covers both hands and ranged attacks.
 -- An application can land without direct damage. Ticks and pets never roll.
 local shots={["Auto Shot"]=true,["Aimed Shot"]=true,["Multi-Shot"]=true,["Arcane Shot"]=true,
@@ -11,6 +73,7 @@ local function tuskChances(s,hunter,speed,off)
         local chance
         if hunter then
             if shots[name] then chance=speed*proc.rate
+            elseif d.offhand then chance=off[6]*proc.rate
             elseif name=="Melee" or name=="Windfury" or name=="Raptor Strike" or name=="Bladestorm"
                 or d.hunterMelee and not d.magic then chance=s.speed*proc.rate end
         elseif name=="Holy Strike" or name=="Sunder Armor" or d.offhand~=nil
@@ -41,7 +104,7 @@ function ns.PrepareCombatProcs(s,hunter,speed,off,resist,crit)
         source(s.matron,"Onyxia Whelpling")
         for i,d in ipairs(s.actions) do
             local name=s.sources[i]
-            d.helpful=name=="Seal of Fury" or name=="Holy Shield"
+            d.helpful=name=="Seal of Fury" or name=="Holy Shield" or name=="Barkskin"
         end
     end
 end
@@ -49,26 +112,87 @@ end
 -- Keep item rolls independent of the strike stream and of other gear.
 local M=2147483647
 function ns.ResetCombatProcs(s,seed,duration)
+    local chili=s.chiliProc
+    if chili then chili.seed,chili.ready,chili.total=(seed+311)*48271%M,0,0 end
+    local grave=s.grave
+    if grave then grave.seed,grave.ready,grave.total=(seed+173)*48271%M,0,0 end
     local p=s.tusk
     if p then p.seed,p.ready,p.total=(seed+149)*48271%M,0,0 end
     p=s.matron
     if p then
         p.seed,p.ready,p.total,p.stop,p.usedFocus=(seed+157)*48271%M,0,0,duration,false
-        if p.barkskin then
-            -- The Bear model budgets three Barkskins, one per minute.
-            for time=6,duration-1,60 do ns.MatronCast(p,time) end
-        elseif p.farseer then
+        if p.farseer then
             ns.MatronCast(p,0)
         end
     end
 end
 
-function ns.TuskHit(p,time,chance)
+function ns.RollHitProc(p,time,chance)
     if time<p.ready then return end
     p.seed=p.seed*16807%M
     if p.seed<chance*M then
         p.ready,p.total=time+p.icd,p.total+p.hit
     end
+end
+
+-- A summoned unit uses its own attack table. Fire totems explicitly opt
+-- out of the shaman's versus bonuses, even though their spells use its stats.
+local function owned(s,i,name,d)
+    return not (d and d.demon or s.guardian and name==s.guardian.name or name=="Pet" or
+        name=="Magma Totem" or name=="Searing Totem" or i==s.brandIndex or
+        s.matron and i==s.matron.index or s.grave and i==s.grave.index)
+end
+
+function ns.PrepareRacials(s,c,hp,miss)
+    if hp then
+        -- EV-0022. The landed application of a damaging DoT rolls once.
+        -- Its periodic ticks and non-damaging debuffs never roll. The
+        -- separate Shadow drain ignores damage modifiers but can miss.
+        local physical=c.class=="WARRIOR" or c.class=="PALADIN" or c.class=="ROGUE"
+        local chance=physical and .20 or .30
+        local index=#s.sources+1
+        s.grave={index=index,hit=hp*.04*(1-miss),icd=15}
+        s.sources[index]="Touch of the Grave"
+        ns.DamageIcons["Touch of the Grave"]=1260198
+        for i,d in ipairs(s.actions) do
+            local name=s.sources[i]
+            local strike=not d.passive or d.offhand~=nil or shots[name] or name=="White" or
+                name=="Windfury" or name=="Reckoning" or name=="Swift Judgement"
+            if strike and name~="Seal of Fury" and d.amount>0 and owned(s,i,name,d) then
+                -- Seal hits and the second hand of a dual strike are
+                -- combined with their triggering attack in the model.
+                local seal=c.model=="Protection" and (name=="White" or name=="Holy Strike" or name=="Reckoning")
+                local twice=seal or d.doubleStack or name=="Mutilate" or name=="Whirlwind" and not s.two
+                d.graveChance=twice and 1-(1-chance)^2 or chance
+            end
+        end
+    end
+    if not s.versus then return end
+    s.versusTotals,s.versusFactor={},{}
+    for i,name in ipairs(s.sources) do
+        local d=s.actions[i]
+        if owned(s,i,name,d) then
+            local share=d and d.guardianShare or 0
+            s.versusFactor[i]=1+(s.versus-1)*(1-share)
+        end
+    end
+end
+
+-- Reuse per-loadout scratch space only when a target bonus is active.
+-- Non-damage counters such as uptime keep their original units.
+function ns.VersusFight(s,seed,totals)
+    local damage=s.versusTotals
+    local dps=ns.DamageFight(s,seed,damage)
+    for i,value in pairs(damage) do
+        local factor=s.versusFactor[i]
+        if factor then
+            dps=dps+value*(factor-1)
+            value=value*factor
+        end
+        if totals then totals[i]=(totals[i] or 0)+value end
+        damage[i]=0
+    end
+    return dps
 end
 
 -- EV-0307. Only helpful instants are in these DPS rotations. Roll once
@@ -170,7 +294,9 @@ function ns.UseBonus(s,a,v)
     if v.mana then a[31]=a[31]+5*v.mana/180 end
     if v.spellCrit then a[55]=a[55]+v.spellCrit end
     if v.sp then a[5]=a[5]+v.sp end
-    if v.haste then a[19]=a[19]+1000*v.haste end
+    if v.meleeHaste then a[60]=a[60]+100*v.meleeHaste end
+    if v.rangedHaste then a[61]=a[61]+100*v.rangedHaste end
+    if v.castHaste then a[62]=a[62]+100*v.castHaste end
     if v.physical then
         a[37]=a[37]+v.physical
         s.min,s.max=s.min+v.physical,s.max+v.physical
@@ -226,7 +352,7 @@ function ns.EquipmentBonus(s,c,a,id,slot)
         s.tusk={rate=v.tusk[2]/60,icd=v.tusk[3],hit=v.tusk[7]*s.magicTaken}
     end
     if v.matron then
-        s.matron={data=v,chance=v.ppm*1.5*M/60,hit=v.hit*.83*s.magicTaken,barkskin=c.model=="Feral Bear",
+        s.matron={data=v,chance=v.ppm*1.5*M/60,hit=v.hit*.83*s.magicTaken,
             farseer=c.model=="Enhancement" and (c.talents["Rage of the Farseer"] or 0)>0}
     end
     if v.poker then s.poker={off=slot==17,values=v} end
@@ -280,8 +406,10 @@ function ns.EquipmentBonus(s,c,a,id,slot)
             s.blockWindow=v.duration
             s.openingBlock=extra*180/v.duration
         end
-        if v.ppm then a[23]=a[23]+500*extra end
-        if c.model=="Prot Warrior" then s.blockRate=(s.blockRate or .2)+.3*extra end
+        -- Warrior Shield Block already covers the buffed swings. Count
+        -- the temporary bonus only on uncovered swings, once.
+        if c.model=="Prot Warrior" then s.blockBonus=(s.blockBonus or 0)+.3*extra
+        elseif v.ppm then a[23]=a[23]+500*extra end
     end
     if tank and v.block then s.blockProc=(s.blockProc or 0)+v.block end
     if v.onHitMana and c.model=="Protection" then a[31]=a[31]+5*v.onHitMana/(v.icd+2/v.chance) end
@@ -305,7 +433,7 @@ end
 
 -- Expected exposure over 180s. Only run when preparing a tank with
 -- charged trinkets. The regular boss swings are the only incoming attacks.
-function ns.AvoidanceUses(s,a,interval,bear)
+function ns.AvoidanceUses(s,interval,bear)
     local v=s.vigilant
     if v then
         -- Chance of having spent zero, one or two charges before each hit.
@@ -329,8 +457,9 @@ function ns.AvoidanceUses(s,a,interval,bear)
             end
         end
         s.badgeArmor=v.armorStack*exposure/180
+        -- An average over the pull. Add it once after flooring the
+        -- permanent rating, as each real stack contributes whole points.
         s.badgeDefense=v.defenseStack*exposure/180
-        a[22]=a[22]+s.badgeDefense
     end
 end
 

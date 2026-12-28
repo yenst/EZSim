@@ -8,6 +8,7 @@ local function display(tip)
     local row=link and ns.Cached(link)
     if row then
         tip:AddLine("EZSim   "..ns.UI.FormatDelta(row.delta,row.percent,row.ci).."   "..row.slot,.94,.72,.28)
+        if row.warning then tip:AddLine(row.warning,.94,.72,.28,true) end
         tip:Show()
     end
 end
@@ -28,7 +29,7 @@ function ns.QuickFinish(result,err)
     end
 end
 
-if TooltipDataProcessor and Enum and Enum.TooltipDataType then
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item,display)
 elseif GameTooltip:HasScript("OnTooltipSetItem") then
     GameTooltip:HookScript("OnTooltipSetItem",display)

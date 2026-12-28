@@ -12,6 +12,13 @@ for op in ("SetTexture SetTexCoord SetVertexColor SetFont SetFrameLevel SetTople
 function methods:IsMouseOver() return self.hovered end
 function methods:SetTexture(path) self.path=path end
 function methods:SetScript(key,fn) self.scripts[key]=fn end
+function methods:RegisterEvent(key)
+    self.events=self.events or {}
+    self.events[key]=true
+end
+function methods:UnregisterEvent(key)
+    if self.events then self.events[key]=nil end
+end
 function methods:SetText(t) self.content=t end
 function methods:GetText() return self.content or "" end
 function methods:SetWidth(w) self.width=w end
@@ -147,16 +154,105 @@ assert(not ns.ProfileSpec({talents={Conviction=3,Precision=3}}))
 assert(ns.SpecIcon("Retribution"):find("Spell_Holy_AuraOfLight"))
 assert(ns.SpecIcon(nil)=="")
 ns.SelectProfile(nil)
+do
+    local oldRace,oldSide=UnitRace,UnitFactionGroup
+    local id,side=95,"Horde"
+    UnitRace=function() return "Localized","Skyborne",id end
+    UnitFactionGroup=function() return side end
+    assert(ns.Snapshot().race=="HighOrderSkyborne")
+    id,side=96,"Alliance"
+    assert(ns.Snapshot().race=="WindshaperSkyborne")
+    id=nil
+    assert(ns.Snapshot().race=="HighOrderSkyborne")
+    side="Horde"
+    assert(ns.Snapshot().race=="WindshaperSkyborne")
+    UnitRace=function() end
+    assert(not pcall(ns.Snapshot))
+    UnitRace,UnitFactionGroup=oldRace,oldSide
+end
 GetProfessions=function() return 1,2 end
 GetProfessionInfo=function(i) return "localized",0,300,300,0,0,i==1 and 197 or 165 end
 local jobs=ns.Snapshot().professions
 assert(jobs.Tailoring and jobs.Leatherworking and not jobs.Blacksmithing)
+do
+    local level=204
+    GetProfessions=function() return 1 end
+    GetProfessionInfo=function() return "localized",0,level,300,0,0,202,0 end
+    local learner=ns.Snapshot()
+    assert(learner.professions.Engineering and not ns.CanUseSapper(learner))
+    level=205
+    assert(ns.TrainingChanged(learner,"SKILL_LINES_CHANGED"))
+    local engineer=ns.Snapshot()
+    level=206
+    assert(ns.CanUseSapper(engineer) and not ns.TrainingChanged(engineer,"SKILL_LINES_CHANGED"))
+end
 GetProfessions,GetProfessionInfo=nil,nil
+do
+    local oldBook,oldKnown,oldSpell,oldCount,oldLine=C_SpellBook,IsSpellKnown,C_Spell,GetNumSkillLines,GetSkillLineInfo
+    C_SpellBook=nil
+    IsSpellKnown=function(id) return id==4038 end
+    C_Spell={GetSpellName=function(id) if id==4036 then return "Ingenieurskunst" end end}
+    GetNumSkillLines=function() return 1 end
+    GetSkillLineInfo=function() return "Ingenieurskunst",false,nil,200,0,5 end
+    assert(ns.CanUseSapper(ns.Snapshot()))
+    GetSkillLineInfo=nil
+    assert(not ns.CanUseSapper(ns.Snapshot()))
+    IsSpellKnown=function(id) return id==12656 end
+    assert(ns.CanUseSapper(ns.Snapshot()))
+    C_SpellBook,IsSpellKnown,C_Spell,GetNumSkillLines,GetSkillLineInfo=oldBook,oldKnown,oldSpell,oldCount,oldLine
+end
 local commission=ns.Snapshot()
 assert(commission.gear[14].id==12846 and not commission.omitted)
 assert(#ns.Candidates(commission,"item:11815")==2)
 local unique=ns.Candidates(commission,"item:12846")
 assert(#unique==1 and unique[1].index==14)
+-- The default item picker follows the profile's faction. Unknown races and
+-- BoP recipes without recorded professions must still be comparable.
+do
+    local c={class="MAGE",gear={},race="HighOrderSkyborne"}
+    local alliance,horde="item:20073","item:20068"
+    local old=C_Container.GetContainerItemLink
+    C_Container.GetContainerItemLink=function(_,i) return i==1 and alliance or horde end
+    local ok,err=pcall(ns.Candidates,c,horde)
+    assert(not ok and err:find("Horde") and ns.Candidates(c,alliance)[1].index==15)
+    local bags=ns.Candidates(c)
+    assert(#bags==1 and bags[1].link==alliance)
+    for _,race in ipairs({"Scourge","Undead","BloodElf","WindshaperSkyborne"}) do
+        c.race=race
+        bags=ns.Candidates(c)
+        assert(#bags==1 and bags[1].link==horde and not pcall(ns.Candidates,c,alliance))
+    end
+    c.race="Unknown"
+    assert(#ns.Candidates(c)==2)
+    C_Container.GetContainerItemLink=function() end
+    C_Container.GetContainerItemID=function() return 20073 end
+    ok,err=pcall(ns.Candidates,c)
+    assert(not ok and err:find("bag 0"))
+    C_Container.GetContainerItemID=nil
+    C_Container.GetContainerItemLink=old
+    for class,id in pairs({MAGE=14152,WARLOCK=14153,PRIEST=14154}) do
+        c.class,c.professions=class,nil
+        local robe="item:"..id
+        assert(ns.Candidates(c,robe)[1].warning:find("Tailoring"))
+        c.professions=jobs
+        assert(not ns.Candidates(c,robe)[1].warning)
+    end
+    c.class="PALADIN"
+    assert(not pcall(ns.Candidates,c,"item:14152"))
+end
+-- A weapon tagged Off Hand still needs dual wield. Shields and held items do not.
+do
+    local c={class="MAGE",gear={[16]=ns.Parse("item:12590")}}
+    assert(not pcall(ns.Candidates,c,"item:18392"),"Mage cannot equip Distracting Dagger off hand")
+    assert(ns.Candidates(c,"item:5028")[1].index==17)
+    assert(#ns.Candidates(c,"item:278461")==1)
+    c.class="ROGUE"
+    assert(ns.Candidates(c,"item:18392")[1].index==17)
+    assert(#ns.Candidates(c,"item:278461")==2)
+    c.class,c.gear[16]="PALADIN",ns.Parse("item:11684")
+    assert(ns.Candidates(c,"item:7726")[1].index==17)
+    assert(not pcall(ns.Candidates,c,"item:12939"))
+end
 equipped[14]=nil
 local empty=ns.Build(ns.Snapshot())
 assert(ns.Fight(empty,42)==ns.Fight(ns.Build(commission),42))
@@ -171,6 +267,19 @@ assert(not pcall(ns.Snapshot))
 equipped[16],equipped[14]="item:647:1900","item:12846:0"
 local ranks=ns.Snapshot().talents
 assert(ranks["Divine Strength"]==5 and ranks["Seal of Command"]==1 and ranks["Unsealed Wrath"]==1)
+-- An equipped item without its link and an unreadable talent entry are
+-- loading states. Neither should produce a silently incomplete comparison.
+do
+    local oldID,oldEntry=GetInventoryItemID,C_Traits.GetEntryInfo
+    GetInventoryItemID=function(_,slot) if slot==1 then return 278960 end end
+    local ready,err=pcall(ns.Snapshot)
+    assert(not ready and err:find("Head"))
+    GetInventoryItemID=oldID
+    C_Traits.GetEntryInfo=function(config,id) if id~=12 then return oldEntry(config,id) end end
+    ready,err=pcall(ns.Snapshot)
+    assert(not ready and err:find("talents"))
+    C_Traits.GetEntryInfo=oldEntry
+end
 C_ClassTalents.GetActiveConfigID=function() return nil end
 C_SpecializationInfo={GetCombatConfigIDForSpecGroup=function(group) assert(group==1) return 7 end}
 assert(ns.Snapshot().talents["Unsealed Wrath"]==1)
@@ -181,7 +290,7 @@ C_ClassTalents.GetActiveConfigID=function() return 7 end
 launcher.OnClick(nil,"LeftButton")
 assert(EZSimWindow.height==272)
 if skinTest then
-    assert(shells==1 and closes==1 and buttons==33 and ns.Theme.font=="TestFont")
+    assert(shells==1 and closes==1 and buttons==34 and ns.Theme.font=="TestFont")
     local before=#widgets
     accent=.9
     refresh()
@@ -247,8 +356,17 @@ click("Mounted")
 click("Snow")
 click("Mountain")
 click("Day")
+click("Cavernous")
+click("Spring")
 local snapshot=ns.Snapshot()
 assert(snapshot.mob==2 and snapshot.family==10 and snapshot.mounted==1 and snapshot.areas[2] and snapshot.areas[3])
+assert(snapshot.areas[8] and snapshot.areas[14] and ns.Conditions[18469].area[8][13]==16)
+for i,season in ipairs({"Summer","Autumn","Winter"}) do
+    click(season)
+    assert(ns.db.areas[i+14] and not ns.db.areas[i+13] and snapshot.areas[14])
+end
+click("Winter")
+assert(not ns.db.areas[17] and ns.db.areas[8] and ns.db.areas[11])
 click("Night")
 click("Ogre")
 assert(ns.db.family==11 and ns.db.areas[12] and not ns.db.areas[11] and snapshot.areas[11])
@@ -258,6 +376,22 @@ click("Encounter")
 assert(#widgets==created)
 click("Demon")
 assert(ns.db.mob==0)
+click("Reset")
+click("Swine")
+assert(ns.db.family==7 and ns.TargetMob(ns.Snapshot())==0)
+click("Winged")
+assert(ns.db.family==20 and ns.TargetMob(ns.Snapshot())==0)
+do
+    local c=ns.Snapshot()
+    c.gear={[16]=ns.Parse("item:278461")}
+    c.class,c.model,c.talents,c.preset,c.consumables="ROGUE","Rogue",{},"self",false
+    local function strike() return ns.Build(c).procs[1].damage end
+    local winged=strike()
+    c.mob=3
+    assert(strike()==winged,"Dragonkin and Winged must not stack")
+    c.mob,c.family=0,0
+    assert(winged==3*strike(),"Secare'alas versus Winged")
+end
 click("Reset")
 click("Encounter")
 assert(not next(ns.db.areas) and ns.db.family==0 and ns.db.mounted==0)
@@ -309,7 +443,15 @@ assert(reads==1)
 click("Performance monitor")
 click("Results")
 assert(not ns.db.monitor)
+local function displayedBars()
+    local count=0
+    for _,f in ipairs(frames) do
+        if f.fill and f.name and f.val and visible(f) then count=count+1 end
+    end
+    return count
+end
 assert(EZSimWindow.height==202+#ns.Consumes*22)
+assert(displayedBars()==#ns.Consumes,"Consumable gains omitted rows")
 click("General")
 click("Damage")
 click("Buff gains")
@@ -334,6 +476,9 @@ assert(not scheduler.scripts.OnUpdate)
 click("Buff gains")
 assert(not scheduler.scripts.OnUpdate)
 assert(EZSimWindow.height==202+#ns.BuffsFor(ns.Snapshot())*22)
+assert(displayedBars()==#ns.BuffsFor(ns.Snapshot()),"Raid buff gains omitted rows")
+assert(events.events.TRAIT_CONFIG_UPDATED and events.events.ACTIVE_COMBAT_CONFIG_CHANGED)
+events.scripts.OnEvent(events,"TRAIT_CONFIG_UPDATED",-1)
 assert(ns.Cached("item:13098")==cached)
 SlashCmdList.EZSIM("item:13098")
 assert(not scheduler.scripts.OnUpdate)
@@ -579,6 +724,8 @@ GameTooltip:Show()
 EZSimDrop()
 tick()
 events.scripts.OnEvent(events,"PLAYER_TALENT_UPDATE")
+events.scripts.OnEvent(events,"TRAIT_CONFIG_UPDATED",7)
+events.scripts.OnEvent(events,"ACTIVE_COMBAT_CONFIG_CHANGED")
 events.scripts.OnEvent(events,"PLAYER_EQUIPMENT_CHANGED",16)
 drain()
 assert(ns.Cached("item:280206"))
@@ -656,26 +803,43 @@ local mainID=mainDB.activeProfile
 assert(not mainID and mainDB.profiles==nil)
 local altDB={preset="self",activeProfile="Raid Ret",profiles={
     ["Raid Ret"]={links={[16]="item:647:1900"},talents={Precision=3}},
+    ["Old Alliance"]={links={[16]="item:647"},talents={Precision=3},race="Dwarf"},
 }}
 EZSimDB=altDB
 function UnitGUID() return nil end
-function UnitName() return "Alt","Second Realm" end
+function UnitName() return "Alt","Sage" end
+function UnitFullName() return "Alt","Sage" end
+function GetRealmName() return "Second Realm" end
 function UnitRace() return "Undead","Scourge" end
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 assert(altDB.profiles)
 function UnitGUID() return "player-2" end
+UNKNOWNOBJECT="Unknown"
+function UnitFullName() return UNKNOWNOBJECT,"" end
 events.scripts.OnEvent(events,"PLAYER_LOGIN")
+assert(altDB.profiles and not ns.HasLoadout() and not pcall(ns.Snapshot))
+assert(events.events.PLAYER_ENTERING_WORLD and events.events.UNIT_NAME_UPDATE)
+events.scripts.OnEvent(events,"PLAYER_ENTERING_WORLD")
+function UnitFullName() return "Alt","Sage" end
+events.scripts.OnEvent(events,"UNIT_NAME_UPDATE","target")
+assert(altDB.profiles)
+events.scripts.OnEvent(events,"UNIT_NAME_UPDATE","player")
+assert(not events.events.PLAYER_ENTERING_WORLD and not events.events.UNIT_NAME_UPDATE)
+assert(ns.HasLoadout() and ns.Snapshot().talents.Precision==3)
+UNKNOWNOBJECT=nil
 local altID=altDB.activeProfile
 assert(altID and not altDB.profiles and selected().owner=="player-2")
-assert(selected().character=="Alt-Second Realm" and ns.Build(ns.Snapshot()).touch)
+assert(named("Old Alliance").race=="Dwarf")
+assert(selected().character=="Alt Sage-Second Realm" and ns.Build(ns.Snapshot()).touch)
 local serial=EZSimAccount.serial
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 assert(EZSimAccount.serial==serial and altDB.activeProfile==altID)
 EZSimDB=mainDB
+UnitFullName,GetRealmName=nil,nil
 UnitGUID,UnitName,UnitRace=mainGUID,mainName,mainRace
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 assert(mainDB.preset=="raid" and not mainDB.activeProfile)
-assert(ns.SelectProfile(altID) and ns.ProfileLabel(altID)=="Alt · Raid Ret")
+assert(ns.SelectProfile(altID) and ns.ProfileLabel(altID)=="Alt Sage · Raid Ret")
 local alt=ns.Snapshot()
 assert(alt.race=="Scourge" and alt.gear[16].enchant==1900 and alt.talents.Precision==3)
 assert(ns.Build(alt).touch and alt.preset=="raid" and not ns.Build(ns.Snapshot(true)).touch)
@@ -683,6 +847,11 @@ local class,level=UnitClass,UnitLevel
 function UnitClass() return "Mage","MAGE" end
 function UnitLevel() return 20 end
 assert(ns.Snapshot().race=="Scourge" and not pcall(ns.Snapshot,true))
+selected().race=nil
+assert(ns.Snapshot().race=="Unknown" and ns.Candidates(ns.Snapshot(),"item:20068")[1].index==15)
+selected().race=999
+assert(ns.Snapshot().race=="Unknown" and not ns.Build(ns.Snapshot()).touch)
+selected().race="Scourge"
 UnitClass,UnitLevel=class,level
 assert(ns.EditProfile("rename","Alt raid"))
 assert(ns.EditProfile("save","Alt raid"))
@@ -693,6 +862,12 @@ assert(not ns.profiles[altID] and named("Alt raid").owner=="player-1")
 EZSimDB=altDB
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 assert(not altDB.activeProfile and altDB.preset=="self")
+local function resultInfo()
+    for _,w in ipairs(widgets) do
+        if visible(w) and w.tip and w.tip:find("^Comparison") then return w.reason end
+    end
+    error("Missing comparison details")
+end
 do
     function UnitClass() return "Rogue","ROGUE" end
     local oldEntry=C_Traits.GetEntryInfo
@@ -715,11 +890,42 @@ do
     assert(ns.Snapshot().rotation=="auto")
     assert(ns.SelectProfile(nil))
     assert(ns.Snapshot().rotation=="backstab")
+    local rotation
+    for _,button in ipairs(widgets) do
+        if button.tip=="Rotation" then rotation=button.label end
+    end
+    equipped[16]="item:11684"
+    events.scripts.OnEvent(events,"PLAYER_EQUIPMENT_CHANGED",16)
+    assert(rotation:GetText()=="Auto · Configurable","General kept a stale Backstab preview")
+    equipped[16]="item:12590"
+    events.scripts.OnEvent(events,"PLAYER_EQUIPMENT_CHANGED",16)
+    assert(rotation:GetText()=="Combat Backstab")
+    C_ClassTalents.GetActiveConfigID=function() return nil end
+    events.scripts.OnEvent(events,"ACTIVE_COMBAT_CONFIG_CHANGED")
+    assert(rotation:GetText()=="Loading talents")
+    C_ClassTalents.GetActiveConfigID=function() return 7 end
+    events.scripts.OnEvent(events,"TRAIT_CONFIG_UPDATED",7)
+    assert(rotation:GetText()=="Combat Backstab")
+    -- Cached comparisons retain uptime. A replay takes it from its own rolls.
+    local finish,result=ns.Finish
+    ns.Finish=function(r,err) result=r return finish(r,err) end
+    SlashCmdList.EZSIM("item:13098")
+    drain()
+    for i=1,3 do
+        if i==2 then
+            SlashCmdList.EZSIM("item:13098")
+            assert(not scheduler.scripts.OnUpdate)
+        elseif i==3 then click("Resim") drain() end
+        local expected=string.format("Slice and Dice uptime %.1f%%",result.sliceUptime)
+        assert(resultInfo():find(expected,1,true))
+    end
+    ns.Finish=finish
     for _,case in ipairs({
         {"HUNTER","Turret (Multi-Shot)","multi"},{"MAGE","Arcane Fire","arcaneFire"},
         {"WARLOCK","SM/Ruin","smRuin"},{"PALADIN","Default","default"},{"WARRIOR","Fury 2H","fury2h"},
     }) do
         function UnitClass() return case[1],case[1] end
+        id=next(ns.Classes[case[1]].names)
         if case[1]=="WARLOCK" then
             for definition,name in pairs(ns.Classes.WARLOCK.names) do
                 if name=="Demonic Sacrifice" then id=definition break end
@@ -750,11 +956,170 @@ do
         if case[1]=="WARRIOR" then
             click("Damage model")
             assert(ns.Snapshot().rotation=="auto" and visibleText("Generic"))
+            assert(ns.EditProfile("save","Warrior models"))
+            click("Damage model")
+            assert(ns.Snapshot().rotation==case[3])
+            assert(ns.EditProfile("delete"))
             click("Damage model")
             assert(ns.Snapshot().rotation==case[3])
         end
     end
     C_Traits.GetEntryInfo=oldEntry
+end
+-- Read learned books per class. Saved profiles must not inherit the viewer's ranks.
+do
+    local oldEntry,oldClass,oldBook=C_Traits.GetEntryInfo,UnitClass,C_SpellBook
+    local learned
+    C_SpellBook={IsSpellKnown=function(id) return learned==id end}
+    for token,books in pairs({
+        WARRIOR={bookHeroic=25286,bookRevenge=25288,bookShout=25289},
+        ROGUE={bookEvis=31016,bookBackstab=25300},
+        HUNTER={bookSting=25295,bookHawk=25296},
+        MAGE={bookFrostbolt=25304,bookMissiles=25345,bookFireball=25306},
+        DRUID={bookBite=31018,bookStarfire=25298},
+        SHAMAN={bookFlameShock=29228,bookEarth=25361},
+    }) do
+        UnitClass=function() return token,token end
+        C_Traits.GetEntryInfo=function() return {definitionID=next(ns.Classes[token].names)} end
+        for key,id in pairs(books) do
+            learned=id
+            assert(ns.EditProfile("save","Book ranks"))
+            learned=nil
+            local saved,live=ns.Snapshot(),ns.Snapshot(true)
+            for other in pairs(books) do
+                assert(saved[other]==(other==key) and live[other]==false,token.." "..other)
+            end
+            selected()[key]=nil
+            learned=id
+            assert(not ns.Snapshot()[key] and ns.Snapshot(true)[key],"legacy profile used a live book")
+            assert(ns.EditProfile("delete"))
+        end
+    end
+    C_Traits.GetEntryInfo,UnitClass,C_SpellBook=oldEntry,oldClass,oldBook
+end
+-- Real saved loadouts freeze the imbue and the Hunter's current pet state.
+do
+    local oldEntry,oldExists=C_Traits.GetEntryInfo,UnitExists
+    local token="SHAMAN"
+    UnitClass=function() return token,token end
+    C_Traits.GetEntryInfo=function() return {definitionID=next(ns.Classes[token].names)} end
+    local imbue
+    for _,w in ipairs(widgets) do if w.tip=="Main-hand imbue" then imbue=w end end
+    equipped[16]="item:278217"
+    ns.ResetView()
+    assert(ns.Snapshot().model=="Elemental" and not visible(imbue))
+    click("Damage model")
+    assert(ns.Snapshot().model=="Enhancement" and visible(imbue) and visibleText("Default"))
+    assert(ns.Snapshot().imbue=="Windfury")
+    click("Main-hand imbue · Windfury")
+    assert(ns.EditProfile("save","Weapon imbue"))
+    assert(selected().imbue=="Flametongue")
+    for _,value in ipairs({"Flametongue","Frostbrand","Rockbiter","None"}) do
+        assert(ns.Snapshot().imbue==value and ns.Snapshot(true).imbue=="Flametongue")
+        click("Main-hand imbue · "..value)
+    end
+    assert(ns.Snapshot().imbue=="Windfury")
+    click("Damage model")
+    assert(not visible(imbue))
+    click("Damage model")
+    assert(ns.Snapshot().imbue=="Windfury")
+    SlashCmdList.EZSIM("item:13098")
+    drain()
+    local setup=resultInfo()
+    assert(setup:find("Rotation · Default",1,true) and setup:find("Main-hand imbue · Windfury",1,true))
+    click("General")
+    click("Main-hand imbue")
+    assert(not ns.Cached("item:13098"))
+    local build,calls=ns.Build,0
+    ns.Build=function(c,...)
+        assert(c.imbue=="Windfury")
+        calls=calls+1
+        return build(c,...)
+    end
+    click("Results")
+    click("Resim")
+    drain()
+    ns.Build=build
+    assert(calls==3 and not ns.Cached("item:13098"))
+    assert(resultInfo():find("Main-hand imbue · Windfury",1,true))
+    click("General")
+    assert(ns.EditProfile("delete"))
+    assert(ns.Snapshot().imbue=="Flametongue")
+    click("Damage model")
+    assert(ns.EditProfile("save","Elemental"))
+    click("Damage model")
+    assert(ns.Snapshot().imbue=="Flametongue")
+    local c=ns.Snapshot()
+    c.preset,c.consumables,c.bookEarth,c.bookFlameShock="raid",true,true,true
+    calls=0
+    ns.Build=function(input,...)
+        assert(input.imbue=="Flametongue" and input.bookEarth and input.bookFlameShock)
+        calls=calls+1
+        return build(input,...)
+    end
+    local gains=ns.RunPlan(c,{buffs=true,consumes=true}, {},100,noop)
+    ns.Build=build
+    assert(calls==3+#gains.buffs.entries+#gains.consumes.entries)
+    assert(ns.EditProfile("delete"))
+
+    token="HUNTER"
+    equipped[16],equipped[18]="item:12784","item:280020"
+    ns.ResetView()
+    assert(not visible(imbue) and ns.Snapshot().hunterPet==nil and events.events.UNIT_PET)
+    local active=true
+    UnitExists=function(unit) assert(unit=="pet") return active end
+    UnitCreatureFamily=function() return "Chat",2 end
+    assert(ns.EditProfile("save","Hunter pet"))
+    UnitCreatureFamily=function() return "Loup" end
+    C_CreatureInfo={GetCreatureFamilyInfo=function(id) if id==1 then return {name="Loup"} end end}
+    assert(ns.Snapshot().hunterPetFamily=="Cat" and ns.Snapshot(true).hunterPetFamily=="Wolf")
+    UnitCreatureFamily,C_CreatureInfo=nil,nil
+    active=nil
+    assert(ns.Snapshot().hunterPet==true and ns.Snapshot(true).hunterPet==false)
+    selected().hunterPet=nil
+    assert(ns.Snapshot().hunterPet==nil)
+    assert(ns.EditProfile("delete"))
+    assert(ns.EditProfile("save","Hunter pet"))
+    active=true
+    assert(ns.Snapshot().hunterPet==false and ns.Snapshot(true).hunterPet==true)
+    assert(ns.EditProfile("delete"))
+    SlashCmdList.EZSIM("item:13098")
+    drain()
+    assert(resultInfo():find("Hunter pet · Active",1,true))
+    events.scripts.OnEvent(events,"UNIT_PET","player")
+    active=false
+    events.scripts.OnEvent(events,"UNIT_PET","party1")
+    assert(ns.Cached("item:13098"))
+    events.scripts.OnEvent(events,"UNIT_PET","player")
+    assert(not ns.Cached("item:13098"))
+
+    token="MAGE"
+    equipped[16],equipped[18]="item:22383",nil
+    ns.ResetView()
+    SlashCmdList.EZSIM("item:14152")
+    drain()
+    for i=1,2 do
+        if i==2 then click("Resim") drain() end
+        local row=ns.Cached("item:14152")
+        assert(row and row.warning:find("Tailoring"))
+        local shown
+        for _,w in ipairs(widgets) do
+            if w.data==row and visible(w) then
+                w.scripts.OnEnter(w)
+                shown=GameTooltip.line==row.warning
+                w.scripts.OnLeave(w)
+            end
+        end
+        assert(shown)
+        local item=GameTooltip.GetItem
+        function GameTooltip:GetItem() return "Robe",row.link end
+        GameTooltip.line=nil
+        GameTooltip:Show()
+        ns.QuickFinish({rows={row}})
+        assert(GameTooltip.line==row.warning)
+        GameTooltip.GetItem=item
+    end
+    C_Traits.GetEntryInfo,UnitExists=oldEntry,oldExists
 end
 -- A different class saves its live build and the Paladin reopens it.
 function UnitClass() return "Druid","DRUID" end
@@ -768,7 +1133,24 @@ assert(ns.Snapshot().model=="Balance")
 ns.NextModel()
 assert(ns.Snapshot().model=="Feral Cat")
 local oldKnown=IsSpellKnown
+-- Ignore unrelated spell and skill updates, cancel when an actual rank
+-- changes during work, and invalidate cached comparisons on profession changes.
+IsSpellKnown=function() return false end
+SlashCmdList.EZSIM("item:13098")
+tick()
+assert(events.events.SPELLS_CHANGED and events.events.SKILL_LINES_CHANGED)
+events.scripts.OnEvent(events,"SPELLS_CHANGED")
+assert(scheduler.scripts.OnUpdate)
 IsSpellKnown=function(id) return id==31018 end
+events.scripts.OnEvent(events,"SPELLS_CHANGED")
+assert(not scheduler.scripts.OnUpdate and not ns.Cached("item:13098"))
+SlashCmdList.EZSIM("item:13098")
+drain()
+events.scripts.OnEvent(events,"SKILL_LINES_CHANGED")
+assert(ns.Cached("item:13098"))
+IsSpellKnown=function(id) return id==31018 or id==3908 end
+events.scripts.OnEvent(events,"SKILL_LINES_CHANGED")
+assert(not ns.Cached("item:13098"))
 assert(ns.EditProfile("save","Cat"))
 IsSpellKnown=oldKnown
 local catID=ns.db.activeProfile
@@ -782,6 +1164,8 @@ assert(cat.bookBite and cat.class=="DRUID" and cat.model=="Feral Cat" and cat.ta
 assert(ns.Build(cat).sources[1]=="White")
 SlashCmdList.EZSIM("item:13098")
 drain()
+events.scripts.OnEvent(events,"SPELLS_CHANGED")
+events.scripts.OnEvent(events,"SKILL_LINES_CHANGED")
 assert(ns.Cached("item:13098"))
 click("General")
 click("Damage model")

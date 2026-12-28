@@ -31,6 +31,6 @@ for row in rows do
         print(("%s  %.1f vs %.1f (%+.2f%%)"):format(name,sum/1000,go,error))
     end
 end
-assert(count==59,"Incomplete item reference matrix")
+assert(count==93,"Incomplete item reference matrix")
 print(("%d/%d item cases outside 5%%. Worst %.2f%%"):format(misses,count,worst))
 assert(misses==0,"Item total DPS outside the 5% tolerance")

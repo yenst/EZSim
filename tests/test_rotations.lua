@@ -8,7 +8,7 @@ local function actions(speed)
     local s={actions={},sources={},speed=speed}
     local map={}
     local function attack(name,value,cd,cost)
-        local d={amount=value,miss=.1,bonus=1,cost=cost}
+        local d={amount=value,miss=.1,crit=.1,bonus=1,cost=cost}
         s.actions[#s.actions+1],s.sources[#s.sources+1]=d,name
         map[name]=d
         return d
@@ -16,11 +16,11 @@ local function actions(speed)
     return s,map,attack
 end
 
-local function rogue(speed,dagger,pair,preset,sliceRank)
+local function rogue(speed,dagger,pair,preset,sliceRank,book,wounds)
     local s,map,attack=actions(speed)
-    local c={roguePreset=preset,talents={Ruthlessness=3,["Relentless Strikes"]=5,
+    local c={roguePreset=preset,bookBackstab=book,talents={Ruthlessness=3,["Relentless Strikes"]=5,
         ["Cold Blood"]=1,Composure=2,["Flawless Execution"]=1,Mutilate=pair and 1 or 0,
-        ["Improved Slice and Dice"]=sliceRank or 3}}
+        ["Improved Slice and Dice"]=sliceRank or 3,["Puncturing Wounds"]=wounds}}
     -- Fixed 100 MH and 50 OH base damage, 1400 AP, 1.4s off hand.
     ns.RogueRotation(s,c,attack,100+100*speed,50+50*1.4,1400,dagger,pair,1.4,1)
     assert(s.coldBlood==(pair and 4 or 5))
@@ -32,13 +32,18 @@ assert(sword.Garrote.amount==(109+.0291*1.185*1400)*6)
 assert(sword.Shank.miss==0 and sword.Shank.amount==60)
 assert(sword["Sinister Strike"].amount==100+240+68)
 assert(rogue(1.6,false,false)["Sinister Strike"].amount==sword["Sinister Strike"].amount)
-assert(rogue(1.5,true,false,"backstab").Backstab.amount==(100+170+150)*1.5)
+assert(rogue(1.5,true,false,"backstab").Backstab.amount==(100+170+140)*1.5)
+local book=rogue(1.5,true,false,"backstab",3,true,3).Backstab
+assert(book.amount==(100+170+150)*1.5 and book.crit==.4 and book.bonusPoint==.45)
+local muti=rogue(1.5,true,true,"configurable",3,false,3).Mutilate
+assert(muti.crit==.25 and not muti.bonusPoint)
 assert(rogue(1.5,true,false)["Sinister Strike"])
 assert(rogue(2.8,false,false,"backstab")["Sinister Strike"])
 assert(rogue(2.8,false,false,"unknown")["Slice and Dice"])
 assert(not rogue(2.8,false,false,"direct")["Slice and Dice"])
 assert(not rogue(2.8,false,false,"configurable",2)["Slice and Dice"])
 assert(rogue(1.5,true,false,"backstab",2)["Slice and Dice"])
+assert(not rogue(2.8,false,false,"backstab",2)["Slice and Dice"])
 assert(rogue(1.5,true,true).Mutilate.amount==100+170+50+85+176)
 assert(sword.Eviscerate.cost==20)
 for _,d in ipairs({sword.Eviscerate,sword["Slice and Dice"]}) do
@@ -96,12 +101,12 @@ seals("auto","Command + Righteousness")
 seals("default","Command + Righteousness")
 seals("sorSof","Righteousness + Fury")
 ret.gear[16]=ns.Parse("item:9449")
-seals("default","Righteousness + Fury")
+seals("default","Command + Righteousness")
 ret.talents["Holy Shock"]=1
-seals("auto","Righteousness")
+seals("auto","Righteousness then Command")
 ret.talents["Holy Shock"]=nil
 ret.talents["Unsealed Wrath"]=nil
-seals("sorSof","Righteousness")
+seals("sorSof","Command")
 ret.gear[16]=ns.Parse("item:280206")
 seals("auto","Command")
 ret.talents["Holy Shock"],ret.talents["Unsealed Wrath"]=1,1

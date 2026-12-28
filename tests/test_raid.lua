@@ -15,7 +15,8 @@ s.magicTaken=1
 ns.Fight(s,42,base)
 assert(base[1]==boosted[1] and base[14]==boosted[14],"physical damage changed")
 for i=2,10 do assert(math.abs(boosted[i]-base[i]*1.10)<1e-8) end
-assert(math.abs(boosted[13]-base[13]*1.10)<1e-8)
+-- Touch of the Grave uses SpellFlagIgnoreModifiers in Forever.
+assert(base[13]>0 and boosted[13]==base[13])
 for _,preset in ipairs({"raid","party","self"}) do
     c.preset=preset
     c.consumables=false

@@ -1,5 +1,5 @@
 local name, ns = ...
-local running, done, total, last, hasResult
+local running, done, total, last, hasResult, liveSnapshot
 local cache, count, serial = {},0,0
 
 local function remember(result)
@@ -10,7 +10,8 @@ local function remember(result)
         local entry=grouped[key]
         if not entry then
             serial=serial+1
-            entry={snapshot=result.snapshot,rotationLabel=result.rotationLabel,rows={},stamp=serial,dps=result.dps,ci=result.ci,partial=result.partial,quick=result.mode=="quick"}
+            entry={snapshot=result.snapshot,rotationLabel=result.rotationLabel,sliceUptime=result.sliceUptime,
+                rows={},stamp=serial,dps=result.dps,ci=result.ci,partial=result.partial,quick=result.mode=="quick"}
             grouped[key]=entry
             if not cache[key] then count=count+1 end
             cache[key]=entry
@@ -68,7 +69,7 @@ end
 
 local function invalidate()
     ns.Cancel()
-    cache,count,hasResult={},0,false
+    cache,count,hasResult,liveSnapshot={},0,false,nil
     ns.ResetView(true)
 end
 
@@ -91,10 +92,15 @@ end
 
 local function loadProfiles(db)
     local guid=UnitGUID("player")
-    local player,realm=UnitName("player")
-    local _,race=UnitRace("player")
-    if not realm or realm=="" then realm=GetRealmName() end
-    if not guid or not player or not race or not realm or realm=="" then return false end
+    -- Forever's UnitFullName returns first name and surname. Keep both
+    -- in the short profile label and obtain the realm separately.
+    local player,second=(UnitFullName or UnitName)("player")
+    local realm=not UnitFullName and second
+    local race=ns.LiveRace()
+    if not realm or realm=="" then realm=GetRealmName and GetRealmName() end
+    if not realm or realm=="" then realm=GetNormalizedRealmName and GetNormalizedRealmName() end
+    if not guid or not player or player==UNKNOWNOBJECT or not race or not realm or realm=="" then return false end
+    if UnitFullName and second and second~="" then player=player.." "..second end
     ns.owner,ns.character=guid,player.."-"..realm
     EZSimAccount=EZSimAccount or {}
     EZSimAccount.profiles=EZSimAccount.profiles or {}
@@ -123,7 +129,7 @@ local function loadProfiles(db)
                 label=name.." "..i
             end
             local id=allocateID()
-            p.name,p.owner,p.character,p.race=label,guid,ns.character,race
+            p.name,p.owner,p.character,p.race=label,guid,ns.character,p.race or race
             ns.profiles[id]=p
             if db.activeProfile==name then db.activeProfile=id end
         end
@@ -180,9 +186,19 @@ function ns.EditProfile(action,raw)
     local ok,c=pcall(ns.Snapshot,true)
     if not ok then return nil,tostring(c):gsub("^.-:%d+: ","") end
     if not c.gear[16] or not next(c.talents) then return nil,"Equip a weapon and load talents" end
-    local saved={professions=c.professions,bookBite=c.bookBite,bookEvis=c.bookEvis,bookRevenge=c.bookRevenge,bookHeroic=c.bookHeroic,class=c.class,model=c.model,links={},talents=c.talents,name=name,owner=ns.owner,character=ns.character,race=c.race}
-    if ns.Rotations[c.model] then saved.rotations={[c.model]=c.rotation} end
+    local saved={professions=c.professions,class=c.class,model=c.model,links={},talents=c.talents,name=name,owner=ns.owner,character=ns.character,race=c.race}
+    ns.CopyBookRanks(saved,c)
+    -- Preserve the live character's choices when saving on a different
+    -- model, e.g. a Fury rotation saved while viewing Protection.
+    for _,model in ipairs(ns.Models[c.class]) do
+        if ns.Rotations[model] then
+            saved.rotations=saved.rotations or {}
+            saved.rotations[model]=ns.RotationChoice(model,ns.db)
+        end
+    end
     saved.demon,saved.sacrifice,saved.soulShards=c.demon,c.sacrifice,c.soulShards
+    saved.imbue,saved.hunterPet=c.imbue,c.hunterPet
+    saved.hunterPetFamily=c.hunterPetFamily
     for slot,item in pairs(c.gear) do saved.links[slot]=item.link end
     if c.omitted then
         for slot in pairs(c.omitted) do saved.links[slot]=GetInventoryItemLink("player",slot) end
@@ -206,6 +222,14 @@ function ns.SelectRotation(id)
     settings.rotations[model]=id
     invalidate()
     return true
+end
+
+local nextImbue={Windfury="Flametongue",Flametongue="Frostbrand",Frostbrand="Rockbiter",Rockbiter="None",None="Windfury"}
+function ns.NextImbue()
+    if running or select(2,ns.CurrentModel())~="Enhancement" then return end
+    local settings=ns.profiles[ns.db.activeProfile] or ns.db
+    settings.imbue=nextImbue[settings.imbue or "Windfury"] or "Windfury"
+    invalidate()
 end
 
 local nextDemon={Auto="Imp",Imp="Succubus",Succubus="Voidwalker",Voidwalker="Felhunter",Felhunter="None",None="Auto"}
@@ -262,7 +286,11 @@ function ns.ToggleCondition(group,id)
         local areas={}
         for k,v in pairs(db.areas) do areas[k]=v end
         if areas[id] then areas[id]=nil else areas[id]=true end
-        if id==11 then areas[12]=nil elseif id==12 then areas[11]=nil end
+        if id==11 then areas[12]=nil
+        elseif id==12 then areas[11]=nil
+        elseif id>=14 and id<=17 then
+            for season=14,17 do if season~=id then areas[season]=nil end end
+        end
         db.areas=areas
     elseif group=="mob" or group=="family" or group=="mounted" then
         db[group]=db[group]==id and 0 or id
@@ -289,7 +317,8 @@ function ns.Start(mode,link,plan,replay,historical)
     if mode=="quick" or mode=="compare" then
         local hit=not replay and lookup(link)
         if hit and (mode=="quick" or not hit.quick) then
-            ns.Finish({mode=mode,dps=hit.dps,ci=hit.ci,partial=hit.partial,snapshot=hit.snapshot,rotationLabel=hit.rotationLabel,rows=hit.rows,breakdown={}})
+            ns.Finish({mode=mode,dps=hit.dps,ci=hit.ci,partial=hit.partial,snapshot=hit.snapshot,
+                rotationLabel=hit.rotationLabel,sliceUptime=hit.sliceUptime,rows=hit.rows,breakdown={}})
             return true
         end
         if not link and not replay then ns.Finish(nil,"Select an item first.") return false end
@@ -305,6 +334,7 @@ function ns.Start(mode,link,plan,replay,historical)
             c.seed=((c.seed or 7919)+500*104729)%2147483647
         else
             c=ns.Snapshot()
+            if not ns.db.activeProfile then liveSnapshot=c end
         end
         if c.omitted then
             local slots={}
@@ -316,7 +346,7 @@ function ns.Start(mode,link,plan,replay,historical)
         local list={}
         if replay then
             for i,row in ipairs(replay.candidates or replay.rows) do
-                list[i]={gear=row.gear,index=row.index,slot=row.slot,link=row.link}
+                list[i]={gear=row.gear,index=row.index,slot=row.slot,link=row.link,warning=row.warning}
                 if i%8==0 then ns.Checkpoint() end
             end
         elseif mode=="plan" then
@@ -343,9 +373,16 @@ events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 events:RegisterEvent("PLAYER_TALENT_UPDATE")
 events:RegisterEvent("PLAYER_LEVEL_UP")
-events:SetScript("OnEvent",function(self,event,addon)
+events:RegisterEvent("SPELLS_CHANGED")
+events:RegisterEvent("SKILL_LINES_CHANGED")
+events:RegisterEvent("UNIT_PET")
+if C_Traits then
+    events:RegisterEvent("TRAIT_CONFIG_UPDATED")
+    events:RegisterEvent("ACTIVE_COMBAT_CONFIG_CHANGED")
+end
+events:SetScript("OnEvent",function(self,event,value)
     if event=="ADDON_LOADED" then
-        if addon~=name then return end
+        if value~=name then return end
         self:UnregisterEvent(event)
         local db=EZSimDB or {}
         if not ns.Speeds[db.speed] then db.speed="balanced" end
@@ -366,10 +403,33 @@ events:SetScript("OnEvent",function(self,event,addon)
         self:RegisterEvent("START_LOOT_ROLL")
     elseif event=="START_LOOT_ROLL" then
         ns.RefreshLootRolls()
-    elseif event=="PLAYER_LOGIN" then
-        self:UnregisterEvent(event)
-        loadProfiles(ns.db)
-    elseif (running or hasResult or event=="PLAYER_LEVEL_UP") and not ns.db.activeProfile then
-        invalidate()
+    elseif event=="PLAYER_LOGIN" or event=="PLAYER_ENTERING_WORLD" or event=="UNIT_NAME_UPDATE" then
+        if event=="UNIT_NAME_UPDATE" and value~="player" then return end
+        -- The name or realm can still be unavailable at PLAYER_LOGIN.
+        if loadProfiles(ns.db) then
+            self:UnregisterEvent("PLAYER_LOGIN")
+            self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+            self:UnregisterEvent("UNIT_NAME_UPDATE")
+            invalidate()
+        elseif event=="PLAYER_LOGIN" then
+            self:UnregisterEvent(event)
+            self:RegisterEvent("PLAYER_ENTERING_WORLD")
+            self:RegisterEvent("UNIT_NAME_UPDATE")
+        end
+    elseif event=="SPELLS_CHANGED" or event=="SKILL_LINES_CHANGED" then
+        if liveSnapshot and ns.TrainingChanged(liveSnapshot,event) then invalidate() end
+    elseif event=="UNIT_PET" then
+        if value=="player" and liveSnapshot and liveSnapshot.class=="HUNTER" then
+            local active,family=ns.LiveHunterPet()
+            if liveSnapshot.hunterPet~=active or liveSnapshot.hunterPetFamily~=family then invalidate() end
+        end
+    elseif not ns.db.activeProfile then
+        if event=="TRAIT_CONFIG_UPDATED" and value then
+            local active=ns.ActiveTalentConfig()
+            if active and value~=active then return end
+        end
+        -- The open rotation menu depends on talents and the main hand
+        -- even before the first simulation.
+        if event~="PLAYER_EQUIPMENT_CHANGED" or running or hasResult or value==16 then invalidate() end
     end
 end)

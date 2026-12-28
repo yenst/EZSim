@@ -6,6 +6,9 @@ function ns.Demonology(s,c,spell,firePower,shadowPower,crit,rank,pct,value,flame
     local fire=ns.CasterRotation(c)=="demoFire"
     local f={demo=true,fireBuild=fire,shadow=pct("Improved Shadow Bolt"),fire=0}
     s.destro=f
+    -- Searing Pain applies the aura even with no demon out. Without a pet
+    -- the stacks expire naturally, allowing the rest of the APL to run.
+    s.brandMax=value("Demonic Brand",2)
     f.tapAt=fire and .35 or .30
     local bane=value("Bane")/1000
     local first=#s.actions+1
@@ -30,6 +33,8 @@ function ns.Demonology(s,c,spell,firePower,shadowPower,crit,rank,pct,value,flame
         local cast=(ranks[17924][3]+value("Bane",2)/1000)*(1+pct("Decimation"))
         f.canDecimate=rank("Decimation")>0
         f.open=spell(17924,7,60*(1+pct("Decimation",2)),cast-ranks[17924][3])
+        -- The precast starts 90% of a normal cast plus travel before pull.
+        f.firstImpact=.1*(f.open.cast/(1+pct("Decimation"))+20/24)
         f.filler=f.pain
     else
         f.open=spell(11661,11,0,bane)
@@ -59,7 +64,7 @@ function ns.Demonology(s,c,spell,firePower,shadowPower,crit,rank,pct,value,flame
 end
 
 function ns.DemonReady(s,f,d,time,left)
-    if not f.pulled then return d==f.open and 0 or 181 end
+    if not f.pulled then return d==f.precast and 0 or 181 end
     if d==f.coil then return left<f.pain.cast and left>=20/24 and d.ready or 181 end
     if d==f.imm and left<=15 then return 181 end
     if d==f.pain then
@@ -68,6 +73,23 @@ function ns.DemonReady(s,f,d,time,left)
         if not f.fireBuild and left<f.open.cast+1 then return time end
         return 181
     end
-    if f.fireBuild and d==f.open and (time>=f.decimate or left<=d.cast+20/24) then return 181 end
+    if f.fireBuild and d==f.open then
+        if time>=f.decimate or time<f.decimateVisible or left<=d.cast+20/24 then return 181 end
+        -- The Cooldowns group prioritises Searing Pain in Doom's final 15s.
+        local doom=f.doom.expires-time
+        if doom>0 and doom<15 then return 181 end
+    end
     return d.ready
+end
+
+function ns.DemonTap(s,f,time,left,power)
+    if f.fireBuild then
+        if s.brandCharges==0 or s.brandEnd-time<2.5 then return false end
+        local doom=f.doom.expires-time
+        if doom>0 and doom<15 then return false end
+        -- The group's earlier Life Tap also runs when no further Doom fits
+        -- in the fight, using the preset's five-second allowance.
+        if (doom>0 or left<65) and doom<22 and power<2600 then return true end
+    end
+    return power<s.pool*f.tapAt
 end

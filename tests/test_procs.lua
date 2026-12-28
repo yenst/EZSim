@@ -123,6 +123,62 @@ local swamp=ns.Build(ns.Builds.Protection,17,ns.Parse("item:286982"))
 assert(action(swamp,"Unearthed Barrier").amount==2*action(shield,"Unearthed Barrier").amount)
 print("Torture hands, stacks and expiry, on-hit effects, block damage and swamp bonus passed")
 
+-- A block casts the season's damage spell, in addition to any shield
+-- spike enchant. Isolate a single successful, non-critical block to check
+-- the rounded ranges from spelldata.Effect.MinAt and MaxAt.
+for _,model in ipairs({"Protection","Prot Warrior"}) do
+    local normal=build(model,17,278216)
+    local tank=ns.Builds[model]
+    local stance=model=="Prot Warrior" and .9 or 1
+    assert(action(normal,"Bulwark of Lost Seasons · Frost").amount==57*stance and not normal.blockProc)
+    for area,values in pairs({
+        [14]={"Nature",1306677,37,77},[15]={"Fire",1306675,1,113},
+        [16]={"Shadow",1306678,50,64},[17]={"Frost",1306679,57,57},
+    }) do
+        tank.areas={[area]=true}
+        local state=ns.Build(tank,17,ns.Parse("item:278216"))
+        local name="Bulwark of Lost Seasons · "..values[1]
+        local proc=action(state,name)
+        assert(ns.DamageIcons[name]==values[2] and proc.magic and proc.miss>0 and proc.crit>0)
+        assert(ns.Fight(state,42)==ns.Fight(state,42))
+        if area==17 then assert(ns.Fight(normal,42)==ns.Fight(state,42)) end
+        proc.miss,proc.crit=0,0
+        if state.protection then
+            -- One guaranteed block in this one-second range test.
+            local p=state.protection
+            p.swing,p.block,p.land=1,1,1
+        end
+        ns.PrepareActions(state,1)
+        local low,high,damage=math.huge,0,{}
+        for i=1,1000 do
+            damage[proc.index]=nil
+            ns.Fight(state,i*104729+7919,damage)
+            local raw=damage[proc.index]/stance
+            local amount=math.floor(raw+.5)
+            assert(math.abs(raw-amount)<1e-8)
+            low,high=math.min(low,amount),math.max(high,amount)
+        end
+        assert(low==values[3] and high==values[4],name)
+    end
+    tank.areas={}
+    local spiked=ns.Build(tank,17,ns.Parse("item:278216:1704"))
+    assert(action(spiked,"Shield Spike").amount>0 and action(spiked,"Bulwark of Lost Seasons · Frost").amount==57*stance)
+end
+print("Bulwark block spells, seasonal damage ranges and winter fallback passed")
+
+-- Royal Seal of Eldre'Thalas adds 16 spirit underground. Isolate that
+-- share from Dark Inspiration's multiplier on spirit.
+do
+    local priest=ns.Builds["DPS Priest"]
+    local previous=priest.talents["Dark Inspiration"]
+    priest.talents["Dark Inspiration"]=nil
+    local outside=build("DPS Priest",13,18469)
+    priest.areas={[8]=true}
+    local inside=ns.Build(priest,13,ns.Parse("item:18469"))
+    assert(math.abs(inside.regen+inside.rest-outside.regen-outside.rest-16/8)<1e-8)
+    priest.talents["Dark Inspiration"],priest.areas=previous,{}
+end
+
 for _,model in ipairs({"Retribution","DPS Warrior","Hunter"}) do
     local s=build(model,16,12469)
     local p=s.lacerations
@@ -142,7 +198,13 @@ end
 for _,model in ipairs({"Protection","Prot Warrior"}) do
     local normal=build(model,17,13243,0)
     local undead=build(model,17,13243,8)
-    assert(undead.blockRate>normal.blockRate)
+    if model=="Prot Warrior" then
+        assert(undead.blockBonus>normal.blockBonus)
+        assert(undead.blockRate>=normal.blockRate)
+        assert(undead.blockRate*undead.clapSwing<=undead.bossHit+1e-9)
+    else
+        assert(undead.blockRate>normal.blockRate)
+    end
 end
 print("Mutilator stacks, physical hits, expiry and Argent Defender block rate passed")
 

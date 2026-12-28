@@ -10,12 +10,27 @@ local function actions(slot,id)
     return byName
 end
 local trained=actions()
+assert(c.hasBsT2)
+c.hasBsT2=nil
+local live=actions()
+c.bookShout=true
+local book=actions()
+-- A manual adds 24 AP while the Go test's Wrath snapshot adds 30.
+assert(math.abs((book.White.amount-live.White.amount)/(trained.White.amount-live.White.amount)-24/30)<1e-8)
+c.bookShout,c.hasBsT2=nil,true
 assert(ns.Build(c).wrathChance==.60 and trained.White.feedsRage and trained["Heroic Strike"].feedsRage)
 assert(not trained.Revenge.feedsRage)
 c.talents["Unbridled Wrath"]=0
 assert(not ns.Build(c).wrathChance and not actions().White.feedsRage)
 c.talents["Unbridled Wrath"]=5
 assert(trained["Shield Slam"].missRefund==.8*17)
+assert(trained["Sunder Armor"].miss>0 and trained["Sunder Armor"].missRefund==.8*12)
+assert(trained["Sunder Armor"].delay==trained["Shield Slam"] and trained.Rend.delay==trained["Shield Slam"])
+local block=ns.Build(c).blockRate
+assert(block>.2 and block<=.4)
+c.talents["Improved Sunder Armor"]=3
+assert(actions()["Sunder Armor"].cost==trained["Sunder Armor"].cost-3)
+c.talents["Improved Sunder Armor"]=nil
 assert(trained["Heroic Strike"].missRefund==.8*12)
 assert(trained["Revenge"].missRefund==.8*2)
 assert(trained["Revenge"].index<trained["Shield Slam"].index)
@@ -29,6 +44,13 @@ assert(held.Revenge.cd>trained.Revenge.cd)
 assert(actions(17,18826)["Gear procs"])
 local dual=actions(17,272598)
 assert(dual["Sunder Armor"].cd==0 and dual.Rend and not dual["Shield Slam"])
+assert(dual["Off hand"].start==ns.Items[272598][6]/2)
+local other=actions(17,17016)
+assert(other["Off hand"].start==ns.Items[17016][6]/2)
+assert(not actions(16,10626)["Off hand"] and not actions()["Off hand"])
+assert(dual["Demoralizing Shout"].retryMiss and dual["Battle Shout"].start==165)
+local unshielded=ns.Build(c,17,ns.Parse("item:272598"))
+assert(unshielded.bossDamage>unshielded.bossHit and ns.Build(c).bossDamage==ns.Build(c).bossHit)
 c.bookHeroic=true
 local heroic=actions()
 assert(heroic["Heroic Strike"].amount>trained["Heroic Strike"].amount)
@@ -38,14 +60,34 @@ assert(actions().Revenge.amount>trained.Revenge.amount)
 c.preset,c.consumables="raid",true
 local raid=actions()
 assert(raid["Heroic Strike"].wind==raid.Windfury.index)
-assert(raid["Sunder Armor"] and raid["Shield Slam"].wind)
+assert(raid["Sunder Armor"].wind==raid.Windfury.index and raid.Rend.wind==raid.Windfury.index)
+assert(not raid["Shield Slam"].wind)
 assert(not raid["Thunder Clap"].wind)
+assert(raid.Thorns and raid["Retribution Aura"])
+assert(raid["Goblin Sapper Charge"].cd==300 and raid["SAF-T Clever Dynamite"].start==61)
+local tank=ns.Build(c)
+assert(math.abs(raid.Thorns.cd-tank.clapSwing/tank.bossHit)<1e-8)
+c.professions={}
+local without=actions()
+assert(not without["Goblin Sapper Charge"] and without["SAF-T Clever Dynamite"].start==1)
+c.professions={Engineering=true}
+c.consumables={[10646]=true}
+local sapper=actions()
+assert(sapper["Goblin Sapper Charge"] and not sapper["SAF-T Clever Dynamite"])
+local _,once=ns.ConsumablesFor("Rogue",{[250943]=true})
+for _,model in ipairs({"Hunter","Prot Warrior"}) do
+    local _,twice=ns.ConsumablesFor(model,{[250943]=true})
+    assert(twice[14]==2*once[14] and twice[15]==2*once[15])
+end
 print("Protection Warrior trained and book ranks, rage, queue and Windfury passed")
 
 c=ns.Builds["DPS Warrior"]
 c.preset,c.consumables,c.areas="self",false,{}
 for i,g in pairs(c.gear) do c.gear[i]=ns.Parse("item:"..g[1]..":"..g[2]) end
 local fury=actions()
+c.bookShout=true
+assert(actions().Bloodthirst.amount>fury.Bloodthirst.amount)
+c.bookShout=nil
 assert(fury["Heroic Strike"].missRefund==.8*fury["Heroic Strike"].cost)
 assert(fury["Heroic Strike"].bonus==fury.Bloodthirst.bonus)
 local shield=actions(17,18826)
@@ -56,12 +98,13 @@ assert(fury.Overpower.yieldTo==fury.Execute and fury["Reckless Swings"].untilTim
 c.rotation="fury2h"
 for _,id in ipairs({10626,280023}) do
     local two=actions(16,id)
-    -- The two-handed Fury list weaves Spearing Strike only for its bonus.
-    assert(not two["Off hand"] and two.White.threshold==70 and not two["Spearing Strike"])
+    -- Fury 2H can use Spearing Strike in Battle Stance on any target.
+    -- Only a Giant or Dragonkin merits a dedicated stance switch.
+    assert(not two["Off hand"] and two.White.threshold==70 and two["Spearing Strike"].battleOnly)
     c.mob=5
     local spear=actions(16,id)["Spearing Strike"]
     c.mob=nil
-    assert(spear.untilTime==144 and two.Rend.untilTime==144)
+    assert(not spear.battleOnly and spear.untilTime==144 and two.Rend.untilTime==144)
     assert(two.Overpower.maxRage==70 and two.Rend.maxRage==30 and not two.Hamstring)
     assert(spear.stanceCap==25 and two.Overpower.stanceCap==25 and two.Rend.stanceCap==25)
     assert(math.abs(two.Bloodthirst.crit-spear.crit-.03)<1e-8)
@@ -103,6 +146,11 @@ assert(fury.Overpower.cd==5 and fury["Reckless Swings"].start==13.5)
 assert(not fury.Hamstring)
 c.preset="raid"
 local wind=actions()
+assert(not wind.Windfury.thrill and wind.White.thrill)
+assert(wind.Windfury.flurry and not wind.Windfury.usesFlurry and wind.White.usesFlurry)
+assert(wind.Execute.wind==wind.Windfury.index)
+assert(math.abs(1-wind.Bloodthirst.critRoll-(1-wind.Bloodthirst.miss)*wind.Bloodthirst.crit)<1e-10)
+assert(math.abs(1-wind.White.critRoll-wind.White.crit)<1e-10)
 assert(wind.Hamstring.cost==10 and wind.Hamstring.waitFor==wind.Whirlwind)
 assert(wind.Hamstring.untilTime==144 and wind.Hamstring.wind==wind.Windfury.index)
 assert(not wind["Sunder Armor"])

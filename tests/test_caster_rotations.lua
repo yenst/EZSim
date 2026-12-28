@@ -1,5 +1,5 @@
 local ns=dofile("tests/load.lua")
-for _,name in ipairs({"builds","demo_fire_build","destruction_build"}) do
+for _,name in ipairs({"builds","demo_fire_build","demo_shadow_build","destruction_build"}) do
     assert(loadfile("tests/"..name..".lua"))("EZSim",ns)
 end
 local function prepare(c)
@@ -47,6 +47,28 @@ assert(check(demo,"demoFire","demoFire").Firebolt)
 assert(ns.ConsumeModel(demo)=="Destruction")
 assert(check(demo,"smRuin","smRuin")["Shadow Bolt"])
 assert(check(demo,"wrack","demoFire").Firebolt)
+for _,c in ipairs({demo,prepare(ns.DemoShadowBuild)}) do
+    local fire=c==demo
+    local rotation=fire and "demoFire" or "demoShadow"
+    local autoPet,autoSac=ns.WarlockOptions(c,rotation)
+    assert(autoPet==(fire and "Imp" or "Succubus"))
+    assert(autoSac==(fire and "Succubus" or "Imp"))
+    -- A sacrificed or absent pet leaves the target aura intact. Its
+    -- refresh cannot starve the DoTs, and the aura deals no damage alone.
+    c.demon="None"
+    for _,sacrifice in ipairs({"Auto","None"}) do
+        c.sacrifice=sacrifice
+        local damage=check(c,rotation,rotation)
+        assert(damage["Searing Pain"] and damage.Corruption and damage["Bane of Agony"])
+        assert(damage[fire and "Immolate" or "Shadow Bolt"])
+        assert(not damage["Demonic Brand"] and not damage.Firebolt and not damage.Succubus)
+        local state=ns.Build(c)
+        assert(state.brandMax==6 and not state.brandIndex)
+    end
+    c.demon,c.sacrifice,c.talents["Demonic Pact"]="Auto",autoSac,0
+    local pet,sac=ns.WarlockOptions(c,rotation)
+    assert(pet=="None" and sac==autoSac and check(c,rotation,rotation).Corruption)
+end
 local lock=prepare(ns.DestructionBuild)
 local active=check(lock,"destro","destro")
 assert(active.Incinerate and active.Succubus and active["Lash of Pain"])

@@ -115,6 +115,7 @@ local function arm(id,extra)
     return warrior("arms",id)
 end
 local plain=arm(reaper)
+assert(arm(reaper,{["Improved Slam"]=2}).Slam.cooldownAfterCast)
 local _,opening=arm(reaper,{["Improved Bloodrage"]=1})
 assert(opening.start==6.25 and opening.bloodrage==1.25)
 assert(not plain.Whirlwind and not plain.Overpower.stanceCap and not plain.Rend.stanceCap)

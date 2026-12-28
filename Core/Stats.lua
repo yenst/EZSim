@@ -14,7 +14,8 @@ local function effects(s, list, weapon, id, rules)
             ap=(a[14] or 0)+2*(a[0] or 0)*s.strMult,
             sp=(a[5] or 0)+(a[9] or 0)+(a[3] or 0)*s.intSP,
             crit=(a[18] or 0)/1400+(a[1] or 0)*.000506,
-            haste=(a[19] or 0)/1000, damage=v[7], extra=v[8] or 0, weapon=weapon
+            haste=(a[19] or 0)/1000+(a[60] or 0)/100,
+            castHaste=(a[19] or 0)/1000+(a[62] or 0)/100,damage=v[7],extra=v[8] or 0,weapon=weapon
         }
         if ns.MagicProc[id] then p.damage=p.damage*s.magicTaken end
         local rule=rules and rules[index]
@@ -27,6 +28,7 @@ local function effects(s, list, weapon, id, rules)
                         local m=rule.amount
                         p.scale=m
                         p.ap,p.sp,p.crit,p.haste,p.damage=p.ap*m,p.sp*m,p.crit*m,p.haste*m,p.damage*m
+                        p.castHaste=p.castHaste*m
                         p.duration=p.duration*rule.duration
                         break
                     end
@@ -51,6 +53,39 @@ local function effects(s, list, weapon, id, rules)
     end
 end
 
+-- Match sim/core/character_constants.go. Gear grants skill to a
+-- weapon family, regardless of which slot carries the bonus.
+local oneHand={[1]=1,[2]=9,[3]=10,[4]=3,[9]=5}
+local twoHand={[1]=2,[4]=4,[6]=7,[8]=8,[9]=6}
+local function weaponSkill(a,w)
+    if not w then return 0 end
+    local family=(w[5]==4 and twoHand or oneHand)[w[4]]
+    return family and a[80+family] or 0
+end
+
+local function weaponFor(g)
+    if not g then return end
+    local item=ns.Items[g.id]
+    local damage=ns.CasterWeapons.suffixes[g.suffix] and ns.CasterWeapons.items[g.id]
+    if not damage then return item end
+    -- Both hands and all comparisons share the cached base item.
+    local weapon={unpack(item)}
+    weapon[7],weapon[8]=damage[1],damage[2]
+    return weapon
+end
+
+-- Level 60 attacker against a level 63 target. Excess skill changes
+-- the damage of a glance, while its probability stays at 40%.
+function ns.WeaponMiss(skill)
+    local diff=15-skill
+    return .05+diff*(diff>10 and .002 or .001)
+end
+
+function ns.GlanceMultiplier(skill)
+    local diff=15-skill
+    return (math.min(.91,1.3-.05*diff)+math.min(.99,1.2-.03*diff))*.5
+end
+
 function ns.TargetMob(c)
     if c.mob and c.mob~=0 then return c.mob end
     return ns.FamilyMob[c.family] or 0
@@ -66,11 +101,18 @@ function ns.Build(c, slot, replacement, omit)
         windfury=raid and omit~="wind", magicTaken=raid and omit~="magic" and 1.10 or 1, strMult=kings*(1+.02*(t["Divine Strength"] or 0)),
         intSP=kings*.12*(t["Champion of the Light"] or 0)*(1+.02*(t["Divine Intellect"] or 0))}
     local a, counts = {}, {}
-    for i=0,79 do a[i]=0 end
+    for i=0,95 do a[i]=0 end
+    if race=="Dwarf" then
+        -- Artisan's Precision adds one percentage point to both hit tables.
+        a[52],a[53]=1,1
+    end
+    local skyborne=race=="HighOrderSkyborne" or race=="WindshaperSkyborne"
+    -- Berserking (20554) gets one 15-second use. The Rogue preset
+    -- sequences specific racials and does not cast Berserking.
+    s.racialSpeed=skyborne and 1.02 or race=="Troll" and c.class~="ROGUE" and 1+.10*15/180 or 1
     local main = slot==16 and replacement or c.gear[16]
-    local w = main and ns.Items[main.id]
+    local w = weaponFor(main)
     assert(w and w[6]>0, "Equip a supported main-hand weapon.")
-    s.pummeler = main.id==9449
     if main.id==7717 then s.ravager=ns.NewRavager(w[6]) end
     s.two,s.speed,s.min,s.max = w[5]==4,w[6],w[7],w[8]
     local libram, gloves
@@ -157,6 +199,9 @@ function ns.Build(c, slot, replacement, omit)
     ns.DungeonStats(s,c,a)
     ns.TierOneStats(s,c,a)
     ns.OtherSetStats(s,c,a,effects)
+    if mob==1 and (race=="Dwarf" or race=="Troll") or mob==4 and skyborne then
+        s.versus=1.05
+    elseif s.undeadSlaying then s.versus=1.02 end
     ns.ClassSetStats(s,c,a)
     ns.CasterSetStats(s,c,a)
     ns.RelicStats(s,c,a,libram,gloves,slot,replacement)
@@ -187,9 +232,24 @@ function ns.Build(c, slot, replacement, omit)
         a[31]=a[31]+5*casts*castEnchant.chance*castEnchant.mana
     end
     ns.CasterBuffs(c,a,omit)
+    if c.model=="Feral Cat" or c.model=="Feral Bear" then
+        s.skill=a[77]
+    else
+        s.skill=a[78]+weaponSkill(a,w)
+    end
     if s.generic then
-        if c.consumables then ns.ResourceItems(s,ns.ConsumeModel(c),omit,c.consumables) end
-        return ns.PrepareDamage(s,c,a,slot,replacement,omit)
+        local off=not s.two and weaponFor(slot==17 and replacement or c.gear[17])
+        s.offSkill=weaponSkill(a,off)
+        if c.class=="HUNTER" then
+            local ranged=slot==18 and replacement or c.gear[18]
+            local bow=ranged and ns.Items[ranged.id]
+            local kind=bow and bow[11] or 0
+            s.rangedSkill=kind>=1 and kind<=5 and a[90+kind] or 0
+        end
+        if c.consumables then
+            ns.ResourceItems(s,ns.ConsumeModel(c),omit,c.consumables,w,off,a)
+        end
+        return ns.PrepareDamage(s,c,a,slot,replacement,omit,w,off)
     end
     local offset=ns.RaceStats[race=="Scourge" and "UNDEAD" or (race or ""):upper()]
     if offset then
@@ -226,6 +286,9 @@ function ns.Build(c, slot, replacement, omit)
         return c.consumables and (c.consumables==true or c.consumables[id]) and omit~=stats
     end
     s.grenade=consumes(ns.HolyGrenade.id,ns.HolyGrenade.stats)
+    s.sapper=consumes(10646,ns.SapperStats) and ns.CanUseSapper(c)
+    s.rune=consumes(12662,ns.RuneStats)
+    s.manaPotion=consumes(13444,ns.ManaPotionStats)
     s.chili=consumes(12217,ns.ChiliStats)
     s.spellblasting=consumes(250937,ns.RetSpellblasting)
     s.weaponCrit=consumes(ns.SharpeningStone.id,ns.SharpeningStone.stats) and ns.SharpeningStone.stats[54]/100 or 0
@@ -240,14 +303,14 @@ function ns.Build(c, slot, replacement, omit)
     -- Forever Human racial grants one point of physical and spell crit.
     local racialCrit=race=="Human" and .01 or 0
     s.expertise = a[21]/1000+a[67]/100
-    s.skill = a[78]
     s.hit = a[52]/100+a[17]/1000+.01*(t.Precision or 0)
     s.spellhit = (a[49]+a[53])/100+a[17]/1000
-    s.procResist=math.max(.01,.17-s.spellhit)
+    s.procResist=math.max(0,.17-s.spellhit)
     s.spellhit=s.spellhit+.04*(t["Divine Precision"] or 0)
     s.crit = racialCrit+a[54]/100+.007+agi*.000506+a[18]/1400+.02*(t.Conviction or 0)+(raid and omit~="crit" and .03 or 0)
     s.spellcrit = racialCrit+a[55]/100+.035+int*.000167+a[18]/1400+(raid and omit~="crit" and .03 or 0)
-    s.haste = a[60]/100+a[19]/1000+(s.guardian and s.guardian.meleeHaste or 0)
+    s.haste = (1+a[60]/100+a[19]/1000+(s.guardian and s.guardian.meleeHaste or 0))*s.racialSpeed-1
+    s.castSpeed = (1+a[62]/100+a[19]/1000)*s.racialSpeed
     s.armor = math.max(0,3731-(omit=="armor" and 0 or raid and 2755 or party and 2250 or 0)-a[20])
     s.arthas=raid and omit~="arthas" and 8 or 0
     s.jotc = (ns.Spells[20303][1][1]+(libram==23203 and 33 or 0)+(ns.Gloves[gloves] and 20 or 0))

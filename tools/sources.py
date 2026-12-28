@@ -22,6 +22,14 @@ for line in subprocess.check_output(['lua5.1', 'tools/sources.lua'], text=True).
 aliases = {412609: 'Deep Wounds', 20424: 'Command', 25713: 'Righteousness',
            1235827: 'Lacerate bleed', 439440: 'Windfury'}
 print('model\tsource\tlua_dps\tgo_dps\tdifference')
+
+
+def boss_damage(action):
+    # These inputs have a single target with unit index zero. Explosives and
+    # runes also log damage to the player. Go excludes it from player DPS.
+    return sum(t.get('damage', 0) for t in action['targets'] if not t.get('unitIndex', 0))
+
+
 for model, (suite, key) in json.loads(Path('tests/references.json').read_text()).items():
     path, = traces.glob(f'{suite}-Settings-{key}-NoBuffs-*.result.json')
     result = json.loads(path.read_text())
@@ -29,7 +37,7 @@ for model, (suite, key) in json.loads(Path('tests/references.json').read_text())
     player = result['raidMetrics']['parties'][0]['players'][0]
     go = Counter()
     for action in player['actions']:
-        damage = sum(t.get('damage', 0) for t in action['targets'])
+        damage = boss_damage(action)
         if not damage:
             continue
         key = action['id']
@@ -37,13 +45,13 @@ for model, (suite, key) in json.loads(Path('tests/references.json').read_text())
         name = aliases.get(sid) or names.get(str(sid)) or str(key)
         if key.get('otherId') == 'OtherActionAttack':
             main = 'Melee' if model == 'Hunter' else 'White'
-            name = {14: main, 15: 'Off hand'}.get(key.get('tag'), name)
+            name = {14: main, 15: 'Off hand', 1326084: 'Reckoning'}.get(key.get('tag'), name)
         elif key.get('otherId') == 'OtherActionShoot':
             name = 'Auto Shot'
         go[name] += damage / seconds
     for pet in player.get('pets', []):
         for action in pet['actions']:
-            damage = sum(t.get('damage', 0) for t in action['targets'])
+            damage = boss_damage(action)
             if damage:
                 name = {11780: 'Lash of Pain', 11763: 'Firebolt', 1293697: 'Demonic Brand',
                         1293698: 'Demonic Brand'}.get(action['id'].get('spellId'), pet['name'])
@@ -51,6 +59,10 @@ for model, (suite, key) in json.loads(Path('tests/references.json').read_text())
     if model == 'Retribution':
         for name in ('Judgement of Command', 'Judgement of Righteousness'):
             go['Judgement'] += go.pop(name, 0)
+    if model == 'Protection':
+        # The extra cast is an independent action in Lua. Go logs both
+        # the ordinary and Swift Judgement damage against spell 20414.
+        lua[model]['Judgement of Fury'] += lua[model].pop('Swift Judgement', 0)
     if not go or not lua[model]:
         sys.exit(f'Missing sources for {model}')
     for name in sorted(set(go) | set(lua[model])):

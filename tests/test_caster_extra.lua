@@ -278,7 +278,7 @@ local function damage(state,length)
     local totals={}
     local dps=ns.Fight(state,42,totals)
     local sum=0
-    for _,value in ipairs(totals) do sum=sum+value end
+    for i=1,#state.sources do sum=sum+(totals[i] or 0) end
     equal(dps,sum)
     equal(ns.Fight(state,42),dps)
     return dps*length
@@ -295,6 +295,38 @@ equal(balanceSpells.Moonfire.graceLock,balanceSpells.Moonfire.lock*.9/1.1)
 balance.talents["Nature's Grace"]=nil
 assert(not ns.Build(balance).grace)
 print("Nature's Grace direct crits, delayed activation and replay passed")
+
+-- Balance starts with the trainer's Starfire VI. When the character
+-- learns VII, its higher base damage and its mana cost both change.
+balance.talents={}
+local trainedStar=spells(balance,0).Starfire
+equal(trainedStar.amount,ns.Ranks[9876][5][1])
+equal(trainedStar.cost,ns.Ranks[9876][2])
+assert(not trainedStar.eclipse)
+balance.bookStarfire=true
+balance.talents.Eclipse=3
+local learned=spells(balance,0)
+equal(learned.Starfire.amount,ns.Ranks[25298][5][1])
+equal(learned.Starfire.cost,ns.Ranks[25298][2])
+equal(learned.Starfire.cast,trainedStar.cast-.5)
+assert(learned.Starfire.eclipse and learned.Wrath.charges==2)
+local open=action(1.5,0,0)
+open.travel=1
+local pull={actions={open},sources={"Wrath"},balanceWrath=open}
+equal(damage(pull,.049),0)
+equal(damage(pull,.05),100)
+equal(damage(pull,1.54),100)
+equal(damage(pull,1.55),200)
+-- The hit-capped Wrath queues one Starfire immediately. An uncapped
+-- Wrath has already queued another Wrath when the proc becomes visible.
+local wrath,star=action(1.5,0,0),action(2,0,0)
+star.amount,star.eclipse=250,true
+wrath.charges,wrath.star=2,star
+local eclipse={actions={star,wrath},sources={"Starfire","Wrath"}}
+equal(damage(eclipse,3.5),350)
+wrath.miss=.00001
+equal(damage(eclipse,3.5),200)
+print("Balance trainer and book ranks, Wrath opener and Eclipse queue passed")
 
 -- Direct hits gain from existing stacks. Periodic damage reads the stacks
 -- on the tick, including any from applications or intervening casts.
@@ -342,3 +374,102 @@ assert(ns.Build(priest).actions[1].amount>prepared.actions[1].amount)
 priest.mob,priest.preset=nil,"self"
 equal(spellblasting(),47*30/180)
 print("Shadow Weaving rank chances, stack cap, expiry, misses and tick timing passed")
+
+-- A Priest without the Flay talent still has Devouring Plague, at full
+-- cost. Inner Focus in this APL is reserved for a learned Mind Flay.
+priest.talents={["Inner Focus"]=1}
+local trained=spells(priest,0)
+local unlearned=ns.Build(priest)
+assert(not trained["Mind Flay"] and not unlearned.restore)
+equal(trained["Devouring Plague"].cost,985)
+local totals={}
+local dps=ns.Fight(unlearned,7919,totals)
+assert(dps>0 and (totals[trained["Devouring Plague"].index] or 0)>0)
+equal(ns.Fight(unlearned,7919),dps)
+for rank=1,2 do
+    priest.talents["Devouring Contagion"],priest.talents["Early Demise"]=rank,rank
+    local casts=spells(priest,0)
+    equal(casts["Devouring Plague"].cost,985*(1-.25*rank))
+    equal(casts["Shadow Word: Death"].earlyDemise,.15*rank)
+    equal(casts["Mind Blast"].crit,trained["Mind Blast"].crit)
+end
+local death=action(0,.8,181)
+death.earlyDemise=.3
+local execute={actions={death},sources={"Shadow Word: Death"}}
+-- The first roll for seed 42 only crits with the execute bonus.
+death.opener=7.99
+equal(damage(execute,10),100)
+death.opener=8
+equal(damage(execute,10),150)
+print("Priest spell eligibility, Devouring Contagion and Early Demise passed")
+
+-- EV-0297. A single-target channel rolls once on landing, at instant
+-- price. Only the Shadow bolt benefits from the existing Weaving stacks.
+do
+    local fixtures={}
+    assert(loadfile("tests/builds.lua"))("EZSim",fixtures)
+    local function caster(name)
+        local c=fixtures.Builds[name]
+        c.preset,c.consumables,c.areas="self",false,{}
+        c.gear={[16]=ns.Parse("item:278229"),[14]=ns.Parse("item:278304")}
+        return c
+    end
+    local function rates(d)
+        local hits={}
+        for _,h in ipairs(d.itemHits) do hits[ns.LandedSpellProcs[h.proc.id]]=h.damage end
+        return hits.Soulrip,hits["Prism of Duality"]
+    end
+    local p=caster("DPS Priest")
+    local s=ns.Build(p)
+    local flay=s.weaving.flay
+    local soul,prism=rates(flay)
+    equal(flay.weaponDamage,s.actions[1].weaponDamage)
+    p.talents["Shadow Focus"]=nil
+    equal(ns.Build(p).weaving.flay.weaponDamage,flay.weaponDamage)
+    p.talents.Darkness,p.talents.Shadowform=nil,nil
+    local plain,nature=rates(ns.Build(p).weaving.flay)
+    equal(soul,plain*1.1*1.1)
+    equal(prism,nature)
+    local channel={actions={flay},sources=s.sources,weaving={flay=flay,chance=1},pool=100,start=100,regen=0}
+    flay.miss,flay.crit,flay.cost=0,0,0
+    ns.PrepareActions(channel,6)
+    local totals={}
+    local dps=ns.Fight(channel,42,totals)
+    for i,name in ipairs(channel.sources) do
+        if name=="Soulrip" then equal(totals[i]*6,soul*2.03)
+        elseif name=="Prism of Duality" then equal(totals[i]*6,prism*2) end
+    end
+    equal(dps,totals[1]+(soul*2.03+prism*2)/6)
+    equal(dps,ns.Fight(channel,42))
+    local warlock=ns.Build(caster("Warlock"))
+    equal(warlock.wrack.weaponDamage,warlock.wrack.dots[1].weaponDamage)
+    for _,d in ipairs(warlock.actions) do
+        if d~=warlock.wrack then d.weaponDamage,d.itemHits=nil,nil end
+    end
+    totals={}
+    ns.Fight(warlock,42,totals)
+    assert(totals[warlock.wrack.weaponIndex]>0)
+    local b=caster("Balance")
+    b.preset="raid"
+    local dark,arcane=rates(ns.Build(b).balanceWrath)
+    b.talents["Moonkin Form"]=nil
+    local dark2,arcane2=rates(ns.Build(b).balanceWrath)
+    equal(dark,dark2)
+    equal(arcane,arcane2*1.1)
+
+    -- EV-0025. Arcane Missiles' start always lands; each of the five
+    -- missiles adds a roll only on a hit.
+    local m=caster("Mage")
+    m.gear,m.rotation,m.talents={[16]=ns.Parse("item:17780")},"arcane",{}
+    local sim=ns.Build(m)
+    local missiles=sim.actions[1]
+    missiles.cost,missiles.miss=0,0
+    ns.PrepareActions(sim,5)
+    totals={}
+    ns.Fight(sim,42,totals)
+    equal(totals[missiles.weaponIndex]*5,missiles.weaponDamage*6/5)
+    missiles.miss,totals=1,{}
+    ns.Fight(sim,42,totals)
+    equal(totals[missiles.weaponIndex]*5,missiles.weaponDamage/5)
+end
+print("Caster item schools, separate damage sources and channel landing rolls passed")

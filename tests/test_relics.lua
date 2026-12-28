@@ -43,9 +43,12 @@ assert(ns.ExtendRake(rake,2,10)==-42 and rake.ready==11)
 local seed=123456
 local first=ns.Fight(withIdol,seed)
 assert(first==ns.Fight(withIdol,seed))
--- In the first six seconds the opening Rake gets four landed Shreds or
--- none. Only the original first two ticks fit before this fight ends.
-for _,d in ipairs(withIdol.actions) do d.miss,d.crit=0,0 end
+-- Suppress Clearcasting so both runs open with Rake. Only its first
+-- two ticks fit before this fight ends, even when Shred extends it.
+for _,d in ipairs(withIdol.actions) do
+    d.miss,d.crit=0,0
+    if d.omen then d.omen=0 end
+end
 ns.PrepareActions(withIdol,6)
 local hits,misses={},{}
 ns.Fight(withIdol,seed,hits)
@@ -112,3 +115,48 @@ totals={}
 for i=1,100 do ns.Fight(supported,i*104729+7919,totals) end
 assert(totals.shifts>=1950 and totals.shifts<=2300)
 print("Cat mana, shifts, Clearcasting and Ferocious Bite ranks passed")
+
+-- WoWSims feralcat/rotation_test.go checks these Adaptive APL boundaries.
+profile.preset="self"
+local function immediate(state,points,energy,left,clear,ripLeft,rakeLeft)
+    local at=state.duration-left
+    local cat=state.cat
+    cat.rip.ready=ripLeft and at+ripLeft or 0
+    cat.rake.ready=rakeLeft and at+rakeLeft or 0
+    local d,t=ns.CatAction(state,at,points,energy,clear)
+    return t==at and d
+end
+for _,row in ipairs({{4,65,false},{5,60,false},{4,45,true},{5,45,true}}) do
+    local cp,need,clear=unpack(row)
+    assert(immediate(base,cp,need-1,170,clear,4,6)~=base.cat.bite)
+    assert(immediate(base,cp,need,170,clear,4,6)==base.cat.bite)
+    assert(immediate(base,cp,need,170,clear,3,6)~=base.cat.bite)
+end
+assert(immediate(base,4,100,9.5,false,nil,6)==base.cat.shred)
+assert(immediate(base,4,100,8.5,false,nil,6)==base.cat.rip)
+assert(immediate(base,4,100,7.5,false,nil,6)~=base.cat.rip)
+assert(immediate(base,2,100,1,false)==base.cat.bite)
+assert(immediate(base,1,100,3,false)~=base.cat.rake)
+assert(immediate(base,1,100,3.1,false)==base.cat.rake)
+assert(immediate(base,1,100,170,false,nil,0)~=base.cat.rake)
+profile.talents["Blood Frenzy"]=1
+local _,one=check("Feral Cat",220606)
+assert(immediate(one,4,84,170,false,4,6)~=one.cat.bite)
+assert(immediate(one,4,85,170,false,4,6)==one.cat.bite)
+profile.talents["Blood Frenzy"],profile.talents["Shredding Attacks"]=nil,nil
+local claw,hybrid=check("Feral Cat",22397)
+assert(claw.Claw.cost==ns.RotationRanks.DRUID.Claw.cost-7)
+assert(immediate(hybrid,0,100,170,false,8,6)==claw.Claw)
+assert(immediate(hybrid,0,100,170,true)==claw.Shred)
+assert(immediate(hybrid,4,100,170,false,8,6)~=hybrid.cat.bite)
+assert(hybrid.cat.builderPool==65)
+ns.PrepareActions(hybrid,60)
+assert(hybrid.cat.biteWindow==4)
+local _,short=check("Feral Cat",220606)
+ns.PrepareActions(short,60)
+assert(short.cat.biteWindow==2)
+assert(immediate(short,5,60,55,false,2,6)==short.cat.bite)
+profile.talents["Predatory Discipline"]=nil
+local _,plainHybrid=check("Feral Cat",220606)
+assert(immediate(plainHybrid,5,100,170,false,7,6)~=plainHybrid.cat.bite)
+print("Adaptive Cat combo, bleed, energy and fight-end priorities passed")

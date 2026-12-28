@@ -93,25 +93,28 @@ local descriptions={
     },
 }
 
--- Righteousness and Fury only twist when selected or with the Manual Crowd
--- Pummeler. Without Seal of Command, WoWSims otherwise keeps Righteousness up.
-function ns.TwistsSeals(t,selection,pummeler)
+-- The default APL's special Pummeler twist requires an active swap set.
+-- An equipped weapon alone leaves the ordinary Command rules in place.
+function ns.TwistsSeals(t,selection)
     if (t["Unsealed Wrath"] or 0)==0 then return false end
     if selection=="sorSof" then return true end
     if selection~="default" and (t["Holy Shock"] or 0)>0 then return false end
-    return pummeler or (t["Seal of Command"] or 0)>0
+    return (t["Seal of Command"] or 0)>0
 end
 
 local function retInfo(t,main,selection)
-    local pummeler=main==ns.Items[9449]
-    local twist=ns.TwistsSeals(t,selection,pummeler)
+    local twist=ns.TwistsSeals(t,selection)
     if selection=="sorSof" and twist then
         return "Builds three echoes of Seal of Righteousness, then switches to Seal of Fury for one swing before Judgement. Skips Seal of Command.",
             "Righteousness + Fury"
     end
     local shock=selection~="default" and (t["Holy Shock"] or 0)>0
     local prefix=shock and "Casts Holy Shock. " or ""
-    local command=(t["Seal of Command"] or 0)>0 and not pummeler
+    local command=(t["Seal of Command"] or 0)>0
+    if shock and command and main==ns.Items[9449] then
+        return "Casts Holy Shock. Uses Seal of Righteousness during Pummeler haste, then switches to Seal of Command.",
+            "Righteousness then Command"
+    end
     local first=command and "Command" or "Righteousness"
     if not twist then
         return prefix.."Keeps Seal of "..first.." active.",first

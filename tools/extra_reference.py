@@ -1,4 +1,4 @@
-"""Reproduce the fixed-weapon, single-seal and sacrifice checks after reference.py."""
+"""Reproduce Paladin and Warlock variants using requests saved by reference.py."""
 import json
 from pathlib import Path
 import subprocess
@@ -10,6 +10,10 @@ sources = {
     'Undead': 'TestRetribution-Settings-Undead-holy_shock-HolyShock-holy_shock',
     'HumanNoCommand': 'TestRetribution-Settings-Human-default-Default-default',
     'UndeadNoCommand': 'TestRetribution-Settings-Undead-default-Default-default',
+    'Pummeler': 'TestRetribution-Settings-Human-default-Default-default',
+    'PummelerShock': 'TestRetribution-Settings-Human-holy_shock-HolyShock-holy_shock',
+    'ShockGround': 'TestProtection-Settings-Human-default-Protection-default',
+    'ShockPlain': 'TestProtection-Settings-Human-default-Protection-default',
     'Sacrifice': 'TestDestruction-Settings-Gnome-destro-Destruction-destro',
 }
 cases = {}
@@ -25,8 +29,14 @@ for preset, mode in [('NoBuffs', 'self'), ('FullBuffs', 'raid')]:
             holy, protection, retribution = player['talentsString'].split('-')
             # Seal of Command is the eighth Retribution talent.
             player['talentsString'] = f'{holy}-{protection}-{retribution[:7]}0{retribution[8:]}'
-        else:
-            player.pop('itemSwap')
+        elif build.startswith('Pummeler'):
+            player['equipment']['items'][14:16] = [{'id': 9449}, {}]
+        elif build.startswith('Shock'):
+            # Move two points between Consecrated Ground and Iron Creed.
+            player['talentsString'] = ('05025210221021-053021022133015' if build == 'ShockGround'
+                                       else '05025210221001-0530210221330152')
+        if build in ('Human', 'Undead') or build.startswith('Pummeler'):
+            player.pop('itemSwap', None)
             player['enableItemSwap'] = False
         req['simOptions']['iterations'] = 1000
         case = f'{build}_{mode}'

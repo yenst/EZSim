@@ -78,9 +78,9 @@ function ns.RelicActions(s,c)
                 if d.lowCost then d.lowCost=max(0,d.lowCost-cut) end
             end
             if name=="Rip" and r.rip then extend(d,r.rip,1)
-            elseif name=="Rake" then
+            elseif name=="Rake" or name=="Claw" then
                 if r.rake then d.cost=d.cost-r.rake d.missRefund=.8*d.cost end
-                rake=d
+                if name=="Rake" then rake=d end
             elseif name=="Shred" then shred=d
             elseif r.rage and (name=="Maul" or name=="Swipe") then
                 d.cost=d.cost-r.rage
@@ -125,12 +125,12 @@ function ns.RelicActions(s,c)
         end
         local extension=r.flame or (nova and r.nova and flame.dot/nova.cd*(1-nova.miss)*(s.mob==1 and 3 or 1))
         if extension then
-            local old=flame.cd
-            extend(flame,extension,.6)
-            if earth then earth.cd=1/(1/earth.cd+1/old-1/flame.cd) end
+            local direct=flame.amount*flame.direct
+            extend(flame,extension,1-flame.direct)
+            flame.direct=direct/flame.amount
         end
         if storm and r.storm and s.mob==8 then
-            storm.cd=storm.cd/(1+r.storm*(1/flame.cd+(earth and 1/earth.cd or 0)))
+            storm.cd=storm.cd/(1+r.storm/(earth and earth.cd or flame.cd))
         end
     end
 end

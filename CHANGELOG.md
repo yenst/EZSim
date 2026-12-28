@@ -1,3 +1,14 @@
+# EZSim 0.9.16
+
+**Resave older profiles on the original character** to capture learned spell ranks, professions and Hunter pet details. Live scans now check 14 book upgrades.
+
+- Updated gear, effects and reference fights to [WoWSims Forever 46742a71](https://github.com/wowsims/forever/commit/46742a71b2bac3092d252ede0d7c838b494cc514). The comparison suite now covers 392 single-target profiles across all 14 damage models.
+- Rogues now use the poisons and consumables from the matching build presets. Fixed Adrenaline Rush, Blade Flurry and Stormshroud energy returns.
+- Hunters now account for the active pet’s family, melee weaving and shot timing. Enhancement Shamans can choose a main-hand imbue on the General tab.
+- Corrected Mage channels, Warlock openers, Priest spells, Druid finishers, Warrior rage and Paladin seals and shield effects.
+- Fixed weapon skills, caster weapon damage on random suffixes, dodge and parry, speed trinkets and set bonuses. Gear comparisons now filter faction restrictions and more invalid off-hand combinations.
+- Added Winged, Cavernous and seasonal encounter options. Saved profiles retain rotation choices for each spec, and long reports show all rows.
+
 # EZSim 0.9.15
 
 - Fixed the owl beside Need / Greed rolls disappearing when EllesmereUI refreshes the loot window.

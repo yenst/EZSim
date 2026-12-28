@@ -1,23 +1,23 @@
-98b4a38efcd3cfe77dc5c8004c21ad26121eb413
+46742a71b2bac3092d252ede0d7c838b494cc514
 enchant	2613	sim/common/classic/enchants.go:15	Threat
 enchant	2621	sim/common/classic/enchants.go:25	Threat
 enchant	44	sim/common/forever/enchants_auto_gen.go:131	Chest absorb
 enchant	63	sim/common/forever/enchants_auto_gen.go:142	Chest absorb
 enchant	8220	sim/common/forever/enchants_auto_gen.go:255	Chest absorb
 enchant	8721	sim/common/forever/enchants_auto_gen.go:266	Recovery heal
-enchant	8737	sim/common/forever/enchants.go:279	Run speed
-enchant	911	sim/common/forever/enchants.go:278	Run speed
+enchant	8737	sim/common/forever/enchants.go:278	Run speed
+enchant	911	sim/common/forever/enchants.go:277	Run speed
 item	10750	sim/common/forever/stat_bonus_procs_auto_gen.go:3469	Self heal
 item	11086	sim/common/forever/stat_bonus_procs_auto_gen.go:3533	Physical absorption
-item	11302	sim/common/forever/items_trinkets.go:597	Damage absorption
+item	11302	sim/common/forever/items_trinkets.go:550	Damage absorption
 item	11810	sim/common/forever/stat_bonus_procs_auto_gen.go:3574	Incoming damage reduction
 item	13959	sim/common/forever/stat_bonus_procs_auto_gen.go:80	Threat
-item	14557	sim/common/forever/items_trinkets.go:583	Party armor
+item	14557	sim/common/forever/items_trinkets.go:536	Party armor
 item	18308	sim/common/forever/stat_bonus_procs_auto_gen.go:104	Threat
 item	18351	sim/common/forever/stat_bonus_procs_auto_gen.go:120	Incoming spell damage
-item	19341	sim/common/forever/items_trinkets.go:90	Max health and heal
+item	19341	sim/common/forever/items_trinkets.go:88	Max health and heal
 item	1979	sim/common/forever/stat_bonus_procs_auto_gen.go:3109	Armor proc
-item	21685	sim/common/forever/items_trinkets.go:160	Resistances
+item	21685	sim/common/forever/items_trinkets.go:156	Resistances
 item	22191	sim/common/forever/stat_bonus_procs_auto_gen.go:144	Incoming spell damage
 item	226887	sim/common/forever/stat_bonus_procs_auto_gen.go:168	Pet health
 item	23004	sim/common/forever/stat_bonus_procs_auto_gen.go:4279	Mana on Healing Touch
@@ -35,7 +35,7 @@ item	10543	sim/common/forever/stat_bonus_cds_auto_gen.go:137	Damage absorption
 item	10721	sim/common/forever/stat_bonus_cds_auto_gen.go:139	Damage absorption
 item	11811	sim/common/forever/stat_bonus_cds_auto_gen.go:181	Armor
 item	12532	sim/common/forever/stat_bonus_cds_auto_gen.go:182	Armor
-item	13955	sim/common/forever/items_armor.go:294	Physical damage reduction
+item	13955	sim/common/forever/items_armor.go:263	Physical damage reduction
 item	1447	sim/common/forever/stat_bonus_cds_auto_gen.go:180	Armor
 item	15107	sim/common/forever/stat_bonus_cds_auto_gen.go:301	Periodic healing
 item	15108	sim/common/forever/stat_bonus_cds_auto_gen.go:303	Periodic healing
@@ -45,7 +45,7 @@ item	1713	sim/common/forever/stat_bonus_cds_auto_gen.go:297	Self heal
 item	17759	sim/common/forever/stat_bonus_cds_auto_gen.go:143	Damage absorption
 item	18047	sim/common/forever/stat_bonus_cds_auto_gen.go:145	Damage absorption
 item	19024	sim/common/forever/stat_bonus_cds_auto_gen.go:149	Damage absorption
-item	19287	sim/common/forever/items_trinkets.go:257	Self heal on melee damage
+item	19287	sim/common/forever/items_trinkets.go:244	Self heal on melee damage
 item	19345	sim/common/forever/stat_bonus_cds_auto_gen.go:183	Armor
 item	19955	sim/common/forever/stat_bonus_cds_auto_gen.go:221	Healing Touch cast time and healing spell costs
 item	19958	sim/common/forever/stat_bonus_cds_auto_gen.go:227	Rapid Healing cast time and healing spell costs
@@ -59,7 +59,7 @@ item	21116	sim/common/forever/stat_bonus_cds_auto_gen.go:157	Damage absorption
 item	21117	sim/common/forever/stat_bonus_cds_auto_gen.go:159	Damage absorption
 item	21118	sim/common/forever/stat_bonus_cds_auto_gen.go:161	Damage absorption
 item	21647	sim/common/forever/stat_bonus_cds_auto_gen.go:233	Threat reduction
-item	22196	sim/common/forever/items_armor.go:158	Spell damage absorption
+item	22196	sim/common/forever/items_armor.go:141	Spell damage absorption
 item	22345	sim/shaman/item_totems.go:41	Riptide mana cost
 item	22399	sim/druid/item_idols.go:52	Healing Touch cast time
 item	228175	sim/paladin/item_librams.go:46	Holy Light cast time after Holy Shock
@@ -70,7 +70,7 @@ item	23047	sim/common/forever/stat_bonus_cds_auto_gen.go:275	Healing power
 item	23558	sim/common/forever/stat_bonus_cds_auto_gen.go:163	Damage absorption
 item	249443	sim/shaman/item_totems.go:50	Grounding Totem cooldown
 item	272431	sim/shaman/item_totems.go:68	Healing Wave mana cost
-item	272436	sim/paladin/item_librams.go:132	Holy Light mana cost
+item	272436	sim/paladin/item_librams.go:130	Holy Light mana cost
 item	272437	sim/common/forever/stat_bonus_cds_auto_gen.go:165	Damage absorption
 item	273329	sim/paladin/item_armor.go:43	Flash of Light critical chance
 item	273363	sim/paladin/item_armor.go:44	Flash of Light critical chance
@@ -115,7 +115,6 @@ set	476	5	sim/common/forever/item_sets_auto_gen.go:625	Lightning Bolt range
 set	477	3	sim/common/forever/item_sets_auto_gen.go:636	Concussive Shot cooldown
 set	478	3	sim/common/forever/item_sets_auto_gen.go:650	Blind cooldown
 set	491	2	sim/common/forever/item_sets_auto_gen.go:738	Resistances
-set	493	3	sim/common/forever/item_sets_auto_gen.go:762	Armor
 set	493	5	sim/common/forever/item_sets_auto_gen.go:765	Rebirth cooldown
 set	497	3	sim/common/forever/item_sets_auto_gen.go:781	Evasion cooldown
 set	504	3	sim/common/forever/item_sets_auto_gen.go:800	Mana Shield absorption
@@ -128,103 +127,102 @@ set	544	4	sim/common/forever/item_sets_auto_gen.go:983	Hammer of Justice cooldow
 set	546	4	sim/common/forever/item_sets_auto_gen.go:1011	Blink cooldown
 set	548	4	sim/common/forever/item_sets_auto_gen.go:1025	Gouge cooldown
 set	550	4	sim/common/forever/item_sets_auto_gen.go:1039	Concussive Shot cooldown
-set	121	4	sim/common/forever/items_sets.go:660	Resistances
-set	122	4	sim/common/forever/items_sets.go:1132	Resistances
-set	123	4	sim/common/forever/items_sets.go:1081	Resistances
-set	124	4	sim/common/forever/items_sets.go:862	Resistances
-set	161	2	sim/common/forever/items_sets.go:764	Arcane resistance
-set	163	2	sim/common/forever/items_sets.go:812	Shadow resistance
-set	1667	2	sim/common/forever/items_sets.go:522	Resistances
-set	1667	5	sim/common/forever/items_sets.go:525	Wild Heart movement speed
-set	1669	2	sim/common/forever/items_sets.go:591	Resistances
+set	121	4	sim/common/forever/items_sets.go:633	Resistances
+set	122	4	sim/common/forever/items_sets.go:1082	Resistances
+set	123	4	sim/common/forever/items_sets.go:1033	Resistances
+set	124	4	sim/common/forever/items_sets.go:822	Resistances
+set	161	2	sim/common/forever/items_sets.go:734	Arcane resistance
+set	163	2	sim/common/forever/items_sets.go:776	Shadow resistance
+set	1667	2	sim/common/forever/items_sets.go:495	Resistances
+set	1667	5	sim/common/forever/items_sets.go:498	Wild Heart movement speed
+set	1669	2	sim/common/forever/items_sets.go:564	Resistances
 set	1671	2	sim/common/forever/items_sets.go:158	Resistances
-set	1673	2	sim/common/forever/items_sets.go:608	Resistances
+set	1673	2	sim/common/forever/items_sets.go:581	Resistances
 set	1675	2	sim/common/forever/items_sets.go:210	Resistances
-set	1676	2	sim/common/forever/items_sets.go:577	Resistances
-set	1679	2	sim/common/forever/items_sets.go:625	Resistances
-set	1681	2	sim/common/forever/items_sets.go:267	Resistances
-set	1681	4	sim/common/forever/items_sets.go:269	Dark Reward healing
-set	1778	2	sim/common/forever/items_sets.go:642	Resistances
+set	1676	2	sim/common/forever/items_sets.go:550	Resistances
+set	1679	2	sim/common/forever/items_sets.go:598	Resistances
+set	1681	2	sim/common/forever/items_sets.go:256	Resistances
+set	1681	4	sim/common/forever/items_sets.go:258	Dark Reward healing
+set	1778	2	sim/common/forever/items_sets.go:615	Resistances
 set	182	2	sim/common/forever/items_sets.go:195	Resistances
-set	183	2	sim/common/forever/items_sets.go:253	Resistances
-set	183	5	sim/common/forever/items_sets.go:256	Dark Reward healing
-set	184	2	sim/common/forever/items_sets.go:562	Resistances
-set	185	2	sim/common/forever/items_sets.go:405	Resistances
-set	185	4	sim/common/forever/items_sets.go:407	Wild Heart movement speed
-set	186	2	sim/common/forever/items_sets.go:423	Resistances
-set	187	2	sim/common/forever/items_sets.go:440	Resistances
-set	188	2	sim/common/forever/items_sets.go:457	Resistances
-set	189	2	sim/common/forever/items_sets.go:474	Resistances
+set	183	2	sim/common/forever/items_sets.go:242	Resistances
+set	183	5	sim/common/forever/items_sets.go:245	Dark Reward healing
+set	184	2	sim/common/forever/items_sets.go:535	Resistances
+set	185	2	sim/common/forever/items_sets.go:386	Resistances
+set	185	4	sim/common/forever/items_sets.go:388	Wild Heart movement speed
+set	186	2	sim/common/forever/items_sets.go:404	Resistances
+set	187	2	sim/common/forever/items_sets.go:421	Resistances
+set	188	2	sim/common/forever/items_sets.go:438	Resistances
+set	189	2	sim/common/forever/items_sets.go:455	Resistances
 set	1968	2	sim/common/forever/items_sets.go:76	Shadow resistance
 set	1968	4	sim/common/forever/items_sets.go:88	Health regeneration
-set	2072	4	sim/priest/item_sets.go:173	Psychic Scream duration
-set	2073	3	sim/priest/item_sets.go:174	Psychic Scream duration
-set	2074	3	sim/priest/item_sets.go:175	Psychic Scream duration
-set	2075	4	sim/priest/item_sets.go:176	Psychic Scream duration
-set	2098	3	sim/mage/items.go:151	Counterspell cooldown
-set	2100	3	sim/warlock/item_sets.go:183	Banish cast time
-set	2102	3	sim/warrior/items.go:248	Intimidating Shout cooldown
-set	2103	3	sim/warrior/items.go:268	Challenging Shout cooldown
-set	2103	5	sim/warrior/items.go:270	Last Stand cooldown
-set	2104	3	sim/priest/item_sets.go:135	Fear Ward cooldown
-set	2105	3	sim/priest/item_sets.go:149	Shackle Undead duration
-set	2106	3	sim/paladin/item_sets.go:37	Hammer of Justice cooldown
-set	2107	3	sim/paladin/item_sets.go:65	Blessing of Protection cooldown
-set	2108	3	sim/paladin/item_sets.go:99	Turn Undead cast time
-set	2108	5	sim/paladin/item_sets.go:107	Forbearance duration
-set	2109	3	sim/shaman/item_sets.go:107	Fire and Water totem radius
-set	2109	5	sim/shaman/item_sets.go:109	Riptide cooldown
-set	2110	3	sim/shaman/item_sets.go:121	Air and Earth totem radius
-set	2111	3	sim/shaman/item_sets.go:135	Earthbind Totem cooldown
-set	2113	3	sim/druid/item_sets.go:68	Challenging Roar cooldown
-set	2113	5	sim/druid/item_sets.go:70	Barkskin cooldown
-set	2114	3	sim/druid/item_sets.go:35	Nature's Grasp cooldown
-set	2115	3	sim/druid/item_sets.go:54	Cat Form Hibernate
-set	2133	2	sim/common/forever/items_sets.go:890	Shadow resistance
-set	2133	5	sim/common/forever/items_sets.go:894	Rotmending heals the target of a healing spell
-set	2134	2	sim/common/forever/items_sets.go:1192	Arcane resistance
-set	2135	2	sim/common/forever/items_sets.go:687	Armor
-set	2135	4	sim/common/forever/items_sets.go:689	Healing on block
-set	2135	5	sim/common/forever/items_sets.go:690	Stamina on damage taken
-set	2136	2	sim/common/forever/items_sets.go:1253	Fire resistance
-set	344	4	sim/priest/item_sets.go:169	Psychic Scream duration
-set	389	3	sim/priest/item_sets.go:170	Psychic Scream duration
-set	390	3	sim/priest/item_sets.go:171	Psychic Scream duration
-set	480	2	sim/priest/item_sets.go:43	Healing power
-set	480	3	sim/priest/item_sets.go:44	Smite and Holy Fire range
-set	480	5	sim/priest/item_sets.go:45	Mind Control cast time
-set	482	3	sim/mage/items.go:182	Pre-buff Arcane Intellect and Arcane Brilliance mana costs
-set	501	5	sim/shaman/item_sets.go:58	Chain Heal cast time
-set	507	5	sim/priest/item_sets.go:82	Renew duration
-set	523	4	sim/warrior/items.go:186	Taunt and Challenging Shout hit
-set	523	8	sim/warrior/items.go:188	Incoming healing at low health
+set	2072	4	sim/priest/item_sets.go:145	Psychic Scream duration
+set	2073	3	sim/priest/item_sets.go:146	Psychic Scream duration
+set	2074	3	sim/priest/item_sets.go:147	Psychic Scream duration
+set	2075	4	sim/priest/item_sets.go:148	Psychic Scream duration
+set	2098	3	sim/mage/items.go:141	Counterspell cooldown
+set	2100	3	sim/warlock/item_sets.go:155	Banish cast time
+set	2102	3	sim/warrior/items.go:219	Intimidating Shout cooldown
+set	2103	3	sim/warrior/items.go:239	Challenging Shout cooldown
+set	2103	5	sim/warrior/items.go:241	Last Stand cooldown
+set	2104	3	sim/priest/item_sets.go:107	Fear Ward cooldown
+set	2105	3	sim/priest/item_sets.go:121	Shackle Undead duration
+set	2106	3	sim/paladin/item_sets.go:26	Hammer of Justice cooldown
+set	2107	3	sim/paladin/item_sets.go:54	Blessing of Protection cooldown
+set	2108	3	sim/paladin/item_sets.go:88	Turn Undead cast time
+set	2108	5	sim/paladin/item_sets.go:96	Forbearance duration
+set	2109	3	sim/shaman/item_sets.go:82	Fire and Water totem radius
+set	2109	5	sim/shaman/item_sets.go:84	Riptide cooldown
+set	2110	3	sim/shaman/item_sets.go:96	Air and Earth totem radius
+set	2111	3	sim/shaman/item_sets.go:110	Earthbind Totem cooldown
+set	2113	3	sim/druid/item_sets.go:51	Challenging Roar cooldown
+set	2114	3	sim/druid/item_sets.go:18	Nature's Grasp cooldown
+set	2115	3	sim/druid/item_sets.go:37	Cat Form Hibernate
+set	2133	2	sim/common/forever/items_sets.go:850	Shadow resistance
+set	2133	5	sim/common/forever/items_sets.go:854	Rotmending heals the target of a healing spell
+set	2134	2	sim/common/forever/items_sets.go:1140	Arcane resistance
+set	2135	2	sim/common/forever/items_sets.go:660	Armor
+set	2135	4	sim/common/forever/items_sets.go:662	Healing on block
+set	2135	5	sim/common/forever/items_sets.go:663	Stamina on damage taken
+set	2136	2	sim/common/forever/items_sets.go:1195	Fire resistance
+set	344	4	sim/priest/item_sets.go:141	Psychic Scream duration
+set	389	3	sim/priest/item_sets.go:142	Psychic Scream duration
+set	390	3	sim/priest/item_sets.go:143	Psychic Scream duration
+set	480	2	sim/priest/item_sets.go:24	Healing power
+set	480	3	sim/priest/item_sets.go:25	Smite and Holy Fire range
+set	480	5	sim/priest/item_sets.go:26	Mind Control cast time
+set	482	3	sim/mage/items.go:169	Pre-buff Arcane Intellect and Arcane Brilliance mana costs
+set	501	5	sim/shaman/item_sets.go:48	Chain Heal cast time
+set	507	5	sim/priest/item_sets.go:57	Renew duration
+set	523	4	sim/warrior/items.go:179	Taunt and Challenging Shout hit
+set	523	8	sim/warrior/items.go:181	Incoming healing at low health
 set	524	6	sim/rogue/item_sets.go:26	Threat reduction
-set	525	2	sim/priest/item_sets.go:101	Renew mana cost
-set	525	6	sim/priest/item_sets.go:102	Healing threat
-set	526	8	sim/mage/items.go:74	Threat reduction
-set	528	4	sim/paladin/item_sets.go:125	Lay on Hands cooldown
-set	528	8	sim/paladin/item_sets.go:126	Cleanse healing
-set	529	6	sim/warlock/item_sets.go:171	Threat reduction
-set	549	4	sim/priest/item_sets.go:172	Psychic Scream duration
+set	525	2	sim/priest/item_sets.go:76	Renew mana cost
+set	525	6	sim/priest/item_sets.go:77	Healing threat
+set	526	8	sim/mage/items.go:73	Threat reduction
+set	528	4	sim/paladin/item_sets.go:114	Lay on Hands cooldown
+set	528	8	sim/paladin/item_sets.go:115	Cleanse healing
+set	529	6	sim/warlock/item_sets.go:143	Threat reduction
+set	549	4	sim/priest/item_sets.go:144	Psychic Scream duration
 item	18608	sim/priest/item_weapons.go:15	Holy spell crit, Shadow uses no Holy spells
 item	208222	sim/warrior/item_weapons.go:19	Next attack after a killing blow, no second target
-item	274425	sim/common/forever/items_weapons_test.go:2299	Mana discount requires wand shots
-item	279247	sim/paladin/item_librams.go:144	Holy Shield block value, no change to block frequency or damage
-item	17064	sim/common/forever/items_trinkets.go:176	Mana on Dragonkin kill, no subsequent attacks in single-target fights
-item	18483	sim/common/forever/items_weapons.go:1237	Requires a landed wand shot, absent from caster rotations
+item	274425	sim/common/forever/items_weapons_test.go:2260	Mana discount requires wand shots
+item	279247	sim/paladin/item_librams.go:142	Holy Shield block value, no change to block frequency or damage
+item	17064	sim/common/forever/items_trinkets.go:172	Mana on Dragonkin kill, no subsequent attacks in single-target fights
+item	18483	sim/common/forever/items_weapons.go:1101	Requires a landed wand shot, absent from caster rotations
 item	19956	sim/common/forever/stat_bonus_cds_auto_gen.go:223	Lightning Shield damage, neither Shaman rotation casts it
-set	2104	5	sim/priest/item_sets.go:137	Penance and Prayer of Mending cooldowns, unused by Shadow
-set	479	3	sim/druid/item_sets.go:89	Faerie Fire duration, preset armor reduction is constant
-set	482	5	sim/mage/items.go:185	Flamestrike cast time, no Flamestrike in the single-target rotation
+set	2104	5	sim/priest/item_sets.go:109	Penance and Prayer of Mending cooldowns, unused by Shadow
+set	479	3	sim/druid/item_sets.go:72	Faerie Fire duration, preset armor reduction is constant
+set	482	5	sim/mage/items.go:170	Flamestrike cast time, no Flamestrike in the single-target rotation
 set	495	3	sim/common/forever/item_sets_auto_gen.go:773	Intercept rage cost, no movement
-set	502	3	sim/shaman/item_sets.go:74	Chain Lightning secondary targets only
+set	502	3	sim/shaman/item_sets.go:59	Chain Lightning secondary targets only
 set	505	3	sim/common/forever/item_sets_auto_gen.go:808	Judgement duration, maintained throughout the stationary fight
-set	526	2	sim/mage/items.go:30	Evocation cooldown remains longer than 180 seconds
-set	527	8	sim/shaman/item_sets.go:162	Mana during Lightning Shield, neither Shaman rotation casts it
+set	526	2	sim/mage/items.go:29	Evocation cooldown remains longer than 180 seconds
+set	527	8	sim/shaman/item_sets.go:137	Mana during Lightning Shield, neither Shaman rotation casts it
 set	281	4	sim/common/forever/item_sets_auto_gen.go:155	Intercept cooldown, no movement
 set	282	4	sim/common/forever/item_sets_auto_gen.go:169	Intercept cooldown, no movement
 set	383	3	sim/common/forever/item_sets_auto_gen.go:291	Intercept cooldown, no movement
 set	384	3	sim/common/forever/item_sets_auto_gen.go:305	Intercept cooldown, no movement
 set	537	4	sim/common/forever/item_sets_auto_gen.go:927	Intercept cooldown, no movement
 set	545	4	sim/common/forever/item_sets_auto_gen.go:997	Intercept cooldown, no movement
-item	284262	sim/common/forever/items_armor.go:113	Enemy attack power reduction
+item	284262	sim/common/forever/items_armor.go:100	Enemy attack power reduction
