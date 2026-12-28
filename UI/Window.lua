@@ -214,21 +214,15 @@ local function showButtonTip(btn)
     GameTooltip:Show()
 end
 
+local buttonArt = { "icon", "wash", "rule" }
 local function button(parent, label, width, height, onClick, icon, tip)
     local btn = CreateFrame("Button", nil, parent)
     btn:SetSize(width, height)
     btn.primary = icon=="run"
     btn.tip=tip
     btn.toggle=label==""
-    local skin = Theme.skin
-    if skin and skin.Button then
-        skin.Button(btn)
-    else
-        btn.edge = solid(btn, Theme.borderControl, "BACKGROUND", -8)
-        btn.bg = btn:CreateTexture(nil, "BACKGROUND", nil, -7)
-        btn.bg:SetPoint("TOPLEFT", 1, -1)
-        btn.bg:SetPoint("BOTTOMRIGHT", -1, 1)
-    end
+    -- EllesmereUI captures the textures to keep when Button runs. A later
+    -- loot-window refresh fades any unregistered art, including the roll owl.
     btn.wash = solid(btn,Theme.accent,"ARTWORK")
     btn.rule = btn:CreateTexture(nil,"ARTWORK",nil,2)
     btn.rule:SetHeight(2)
@@ -236,6 +230,15 @@ local function button(parent, label, width, height, onClick, icon, tip)
     btn.rule:SetPoint("BOTTOMRIGHT")
     if icon then
         btn.icon=glyph(btn,icon,14)
+    end
+    local skin = Theme.skin
+    if skin and skin.Button then
+        skin.Button(btn,buttonArt)
+    else
+        btn.edge = solid(btn, Theme.borderControl, "BACKGROUND", -8)
+        btn.bg = btn:CreateTexture(nil, "BACKGROUND", nil, -7)
+        btn.bg:SetPoint("TOPLEFT", 1, -1)
+        btn.bg:SetPoint("BOTTOMRIGHT", -1, 1)
     end
     btn.label = text(btn, 11, Theme.text, "CENTER")
     if btn.toggle then
@@ -1506,19 +1509,36 @@ end
 
 -- Blizzard reuses roll frames, including for queued drops. Keep the owl
 -- outside the roll controls and resolve the full item link again on click.
-local rollButtons={}
+local rollButtons,pendingLinks={},{}
+local retryDelays={.1,.3,.6}
 local function rollLink(frame)
-    if frame.rollID then return GetLootRollItemLink(frame.rollID) end
+    if not frame:IsShown() or not frame.rollID then return end
+    local link=GetLootRollItemLink(frame.rollID)
+    if not link then return nil,frame.rollID end
+    local gear=ns.Parse(link)
+    if gear and ns.Items[gear.id] then return link end
 end
 
-local function updateRoll(frame)
+local function updateRoll(frame,attempt)
     if not frame or (frame.IsForbidden and frame:IsForbidden()) then return end
-    local gear=frame:IsShown() and ns.Parse(rollLink(frame))
+    local link,waiting=rollLink(frame)
     local owl=rollButtons[frame]
-    if not gear or not ns.Items[gear.id] then
+    if not link then
         if owl then owl:Hide() end
+        -- The popup can beat its item link. Retry only that roll for up to
+        -- one second, even if several loot events refresh the same frame.
+        attempt=attempt or 1
+        if waiting and pendingLinks[frame]~=waiting and retryDelays[attempt] then
+            pendingLinks[frame]=waiting
+            C_Timer.After(retryDelays[attempt],function()
+                if pendingLinks[frame]~=waiting then return end
+                pendingLinks[frame]=nil
+                if frame.rollID==waiting then updateRoll(frame,attempt+1) end
+            end)
+        end
         return
     end
+    pendingLinks[frame]=nil
     if not owl then
         owl=button(frame,"",32,32,function()
             local link=rollLink(frame)

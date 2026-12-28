@@ -25,7 +25,13 @@ function methods:Hide() self.shown=false if self.scripts.OnHide then self.script
 function methods:SetShown(v) self.shown=v end
 function methods:IsShown() return self.shown end
 function methods:HasScript() return true end
-function methods:CreateTexture() return widget() end
+function methods:CreateTexture()
+    local tex=widget()
+    tex.alpha=1
+    self.textures=self.textures or {}
+    self.textures[#self.textures+1]=tex
+    return tex
+end
 function methods:CreateFontString() return widget() end
 function CreateFrame(_,name,parent)
     local f=widget(name)
@@ -83,7 +89,20 @@ if skinTest then
             GetFont=function() return "TestFont","" end,
             OnLooksChanged=function(fn) refresh=fn end,
             Shell=function() shells=shells+1 end,
-            Button=function() buttons=buttons+1 end,
+            Button=function(btn,keys)
+                buttons=buttons+1
+                -- EllesmereUI saves texture objects when it skins the button.
+                -- Opening loot later fades any art outside that set.
+                local keep={}
+                for _,key in ipairs(keys or {}) do
+                    if btn[key] then keep[btn[key]]=true end
+                end
+                function btn:Restrip()
+                    for _,tex in ipairs(self.textures or {}) do
+                        if not keep[tex] then tex.alpha=0 end
+                    end
+                end
+            end,
             CloseButton=function() closes=closes+1 end,
         })
     end}
@@ -450,13 +469,23 @@ assert(ns.Cached("item:280206").index==16)
 -- Simultaneous rolls reuse their frames and can expire before a click.
 do
     local links={[21]="item:13098",[22]="item:11815",[23]="item:99999999"}
-    local deferred
-    C_Timer={After=function(delay,fn) assert(delay==0) deferred=fn end}
+    local deferred,retries=nil,{}
+    C_Timer={After=function(delay,fn)
+        if delay==0 then
+            assert(not deferred,"roll updates should coalesce")
+            deferred=fn
+        else
+            retries[#retries+1]=fn
+        end
+    end}
     function GetLootRollItemLink(id) return links[id] end
     function RollOnLoot() error("Comparing must never roll") end
     local function refresh()
         events.scripts.OnEvent(events,"START_LOOT_ROLL",21)
-        deferred()
+        ns.RefreshLootRolls()
+        local nextFrame=deferred
+        deferred=nil
+        nextFrame()
     end
     SlashCmdList.EZSIM()
     assert(not EZSimWindow:IsShown())
@@ -471,15 +500,43 @@ do
     assert(#frames==before+2 and not scheduler.scripts.OnUpdate)
     local owl=frames[before+1]
     assert(owl.parent==second and owl.icon.path:match("Media.+mark$"))
+    if skinTest then owl:Restrip() end
+    assert(visible(owl) and owl.icon.alpha==1,"loot refresh erased the owl before hover")
     owl.scripts.OnEnter(owl)
-    assert(GameTooltip:GetText()=="EZSim – Sim drop")
+    assert(owl.icon.alpha==1 and GameTooltip:GetText()=="EZSim – Sim drop")
     owl.scripts.OnLeave(owl)
+    if skinTest then owl:Restrip() end
+    assert(visible(owl) and owl.icon.alpha==1,"owl disappeared after hover")
     second.rollID=23
     refresh()
-    assert(not owl:IsShown())
+    assert(not owl:IsShown() and #retries==0)
+    -- A reused frame can be shown before its new item link is available.
+    second.rollID=25
+    refresh()
+    refresh()
+    assert(not owl:IsShown() and #retries==1,"missing roll link needs one pending retry")
+    links[25]="item:11815"
+    table.remove(retries,1)()
+    assert(visible(owl) and #retries==0 and not scheduler.scripts.OnUpdate)
+    second.rollID=26
+    refresh()
+    second.rollID=23
+    links[26]="item:13098"
+    table.remove(retries,1)()
+    assert(not owl:IsShown() and #retries==0,"a stale retry showed the previous roll")
+    second.rollID=27
+    refresh()
+    for i=1,5 do
+        if #retries==0 then break end
+        table.remove(retries,1)()
+    end
+    assert(not owl:IsShown() and #retries==0,"missing links must stop retrying")
     second.rollID=22
     refresh()
     assert(owl:IsShown() and #frames==before+2)
+    second.rollID=23
+    owl.scripts.OnClick(owl)
+    assert(not EZSimWindow:IsShown(),"frame switched to unsupported loot before click")
     second.rollID=nil
     owl.scripts.OnClick(owl)
     assert(not EZSimWindow:IsShown())

@@ -1,3 +1,8 @@
+# EZSim 0.9.15
+
+- Fixed the owl beside Need / Greed rolls disappearing when EllesmereUI refreshes the loot window.
+- If a roll opens before its item link is ready, EZSim checks again for up to one second so the owl can appear on supported gear without a hover.
+
 # EZSim 0.9.14
 
 - Updated gear, effects and reference builds to WoWSims Forever [v1.0.155](https://github.com/wowsims/forever/releases/tag/v1.0.155) (`98b4a38e`).
