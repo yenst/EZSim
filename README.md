@@ -68,15 +68,15 @@ Auto infers the demon and sacrifice from the build and talents. EZSim does not r
 
 For Demonic Brand builds without Wrack or Incinerate, Improved Imp selects Fire Brand with an Imp and Major Firestone. Otherwise Auto selects Shadow Brand with a Succubus and Major Spellstone. Pet specials consume mana and can benefit from Demonic Energies on Life Tap. Soul Fire and Shadowburn consume shards, with Decimation waivers and Shadow and Flame refunds. Pet movement and raid mana returns remain approximate.
 
-On **General**, click the spec name beside EZSim to cycle through the selected character’s damage models. The first listed model is the default. Choose manually when switching roles. Live and each saved loadout remember separate choices per character. Saving captures the Live model with the gear and talents. Older Paladin profiles default to Retribution.
+Choose a **Damage model** on **General** to switch roles. Classes with one model show it as a label. The model determines which combat rules and rotations EZSim uses. Talent points alone cannot distinguish every role, such as Feral Cat and Feral Bear. Changing the model keeps your simulated gear and talent edits. Live and each saved loadout remember separate choices per character. Saving captures the Live model with the gear and talents. Older Paladin profiles default to Retribution.
 
 The Lua rotations simplify upstream priorities, cooldowns and interactions. Potion timing, proc uptime and pets are approximate. Hunters require a bow, gun or crossbow. Tanks include estimated incoming attacks. The score covers damage alone. EZSim uses the equipped weapon throughout, including Holy Shock. Review small differences carefully before making loot decisions.
 
 ## In game
 
-Click the owl on the minimap or in the addon compartment, or type **/ezs** or **/ezsim**. The **General** tab holds your loadout, buff preset, consumables and encounter settings. Choose **Raid**, **Party** or **Self** for buffs and target debuffs. Use the flask to toggle **Consumables** independently for the model’s food, flask and other effects listed in `Data/CustomEffects.lua`. For raid buffs alone, choose Raid and uncheck Consumables. For consumables alone, choose Self and check Consumables.
+Click the owl on the minimap or in the addon compartment, or type **/ezs** or **/ezsim**. **General**, **Gear & talents**, and **Results** share one 936 × 514 window in UI units. EZSim scales it down on smaller screens. **General** shows simulation settings on the left and **Encounter** on the right. Choose **Raid**, **Party** or **Self** for buffs and target debuffs. Use the flask to toggle **Consumables** independently for the model’s food, flask and other effects listed in `Data/CustomEffects.lua`. For raid buffs alone, choose Raid and uncheck Consumables. For consumables alone, choose Self and check Consumables.
 
-Settings are saved per character. On first load, Consumables starts on for Raid and off for Party or Self. Changing presets after that keeps your choice. Switching to **Results** reopens the last completed run without starting a simulation. Changing profiles or settings clears reusable comparisons and marks that last run **Previous**. **Next** shows the setup for your next action. Hover the result label beside the DPS to review the setup used. Only the latest result is kept during the session.
+Settings are saved per character. On first load, Consumables starts on for Raid and off for Party or Self. Changing presets after that keeps your choice. Switching to **Results** reopens the last completed run without starting a simulation. Changing profiles or settings clears reusable comparisons and marks that last run **Previous**. **Run summary** shows the model and setup used for that result. Hover it for details. **Next comparison** shows the active loadout for new items. Scroll the report or press **Prev** and **Next** to see more than 14 rows. Only the latest result is kept during the session.
 
 Choose one or more **Reports** and press **Run sim**. Damage starts selected. Each character remembers its choices. Unavailable reports are skipped and return when you restore their settings. The selected reports share one baseline of 500 fights of 180 seconds. Switch between completed reports on **Results** without rerunning anything.
 
@@ -89,7 +89,22 @@ Choose one or more **Reports** and press **Run sim**. Damage starts selected. Ea
 - Click **–** to keep a small status strip. Click **+** or use **/ezsim** to restore. Closing the window also leaves the job running. Combat pauses it. Gear and talent changes cancel stale Live work.
 - Assign **Quick-sim hovered item** in Key Bindings for an explicit 100-fight comparison. Normal hover reads cached results only.
 
-**Resim** on Results repeats the displayed loadout, encounter, buffs, reports and original item candidates with fresh rolls. The current report stays selected. For changed gear, settings or newly looted items, use **Run sim** on General.
+**Resim** on Results repeats the displayed loadout, encounter, buffs, reports and original item candidates with fresh rolls. The current report stays selected. For changed gear, settings or newly looted items, start a new comparison from **General** or **Gear & talents**.
+
+### Try gear and talents
+
+Select **Live** or a saved level 60 profile on **General**, then click **Gear & talents**. The left side shows the character-sheet slots, your selected damage model and your live appearance or a saved character’s class icon. The right side opens with all three talent trees. The slot icons show the gear used for DPS. Shirt and tabard are cosmetic.
+
+- **Find gear you don’t own.** Click a slot such as **Ring 2**. The right side switches to the slot picker. **All gear** lists compatible items from the bundled WoWSims Forever database. Search by English item name, ID, type, boss, zone or profession. Click **Item** to sort by name or **iLvl** to return to highest item level first.
+- **Filter the list.** Set a minimum item level or click **Any quality** to cycle rarities. The catalog contains 6,270 supported base items across all slots and classes. **Phase 1** includes 5,475 of them. Switch to **All phases** to include the 795 with unknown availability, marked **?**. These filters only affect the catalog.
+- **Try or compare.** Click a row to put that item into the simulation. Items marked **>** open a list of random suffixes. **Keep enchant** carries the slot’s enchant over when compatible. To rank alternatives, check items across searches and pages, then press **Sim selected**. The top checkbox selects or clears the visible page. Hover **Sim selected** to review your picks. Switching slots or leaving the picker clears the checks.
+- **Compare your bags.** Select **In bags** to see the logged-in character’s items with their actual enchants and suffixes. Each tab keeps its own search. Switching tabs preserves your catalog picks. **Sim bags** ranks all eligible bag items in this slot, even those hidden by your search. If an item fails to load, use **Retry bags**. The sim waits for a complete list. Both slot reports include downgrades and close calls and keep the rest of the simulation setup fixed. A two-hander displaces the off hand. Click a current result row to try the swap in the editor.
+- **Build a loadout.** Click an item in the picker, drop it on a slot, or paste its link or item ID and press Enter. Shift-clicks fill the selected slot while the picker is open. Close the picker to resume instant comparisons. Links retain their enchants and supported suffixes. A bare ID uses the base item. Choose a one-handed weapon before placing an off hand. Use **Empty slot** to test removing an optional item.
+- **Move talent points.** Close the picker with **Back to talents** or click the active slot again. Left-click to add a point and right-click to refund one. Refund dependent talents first. The editor checks rank caps, prerequisites, five points per earlier tier and the 51-point limit. **Clear points** starts an empty build. You can run with unspent points. Talent edits affect supported abilities and Auto rotation choices. The damage model stays selected until you change it.
+- **Compare all edits.** **Run sim** uses the reports and settings on General. Results show the edited DPS and the difference from the original setup using the same fight seeds. The ± value on the difference measures paired sampling noise. If the original lacks a required weapon, only the edited DPS is available. Drop checks and bag reports compare items against the edited setup.
+- **Keep or undo edits.** Teal marks indicate changes. **Done** returns to General and keeps the edits active. Right-click a changed slot to restore it, or use **Reset gear**, **Reset talents** or **Reset all**. Switching profiles, replacing the source, changing real Live gear or talents, and reloading the UI clear temporary edits.
+
+EZSim never equips items or spends talent points. **Save profile** always captures the actual live character. Sim edits stay in memory and leave the original profile’s gear and talents intact.
 
 ### Speed and monitoring
 
@@ -117,9 +132,9 @@ Use a profile for drop comparisons, bag scans, damage or gain simulations while 
 
 ## Encounter settings
 
-Click **Encounter** on **General** to expand the checkboxes. Check a creature type and optionally a family. Click a checked option again to clear it. A family supplies its default type unless you explicitly choose one, so you can also simulate an Undead Troll. Old Undead / Demon settings migrate to Undead. Both targets enable Exorcism. Check **Mounted** for a mounted target, which takes double damage from Spearing Strike.
+On **General**, use the **Encounter** panel on the right. Check a creature type and optionally a family. Click a checked option again to clear it. A family supplies its default type unless you explicitly choose one, so you can also simulate an Undead Troll. Old Undead / Demon settings migrate to Undead. Both targets enable Exorcism. Check **Mounted** for a mounted target, which takes double damage from Spearing Strike.
 
-Combine terrain flags with water, a season and either day or night. Winged is an available family. Cavernous terrain and seasonal choices affect supported effects such as Bulwark of Lost Seasons. Zone-specific flasks and desert movement or invisibility effects are outside the DPS model. **Done** collapses the panel and **Reset** clears all encounter choices. Hover the skull to review active settings.
+Combine terrain flags with water, a season and either day or night. Winged is an available family. Cavernous terrain and seasonal choices affect supported effects such as Bulwark of Lost Seasons. Zone-specific flasks and desert movement or invisibility effects are outside the DPS model. **Reset** clears all encounter choices. Hover the skull to review active settings.
 
 ## Check a drop
 

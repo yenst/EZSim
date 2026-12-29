@@ -23,21 +23,15 @@ local format = string.format
 local ipairs = ipairs
 local max = math.max
 local pairs = pairs
-local sort = table.sort
 local type = type
 local unpack = unpack
 
 local WINDOW_NAME = "EZSimWindow"
-local WIDTH, HEIGHT = 472, 434
-local PAD = 12
-local TITLE_BAR = 30
-local ROW_HEIGHT = 24
-local BAR_HEIGHT = 20
-local BAR_GAP = 2
-local SECTION_TITLE = 18
-local MAX_ROWS = 10
-local SCROLL_STEP = 3
-
+local WIDTH, HEIGHT = 936, 514
+local PAD, TITLE_BAR = 12, 30
+local COLUMN, FIELD = 448, 94
+local CONTROL = COLUMN-FIELD
+local ROW = {loadout=46,model=86,rotation=126,buffs=166,compare=206,speed=246}
 
 local reports={
     {"damage","Damage","damage"}, {"buffs","Buff gains","buffs"},
@@ -71,6 +65,45 @@ local GOOD_HEX = "|cff4ddb6b"
 local BAD_HEX = "|cffeb6159"
 local MUTED_HEX = "|cff9d9d9d"
 
+local function loadoutLabel()
+    return (ns.draft and "Edited · " or "")..ns.ProfileLabel(ns.db.activeProfile)
+end
+
+local function gearLabel(g)
+    if not g then return "Empty" end
+    if g.link:find("|Hitem:",1,true) then return g.link end
+    local name,quality=ns.CatalogDisplay(g)
+    if name then return Theme.Hex(ns.GearColor(quality)).."["..name.."]|r" end
+    local get=C_Item and C_Item.GetItemInfo or GetItemInfo
+    if get then
+        local name,link=get(g.link)
+        if name then return link or name end
+    end
+    return "Item "..g.id
+end
+
+local function describeEdits(c)
+    local split=ns.TalentTotals(c.class,c.talents)
+    local lines={"Sim talents   "..table.concat(split," / ")}
+    if c.changedTalents then
+        local changes={}
+        for _,tree in ipairs(ns.TalentLayout[c.class]) do
+            for _,node in ipairs(tree.nodes) do
+                local name=ns.Classes[c.class].names[node.id]
+                local old,new=c.original.talents[name] or 0,c.talents[name] or 0
+                if old~=new then changes[#changes+1]=name.." "..old.." → "..new end
+            end
+        end
+        lines[#lines+1]=#changes>6 and (#changes.." talents changed") or table.concat(changes,", ")
+    end
+    for slot=1,18 do
+        if c.changedSlots[slot] then
+            lines[#lines+1]=ns.SlotNames[slot].."   "..gearLabel(c.gear[slot])
+        end
+    end
+    return table.concat(lines,"\n")
+end
+
 -- Shared formatting for UI/Tooltip.lua.
 local function formatDelta(delta, percent, ci, profile)
     delta = delta or 0
@@ -79,7 +112,7 @@ local function formatDelta(delta, percent, ci, profile)
     if ci and ci > 0 then
         text = text .. format(" %s±%.1f|r", MUTED_HEX, ci)
     end
-    if profile==nil and ns.db.activeProfile then profile=ns.ProfileLabel(ns.db.activeProfile) end
+    if profile==nil and (ns.db.activeProfile or ns.draft) then profile=loadoutLabel() end
     if profile then text=text.."  "..MUTED_HEX..profile.."|r" end
     return text
 end
@@ -105,7 +138,6 @@ local state = {
     done = 0,
     total = 0,
     paused = false,
-    scroll = 0,
     minimized = false,
 }
 
@@ -332,10 +364,30 @@ local function encounterSummary(updateChecks)
     return #active>0 and table.concat(active,", ") or nil
 end
 
-local function renderConditions()
-    ui.target.reason=encounterSummary(state.expanded)
-    ui.target:SetSelected(state.expanded or ui.target.reason~=nil)
-    if ui.panel then ui.panel:SetShown(state.expanded==true) end
+local function renderModels()
+    local class,model=ns.CurrentModel()
+    local choices=ns.Models[class] or {}
+    local multiple=#choices>1
+    ui.fixedModel:SetShown(not multiple)
+    if not multiple then ui.fixedModel:SetText(ns.SpecIcon(model)..(model or "Unavailable")) end
+    for i,btn in ipairs(ui.models) do
+        local name=choices[i]
+        btn:SetShown(multiple and name~=nil)
+        if multiple and name then
+            local width=(CONTROL+4)/#choices-4
+            btn:SetPoint("TOPLEFT",PAD+FIELD+(i-1)*(width+4),-ROW.model)
+            btn:SetWidth(width)
+            btn.model,btn.tip=name,name
+            btn.label:SetText(ns.SpecIcon(name)..name)
+            btn.reason="Choose the damage model and available rotations. Gear and talent points stay as selected."
+                ..(name=="Retribution" and "" or "\nExperimental DPS estimate. Accuracy unverified.")
+            btn:SetSelected(model==name)
+        end
+    end
+    local saved=ns.profiles[ns.db.activeProfile]
+    local character=saved and saved.character or ns.character or UnitName("player")
+    local className=LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class] or class
+    ui.character:SetText(((character or ""):match("^[^-]+") or "Live").."    ·    "..(className or ""))
 end
 
 local function renderRotation()
@@ -395,41 +447,54 @@ local function renderRotation()
 end
 
 local function renderOptions()
-    ui.generalTab:SetSelected(state.general)
+    ui.generalTab:SetSelected(state.general and not state.editing)
     ui.resultsTab:SetSelected(not state.general)
     ui.generalTab:SetDisabled(state.running)
     ui.resultsTab:SetDisabled(not state.result or state.running)
     local ready=ns.HasLoadout()
-    local editing=state.expanded and ready
+    ui.editTab:SetDisabled(not ready or state.running)
+    ui.editTab:SetSelected(state.editing==true)
+    ui.editTab.label:SetText(ns.draft and "Gear & talents *" or "Gear & talents")
+    ui.editTab.reason=ns.draft and describeEdits(ns.draft) or "Try different items and talent ranks for the sim."
     local preset,consumables=currentConfig()
-    ui.buffLabel:SetShown(ready)
-    ui.divider:SetShown(ready or not state.general)
-    ui.target:SetShown(ready)
-    ui.consumables:SetShown(ready)
-    local y=state.general and (editing and -78 or -174) or -82
-    ui.divider:ClearAllPoints()
-    ui.divider:SetPoint("TOPLEFT",PAD,y)
-    ui.divider:SetPoint("TOPRIGHT",-PAD,y)
-    ui.form:SetShown(ready and not editing)
-    if ready and state.general and not editing then renderRotation() else ui.rotationMenu:Hide() end
-    ui.run:SetShown(ready and not editing)
-    ui.compare:SetShown(ready and not editing and not state.running)
+    local general=state.general and not state.editing
+    ui.settings:SetShown(general)
+    ui.form:SetShown(ready)
+    ui.noProfile:SetShown(not ready)
+    ui.sources:ClearAllPoints()
+    if ready then
+        ui.sources:SetPoint("TOPLEFT",PAD+FIELD,-ROW.loadout)
+    else
+        ui.sources:SetPoint("TOP",0,-185)
+    end
+    if ready and general then
+        renderModels()
+        renderRotation()
+        ui.target.reason=encounterSummary(true)
+        ui.resetTarget:SetDisabled(not ui.target.reason)
+    else
+        ui.rotationMenu:Hide()
+    end
+    local result=not state.general and not state.running and not state.err and state.result or nil
+    ui.compare:SetShown(ready and (general or result~=nil))
     ui.compare:ClearAllPoints()
-    ui.compare:SetPoint("TOPLEFT",state.general and PAD+72 or PAD+233,state.general and -108 or -48)
-    ui.compare:SetPoint("TOPRIGHT",-PAD,state.general and -108 or -48)
-    ui.settings:SetShown(state.general)
-    ui.nextRun:SetShown(not state.general)
-    local source=ns.ProfileLabel(ns.db.activeProfile)
-    local mob=mobNames[ns.TargetMob(ns.db)]
-    local context=PRESET_LABELS[preset]..(consumables and " + consumes" or "")
-    ui.nextRun:SetText((state.stale and "Next  ·  " or "")..source.."  ·  "..context..(mob and "  ·  "..mob or ""))
-    if not ready then source="Select level 60 profile" end
+    if general then
+        ui.compare:SetPoint("TOPLEFT",PAD+FIELD,-ROW.compare)
+        ui.compare:SetWidth(CONTROL)
+    else
+        ui.compare:SetPoint("BOTTOMLEFT",PAD,PAD)
+        ui.compare:SetWidth(300)
+    end
+    local source=ready and loadoutLabel() or "Select level 60 profile"
     ui.source.label:SetText(ns.SpecIcon(ns.ProfileSpec(ns.profiles[ns.db.activeProfile]))..source)
     ui.source.profile=ns.db.activeProfile
-    ui.source:SetSelected(state.picking or ns.db.activeProfile~=nil)
+    ui.source.reason=ns.draft and "Switching profiles clears your simulation edits." or nil
+    ui.source:SetSelected(state.picking or ns.db.activeProfile~=nil or ns.draft~=nil)
     ui.source:SetDisabled(state.running)
     ui.save:SetShown(UnitLevel("player")==60)
+    ui.source:SetWidth(ui.save:IsShown() and CONTROL-42 or CONTROL)
     ui.save:SetDisabled(state.running)
+    ui.save.reason=ns.draft and "Save captures your actual live gear and talents. Switching profiles clears simulation edits." or nil
     for key,btn in pairs(ui.speeds) do
         btn:SetSelected(key==ns.db.speed)
         btn:SetDisabled(state.running)
@@ -437,19 +502,15 @@ local function renderOptions()
     ui.monitor:SetSelected(ns.db.monitor)
     ui.monitor:SetDisabled(state.running or not debugprofilestop)
     for key, btn in pairs(ui.presetBtns) do
-        btn:SetShown(ready)
         btn.reason=PRESET_TIPS[key].."\nConsumables are set separately."
         btn:SetSelected(key == preset)
         btn:SetDisabled(state.running)
     end
-    renderConditions()
     ui.consumables:SetSelected(consumables)
-    ui.target:SetDisabled(state.running)
     ui.consumables:SetDisabled(state.running)
     ui.options.buffs.reason=preset=="self" and "Select Raid or Party." or nil
     ui.options.consumes.reason=not consumables and "Enable Consumables." or nil
-    local first,tabOffset=nil,0
-    local result=not state.general and not state.running and not state.err and state.result
+    local selected=false
     for _,report in ipairs(reports) do
         local key=report[1]
         local opt=ui.options[key]
@@ -458,26 +519,20 @@ local function renderOptions()
         opt.mark:SetShown(opt.selected)
         opt.mark:SetVertexColor(unpack(Theme.accent))
         opt.label:SetTextColor(unpack(opt.disabled and Theme.dim or opt.selected and Theme.accent or Theme.text))
-        if opt.selected and not first then first=key end
-        local tab=ui.views[key]
-        local show=result and result.plan and result.plan[key]
-        tab:SetShown(show==true)
-        if show then
-            tab:ClearAllPoints()
-            tab:SetPoint("TOPLEFT",PAD+tabOffset,-12)
-            tabOffset=tabOffset+tab:GetWidth()+4
-            tab:SetSelected(state.view==key)
-        end
+        selected=selected or opt.selected
     end
-    ui.run:SetDisabled(not ready or not first)
-    ui.resim.reason="Repeat this setup with fresh rolls, including the original items."
-    ui.resim:SetShown(result and result.snapshot~=nil or false)
-    ui.heading:SetShown(not state.general and not (result and result.plan))
-    ui.heading:SetText(state.running and "Simulation" or state.err and "Simulation stopped" or "Item comparison")
+    ui.run:SetDisabled(not ready or not selected)
+    ui.fights:SetText(selected and format("%d fights   ·   3 min each",ns.db.cap) or "Choose a report to run.")
+    local mob=mobNames[ns.TargetMob(ns.db)]
+    local context=PRESET_LABELS[preset]..(consumables and " + consumes" or "")
+    local _,model=ns.CurrentModel()
+    local nextSource=source.."   ·   "..(model or "")
+    ui.results:Render(result,state.view,state.stale,nextSource,context..(mob and "  ·  "..mob or ""))
 end
 
 local function renderStatus()
     local busy = state.running
+    ui.work:SetShown(busy or (not state.general and state.err~=nil))
     ui.progress:SetShown(busy)
     ui.cancel:SetShown(busy)
     ui.status:SetShown(not state.general and not busy and state.err~=nil)
@@ -487,10 +542,7 @@ local function renderStatus()
         if frac > 1 then
             frac = 1
         end
-        local width = ui.progress:GetWidth() or 0
-        if width <= 0 then
-            width = WIDTH - 2 * PAD - 72
-        end
+        local width = ui.progress:GetWidth()
         ui.progress.fill:SetWidth(max(1, floor((width - 2) * frac + 0.5)))
         if state.paused then
             ui.progress.fill:SetColorTexture(Theme.accent[1], Theme.accent[2], Theme.accent[3], 0.30)
@@ -502,289 +554,15 @@ local function renderStatus()
             ui.progress.text:SetText(format("Simulating   %d%%",frac*100)..extra)
         end
     elseif state.err then
+        ui.workTitle:SetText("Simulation stopped")
         ui.status:SetTextColor(unpack(Theme.bad))
         ui.status:SetText(tostring(state.err))
-    elseif not state.result then
-        ui.status:SetTextColor(unpack(Theme.muted))
-        ui.status:SetText("")
-    else
-        ui.status:SetText("")
-    end
-end
-
-local function placeTitle(fs, y)
-    fs:SetPoint("TOPLEFT", ui.results, "TOPLEFT", 0, y)
-    fs:Show()
-end
-
-local function resultsSize()
-    local w = ui.results:GetWidth() or 0
-    local h = ui.results:GetHeight() or 0
-    if w <= 0 then
-        w = WIDTH - 2 * PAD
-    end
-    if h <= 0 then
-        h = ui.frame:GetHeight() - TITLE_BAR - 94 - PAD
-    end
-    return w, h
-end
-
-local function rowDeltaText(row)
-    local delta = row.delta or 0
-    local hex = math.abs(delta)<=(row.ci or 0) and ACCENT_HEX or delta >= 0 and GOOD_HEX or BAD_HEX
-    return format("%s%+.1f|r  %s%+.2f%%|r", hex, delta, hex, row.percent or 0)
-end
-
-local spellIDs = {
-    ["Force Reactive Disk"]=22600, ["Siphon Health"]=18652, ["Swift Judgement"]=1310994,
-    ["Instant Poison"]=11337, ["Deadly Poison"]=11354, Garrote=11290,
-    ["Hand of Justice"]=15600, Ironfoe=1301046, ["Hack and Slash"]=13960,
-    ["Auto Shot"]=75, ["Off hand"]=6603, White=6603, Righteousness=20293, Command=20920, Fury=20423,
-    Judgement=20271, ["Holy Strike"]=10333, Consecration=20924,
-    ["Hammer of Wrath"]=24239, Exorcism=10314, ["Holy Shock"]=20930,
-    ["Touch of the Grave"]=127802, Windfury=10610, ["Holy Hand Grenade"]=1317268,
-}
-
-local function abilityIcon(name, spell)
-    local id = spell or spellIDs[name] or ns.DamageIcons[name]
-    local texture = C_Spell and C_Spell.GetSpellTexture or GetSpellTexture
-    if id and texture then
-        local icon=texture(id)
-        if icon then return icon end
-    end
-    if name=="Gear procs" then return "Interface\\Icons\\INV_Jewelry_TrinketPVP_01" end
-    return "Interface\\Icons\\INV_Sword_04"
-end
-
-local function rowIcon(row)
-    local lookup=C_Item and C_Item.GetItemIconByID or GetItemIcon
-    local id=row.gear and row.gear.id
-    return id and lookup and lookup(id) or "Interface\\Icons\\INV_Misc_QuestionMark"
-end
-
-local function thumbnail(parent,size)
-    local icon=parent:CreateTexture(nil,"ARTWORK")
-    icon:SetSize(size,size)
-    icon:SetPoint("LEFT",2,0)
-    icon:SetTexCoord(.07,.93,.07,.93)
-    return icon
-end
-
-local function layoutRows(r, y, cap)
-    local rows = r.rows
-    local n = rows and #rows or 0
-    if n == 0 then
-        if r.mode == "bags" or state.view=="bags" then
-            ui.rowsTitle:SetText(MUTED_HEX .. "No upgrades found in bags.|r")
-            placeTitle(ui.rowsTitle, y)
-            y = y - SECTION_TITLE
-        end
-        return y
-    end
-    local _, resultsH = resultsSize()
-    local space = resultsH + y - SECTION_TITLE
-    local visible = floor(space / ROW_HEIGHT)
-    if visible > cap then
-        visible = cap
-    end
-    if visible > n then
-        visible = n
-    end
-    if visible > MAX_ROWS then
-        visible = MAX_ROWS
-    end
-    if visible < 1 then
-        return y
-    end
-
-    local maxScroll = n - visible
-    if state.scroll > maxScroll then
-        state.scroll = maxScroll
-    end
-    if state.scroll < 0 then
-        state.scroll = 0
-    end
-
-    local title = (r.mode == "compare") and "Comparison" or format("Upgrades (%d)", n)
-    if n > visible then
-        title = format("Upgrades   %s%d–%d of %d|r",
-            MUTED_HEX, state.scroll + 1, state.scroll + visible, n)
-    end
-    if r.mode=="compare" then
-        local best=rows[1]
-        local verdict=GOOD_HEX.."Upgrade"
-        if best.delta<=best.ci then
-            verdict=BAD_HEX.."Downgrade"
-            for _,row in ipairs(rows) do
-                if row.delta+row.ci>=0 then verdict=ACCENT_HEX.."Too close to call" break end
-            end
-        end
-        if r.partial then verdict=ACCENT_HEX.."Partial estimate" end
-        title=format("%s|r  ·  %s  ·  %+.1f DPS  ±%.1f",verdict,best.slot,best.delta,best.ci)
-    end
-    ui.rowsTitle:SetText(title)
-    placeTitle(ui.rowsTitle, y)
-    y = y - SECTION_TITLE
-
-    for i = 1, visible do
-        local data = rows[i + state.scroll]
-        local line = ui.rows[i]
-        line.icon:SetTexture(rowIcon(data))
-        line.link = data.link
-        line.sets = data.sets
-        line.data = data
-        line.name:SetText(data.link or "")
-        local slotText = data.slot or ""
-        if data.warning or (data.sets and data.sets ~= "") then
-            slotText = ACCENT_HEX .. "•|r " .. slotText
-        end
-        line.slot:SetText(slotText)
-        line.delta:SetText(rowDeltaText(data))
-        line:SetPoint("TOPLEFT", ui.results, "TOPLEFT", 0, y)
-        line:SetPoint("TOPRIGHT", ui.results, "TOPRIGHT", 0, y)
-        line:Show()
-        y = y - ROW_HEIGHT
-    end
-    return y - 8
-end
-
--- The report height includes every source. Grow the pool to match, as
--- buff and consumable lists vary by model and can exceed fourteen rows.
-local function createBar(results)
-    local barRow = CreateFrame("Frame", nil, results)
-    barRow:SetHeight(BAR_HEIGHT)
-    barRow.icon=thumbnail(barRow,16)
-    local track = barRow:CreateTexture(nil,"BACKGROUND")
-    track:SetPoint("LEFT",192,0)
-    track:SetPoint("RIGHT",-120,0)
-    track:SetHeight(5)
-    track:SetColorTexture(unpack(Theme.hairline))
-    barRow.fill = barRow:CreateTexture(nil, "ARTWORK")
-    barRow.fill:SetPoint("LEFT",192,0)
-    barRow.fill:SetHeight(5)
-    barRow.name = text(barRow, 11, Theme.text)
-    barRow.name:SetPoint("LEFT", 25, 0)
-    barRow.name:SetWidth(165)
-    barRow.val = text(barRow, 11, Theme.text, "RIGHT")
-    barRow.val:SetPoint("RIGHT", -60, 0)
-    barRow.percent = text(barRow, 11, Theme.muted, "RIGHT")
-    barRow.percent:SetPoint("RIGHT", -2, 0)
-    barRow:Hide()
-    return barRow
-end
-
-local function layoutBars(r, y)
-    local tab = r[state.view]
-    local entries = tab and tab.entries or {}
-    if not tab then
-        for name, dps in pairs(r.breakdown) do
-            entries[#entries + 1] = { name = name, dps = dps }
-        end
-        sort(entries, function(a, b) return a.dps > b.dps end)
-    end
-    if tab then
-        ui.barsTitle:SetText(format("%+.1f DPS  ±%.1f",tab.total,tab.ci))
-        ui.barsTitle:Show()
-        y=y-30
-    end
-
-    local resultsW, resultsH = resultsSize()
-    local space = resultsH + y
-    local visible = floor(space / (BAR_HEIGHT + BAR_GAP))
-    if visible > #entries then
-        visible = #entries
-    end
-    if visible < 1 then
-        return y
-    end
-
-    local maxDps = max(math.abs(entries[1].dps), math.abs(entries[#entries].dps))
-    local total = r.dps or 0
-    local lookup=C_Item and C_Item.GetItemIconByID or GetItemIcon
-    for i = 1, visible do
-        local e = entries[i]
-        if not ui.bars[i] then ui.bars[i]=createBar(ui.results) end
-        local bar = ui.bars[i]
-        local frac = maxDps > 0 and math.abs(e.dps) / maxDps or 0
-        bar.icon:SetTexture(e.item and lookup and lookup(e.item) or abilityIcon(e.name,e.spell))
-        bar.fill:SetShown(frac>0)
-        bar.fill:SetWidth(max(1, floor((resultsW-312) * frac + 0.5)))
-        bar.fill:SetColorTexture(Theme.accent[1],Theme.accent[2],Theme.accent[3],.85)
-        bar.name:SetText(e.name)
-        local pct = (total > 0) and (e.dps / total * 100) or 0
-        bar.val:SetText(format(tab and "%+.1f" or "%.1f",e.dps))
-        bar.percent:SetText(tab and format("±%.1f",e.ci) or format("%.1f%%",pct))
-        bar:SetPoint("TOPLEFT", ui.results, "TOPLEFT", 0, y)
-        bar:SetPoint("TOPRIGHT", ui.results, "TOPRIGHT", 0, y)
-        bar:Show()
-        y = y - (BAR_HEIGHT + BAR_GAP)
-    end
-    return y - 8
-end
-
-local function renderResults()
-    for i = 1, #ui.bars do
-        ui.bars[i]:Hide()
-    end
-    for i = 1, MAX_ROWS do
-        ui.rows[i]:Hide()
-    end
-    ui.barsTitle:Hide()
-    ui.rowsTitle:Hide()
-
-    local r = not state.general and not state.running and not state.err and state.result or nil
-    ui.hDps:SetShown(r ~= nil)
-    ui.hCi:SetShown(r ~= nil)
-    ui.hMode:SetShown(r ~= nil)
-    ui.results:SetShown(r~=nil)
-    if not r then
-        return
-    end
-
-    local dps = r.dps or 0
-    ui.hDps:SetText(format("%.1f %sDPS|r", dps, MUTED_HEX))
-    if r.ci and r.ci > 0 then
-        ui.hCi:SetText(format("±%.1f   95%% CI", r.ci))
-    else
-        ui.hCi:SetText("")
-    end
-    local label=(r.mode=="bags" or state.view=="bags") and "Bag scan" or r.mode=="compare" and "Comparison"
-        or state.view=="buffs" and "Buff gains" or state.view=="consumes" and "Consumable gains" or "Damage"
-    if r.model and r.model~="Retribution" then label=label.."  ·  Experimental" end
-    if r.sliceUptime and state.view=="damage" and r.mode=="equipped" then label=format("Slice and Dice  ·  %.0f%%",r.sliceUptime) end
-    local heading=label=="Damage" and r.seals or label
-    ui.hMode:SetText(state.stale and ("Previous  ·  "..r.source.."  ·  "..r.preset) or heading)
-    ui.resultInfo.tip=label.."  ·  "..r.source
-    ui.resultInfo.reason=r.setup
-    -- A resim retains the setup but samples fresh uptime and performance.
-    if r.sliceUptime then
-        ui.resultInfo.reason=ui.resultInfo.reason..format("\nSlice and Dice uptime %.1f%%. Haste is included in both swing totals.",r.sliceUptime)
-    end
-    if r.performance and ns.db.monitor then
-        ui.resultInfo.reason=ui.resultInfo.reason.."\n"..performanceText(r.performance)
-    end
-
-    local y = -34
-    if r.mode=="equipped" and state.view~="bags" then
-        layoutBars(r, y)
-    else
-        layoutRows(r, y, MAX_ROWS)
     end
 end
 
 local function renderTitle()
     if not ui then return end
     local suffix = ""
-    ui.model:SetShown(not state.minimized and (not state.general or ns.HasLoadout()))
-    if not state.minimized then
-        local class,choice,index=ns.CurrentModel()
-        local model=not state.general and state.result and not state.running and state.result.model or choice
-        local cycle=state.general and ns.Models[class] and #ns.Models[class]>1
-        ui.model.label:SetText(ns.SpecIcon(model)..(model or "Select profile"))
-        ui.model.cycle=cycle
-        ui.model.arrow:SetShown(cycle==true)
-        ui.model.reason=(cycle and ("Click to switch to "..ns.Models[class][index%#ns.Models[class]+1]..".\n") or "")..(model=="Retribution" and "DPS only." or "Experimental DPS estimate. Accuracy unverified.")
-    end
     ui.tabs:SetShown(not state.minimized)
     if state.minimized then
         if state.running then
@@ -802,37 +580,42 @@ local function renderTitle()
     ui.title:SetText(ACCENT_HEX.."EZSim|r   "..MUTED_HEX..suffix.."|r")
 end
 
+-- Only the user's minimize button changes the outer frame. Fit the same
+-- footprint to small screens, preserving any scale supplied by a skin.
+local function fitWindow()
+    local frame=ui.frame
+    local current=frame:GetScale()
+    if not ui.appliedScale or math.abs(current-ui.appliedScale)>.00001 then ui.baseScale=current end
+    local scale=ui.baseScale
+    local w,h=UIParent:GetWidth(),UIParent:GetHeight()
+    if not state.minimized and w>20 and h>20 then
+        scale=math.min(ui.baseScale,(w-20)/WIDTH,(h-20)/HEIGHT)
+    end
+    -- WoW rounds the scale to a float. Avoid resizing again on every tab.
+    if math.abs(current-scale)>.00001 then frame:SetScale(scale) end
+    ui.appliedScale=frame:GetScale()
+end
+
 local function render()
+    if not ui or not ui.frame:IsShown() then return end
+    if not ns.HasLoadout() then state.editing=false end
     renderTitle()
-    if ui and not state.minimized then
-        local h=82
-        if state.general then
-            h=ns.HasLoadout() and 242 or 48
-            if state.expanded and ns.HasLoadout() then h=88+ui.panel:GetHeight()+PAD end
-        elseif state.running or state.err then
-            h=state.err and 142 or 122
-        elseif state.result then
-            local r=state.result
-            local content=math.min(MAX_ROWS,#r.rows)*ROW_HEIGHT
-            if r.mode=="equipped" and state.view~="bags" then
-                local tab=r[state.view]
-                local count=0
-                if tab then count=#tab.entries
-                else for _ in pairs(r.breakdown) do count=count+1 end end
-                content=(tab and 30 or 0)-SECTION_TITLE+count*(BAR_HEIGHT+BAR_GAP)
-            end
-            h=94+34+SECTION_TITLE+content+PAD+2
-        end
-        ui.frame:SetHeight(TITLE_BAR+h)
-    end
-    if not ui or not ui.frame:IsShown() or state.minimized then
-        return
-    end
+    fitWindow()
+    if state.minimized then return end
     ui.body:Show()
     if ui.picker then ui.picker:SetShown(state.picking==true) end
     renderOptions()
     renderStatus()
-    renderResults()
+    if ui.editor then
+        if state.editing then
+            ui.editor.canRun=not ui.run.disabled
+            ui.editor:Refresh()
+            ui.editor:Show()
+        elseif ui.editor:IsShown() then
+            ui.editor:ClosePicker()
+            ui.editor:Hide()
+        end
+    end
 end
 
 -- Actions ----------------------------------------------------------------------
@@ -841,18 +624,51 @@ local function startRun(mode, link, plan, replay)
     if not ns.Start or state.running or ns.quick then
         return
     end
-    state.general=false
+    state.general,state.editing=false,false
     state.picking=false
-    state.expanded=false
     state.err = nil
     state.running = true
     state.pendingMode = mode
     state.done, state.total, state.paused = 0, 0, false
     state.replaying=replay~=nil
+    local model=replay and replay.model or select(2,ns.CurrentModel())
+    local slot=mode=="slot" and (replay or plan).slot
+    local task=slot and ns.SlotNames[slot] or mode=="compare" and "Item comparison" or "Simulation"
+    local source=replay and replay.source or loadoutLabel()
+    ui.workTitle:SetText(task.."    ·    "..source.."    ·    "..(model or ""))
     if ns.Start(mode, link, plan, replay, replay and state.stale)==false then
         state.running, state.pendingMode = false, nil
     end
     render()
+end
+
+local function startPlan()
+    local plan={}
+    for key,opt in pairs(ui.options) do plan[key]=opt.selected end
+    startRun("plan",nil,plan)
+end
+
+local function switchTab(general,edit)
+    if edit and not ui.editor then
+        local widgets={button=button,text=text,boxed=boxed,setFont=setFont,solid=solid,extract=extractItemLink,
+            glyph=glyph}
+        ui.editor=ns.CreateLoadoutEditor(ui.body,widgets,startPlan,
+            function(slot,links) startRun("slot",nil,{slot=slot,links=links}) end,function() switchTab(true) end)
+    end
+    ui.compareBox:ClearFocus()
+    state.general,state.editing=general,edit==true
+    state.picking=false
+    state.err=nil
+    render()
+end
+
+function ns.EditingLoadout()
+    return state.editing and not state.minimized and ui and ui.frame:IsShown()
+end
+
+local function insertItem(link)
+    if ns.EditingLoadout() and ui.editor:Insert(link) then return end
+    startRun("compare",link)
 end
 
 local function cancelRun()
@@ -882,7 +698,7 @@ local function dropCursorItem()
     local kind, _, link = GetCursorInfo()
     if kind == "item" and link then
         ClearCursor()
-        startRun("compare", link)
+        insertItem(link)
         return true
     end
     return false
@@ -897,32 +713,6 @@ local function submitCompare(box)
     end
 end
 
--- Row tooltips -----------------------------------------------------------------
-
-local function rowOnEnter(self)
-    if not self.link then
-        return
-    end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    ns.rowTooltip=true
-    local shown = pcall(GameTooltip.SetHyperlink, GameTooltip, self.link)
-    ns.rowTooltip=false
-    if not shown then
-        GameTooltip:SetText(self.link)
-    end
-    local v=self.data
-    GameTooltip:AddLine(v.slot.."   "..formatDelta(v.delta,v.percent,v.ci,state.result and state.result.source or false),1,1,1)
-    if self.sets and self.sets ~= "" then
-        GameTooltip:AddLine(self.sets, Theme.accent[1], Theme.accent[2], Theme.accent[3], true)
-    end
-    if v.warning then GameTooltip:AddLine(v.warning,.94,.72,.28,true) end
-    GameTooltip:Show()
-end
-
-local function rowOnLeave()
-    GameTooltip:Hide()
-end
-
 -- Window construction ----------------------------------------------------------
 
 local function setMinimized(on)
@@ -930,8 +720,8 @@ local function setMinimized(on)
     if ui.picker then ui.picker:Hide() end
     state.minimized = on == true
     ui.body:SetShown(not state.minimized)
-    ui.frame:SetWidth(state.minimized and 236 or WIDTH)
-    ui.frame:SetHeight(state.minimized and TITLE_BAR or HEIGHT)
+    ui.frame:SetSize(state.minimized and 236 or WIDTH,state.minimized and TITLE_BAR or HEIGHT)
+    fitWindow()
     renderTitle()
     ui.minBtn.icon:SetTexture(MEDIA..(state.minimized and "plus" or "minus"))
     if not state.minimized then
@@ -956,37 +746,53 @@ local function makeCheck(panel,label,x,y,width)
     return btn
 end
 
-local function createConditions(body)
-    local panel=CreateFrame("Frame",nil,body)
-    panel:SetPoint("TOPLEFT",PAD,-88)
-    panel:SetWidth(WIDTH-2*PAD)
-    ui.panel,ui.checks=panel,{}
-    local function checkbox(key,id,label,x,y)
-        local btn=makeCheck(panel,label,x,y,112)
-        btn:SetScript("OnClick",function() ns.ToggleCondition(key,id) end)
-        ui.checks[key][id]=btn
-    end
-    local y=0
-    for _,group in ipairs(groups) do
-        local title=text(panel,11,Theme.muted)
-        title:SetPoint("TOPLEFT",0,-y-3)
+local function separator(parent,x,y,w,h)
+    local line=parent:CreateTexture(nil,"ARTWORK")
+    line:SetPoint("TOPLEFT",x,-y)
+    line:SetSize(w,h)
+    line:SetColorTexture(unpack(Theme.hairline))
+end
+
+local function createConditions(parent)
+    local panel=CreateFrame("Frame",nil,parent)
+    panel:SetPoint("TOPRIGHT",-PAD,-PAD)
+    panel:SetSize(COLUMN,460)
+    ui.checks={}
+    local target=CreateFrame("Frame",nil,panel)
+    target:SetPoint("TOPLEFT")
+    target:SetSize(144,24)
+    target.icon=glyph(target,"skull",15,Theme.accent)
+    target.icon:SetPoint("LEFT")
+    target.tip="Encounter"
+    target:EnableMouse(true)
+    target:SetScript("OnEnter",showButtonTip)
+    target:SetScript("OnLeave",function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+    local label=text(target,13)
+    label:SetPoint("LEFT",22,0)
+    label:SetText("Encounter")
+    ui.target=target
+    ui.resetTarget=button(panel,"Reset",78,24,function() ns.ToggleCondition("reset") end,nil,"Clear encounter conditions")
+    ui.resetTarget:SetPoint("TOPRIGHT")
+    local y=42
+    for i,group in ipairs(groups) do
+        if i>1 then separator(panel,0,y-9,COLUMN,1) end
+        local title=text(panel,12,Theme.muted)
+        title:SetPoint("TOPLEFT",0,-y)
         title:SetText(group[1])
-        y=y+22
+        y=y+20
         local key,names,count=group[2],group[3],0
         ui.checks[key]={}
         for id=1,group[4] do
             if names[id] then
-                checkbox(key,id,names[id],count%4*112,y+floor(count/4)*22)
+                local width=COLUMN/4
+                local b=makeCheck(panel,names[id],count%4*width,y+floor(count/4)*24,width)
+                b:SetScript("OnClick",function() ns.ToggleCondition(key,id) end)
+                ui.checks[key][id]=b
                 count=count+1
             end
         end
-        y=y+math.ceil(count/4)*22+8
+        y=y+math.ceil(count/4)*24+14
     end
-    panel:SetHeight(y-8)
-    local reset=button(panel,"Reset",56,18,function() ns.ToggleCondition("reset") end)
-    reset:SetPoint("TOPRIGHT")
-    local done=button(panel,"Done",56,20,function() state.expanded=false render() end)
-    done:SetPoint("BOTTOMRIGHT")
 end
 
 local function createWindow()
@@ -994,7 +800,7 @@ local function createWindow()
     ACCENT_HEX=Theme.Hex(Theme.accent)
     local frame = CreateFrame("Frame", WINDOW_NAME, UIParent)
     frame:SetSize(WIDTH, HEIGHT)
-    frame:SetPoint("TOP",UIParent,"CENTER",0,210)
+    frame:SetPoint("TOP",UIParent,"CENTER",0,HEIGHT/2)
     frame:SetFrameStrata("DIALOG")
     frame:SetToplevel(true)
     frame:SetClampedToScreen(true)
@@ -1016,7 +822,7 @@ local function createWindow()
     frame:SetScript("OnReceiveDrag", dropCursorItem)
     frame:SetScript("OnMouseDown", dropCursorItem)
 
-    ui = { frame = frame, presetBtns = {}, rows = {}, bars = {} }
+    ui = { frame = frame, presetBtns = {} }
 
     -- Title bar
     local bar = CreateFrame("Frame", nil, frame)
@@ -1044,39 +850,19 @@ local function createWindow()
     ui.logo=bar:CreateTexture(nil,"ARTWORK")
     ui.logo:SetTexture(MEDIA.."mark")
     ui.logo:SetSize(30,30)
-    ui.logo:SetPoint("LEFT",PAD,0)
+    ui.logo:SetPoint("LEFT",6,0)
     local title = text(bar, 13, Theme.accent)
-    title:SetPoint("LEFT",ui.logo,"RIGHT",7,0)
+    title:SetPoint("LEFT",ui.logo,"RIGHT",4,0)
     ui.title = title
-    local model=CreateFrame("Button",nil,bar)
-    model:SetPoint("LEFT",ui.logo,"RIGHT",54,0)
-    model:SetSize(125,22)
-    model.label=text(model,11,Theme.muted)
-    model.label:SetPoint("LEFT")
-    model.arrow=glyph(model,"down",11,Theme.muted)
-    model.arrow:SetPoint("LEFT",model.label,"RIGHT",4,0)
-    model.tip="Damage model"
-    model:SetScript("OnEnter",showButtonTip)
-    model:SetScript("OnLeave",rowOnLeave)
-    model:SetScript("OnClick",function(self)
-        if self.cycle and not state.running then ns.NextModel() end
-        if GameTooltip:IsOwned(self) then showButtonTip(self) end
-    end)
-    ui.model=model
-
     local tabs=CreateFrame("Frame",nil,bar)
-    tabs:SetSize(188,22)
-    tabs:SetPoint("RIGHT",-56,0)
+    tabs:SetSize(358,24)
+    tabs:SetPoint("CENTER")
     ui.tabs=tabs
-    local function switchTab(general)
-        state.general=general
-        state.picking,state.expanded=false,false
-        state.err=nil
-        render()
-    end
-    ui.generalTab=button(tabs,"General",92,22,function() switchTab(true) end)
+    ui.generalTab=button(tabs,"General",104,24,function() switchTab(true) end)
     ui.generalTab:SetPoint("LEFT")
-    ui.resultsTab=button(tabs,"Results",92,22,function() switchTab(false) end)
+    ui.editTab=button(tabs,"Gear & talents",140,24,function() switchTab(true,not state.editing) end,nil,"Gear & talents")
+    ui.editTab:SetPoint("CENTER")
+    ui.resultsTab=button(tabs,"Results",104,24,function() switchTab(false) end)
     ui.resultsTab:SetPoint("RIGHT")
 
     titleButton(bar, "×", -4, function()
@@ -1096,32 +882,56 @@ local function createWindow()
     settings:SetAllPoints()
     ui.settings=settings
     local form=CreateFrame("Frame",nil,settings)
-    form:SetPoint("TOPLEFT",0,-32)
-    form:SetPoint("BOTTOMRIGHT")
+    form:SetAllPoints()
     ui.form=form
-    local function field(parent,label,y)
-        local caption=text(parent,11,Theme.muted)
-        caption:SetPoint("TOPLEFT",PAD,-y-5)
+    local function field(label,y)
+        local caption=text(form,11,Theme.muted)
+        caption:SetPoint("TOPLEFT",PAD,-y-7)
+        caption:SetWidth(FIELD-5)
         caption:SetText(label)
-        return caption
     end
-    field(settings,"Loadout",12)
-    ui.buffLabel=field(settings,"Buffs",44)
-    field(form,"Rotation",44)
+    ui.noProfile=text(settings,13,Theme.text,"CENTER")
+    ui.noProfile:SetPoint("TOP",0,-150)
+    ui.noProfile:SetText("Choose a saved level 60 character to simulate.")
+    separator(form,WIDTH/2,PAD,1,HEIGHT-TITLE_BAR-2*PAD)
+    createConditions(form)
+    glyph(form,"damage",15,Theme.accent):SetPoint("TOPLEFT",PAD,-16)
+    local heading=text(form,13)
+    heading:SetPoint("TOPLEFT",PAD+22,-16)
+    heading:SetText("Simulation")
+    ui.character=text(form,11,Theme.muted,"RIGHT")
+    ui.character:SetPoint("TOPLEFT",PAD+154,-17)
+    ui.character:SetWidth(COLUMN-154)
+    field("Loadout",ROW.loadout)
+    field("Damage model",ROW.model)
+    ui.fixedModel=text(form,11)
+    ui.fixedModel:SetPoint("TOPLEFT",PAD+FIELD+8,-ROW.model-7)
+    ui.models={}
+    for i=1,3 do
+        ui.models[i]=button(form,"Model",100,28,function(self)
+            ui.rotationMenu:Hide()
+            ns.SelectModel(self.model)
+        end)
+    end
+    field("Buffs",ROW.buffs)
+    field("Rotation",ROW.rotation)
     ui.fixedRotation=text(form,11,Theme.text)
-    ui.fixedRotation:SetPoint("TOPLEFT",PAD+80,-49)
-    ui.imbue=button(form,"Main-hand imbue",226,24,ns.NextImbue,nil,"Main-hand imbue")
-    ui.imbue:SetPoint("TOPRIGHT",-PAD,-44)
+    ui.fixedRotation:SetPoint("TOPLEFT",PAD+FIELD+8,-ROW.rotation-7)
+    ui.imbue=button(form,"Main-hand imbue",226,28,ns.NextImbue,nil,"Main-hand imbue")
+    ui.imbue:SetPoint("TOPLEFT",PAD+COLUMN-226,-ROW.rotation)
     ui.imbue.reason="Click to cycle Windfury, Flametongue, Frostbrand, Rockbiter and None."
-    ui.rotation=button(form,"Auto",WIDTH-2*PAD-72,24,function()
+    ui.rotation=button(form,"Auto",CONTROL,28,function()
         state.picking=false
         ui.rotationMenu.model=select(2,ns.CurrentModel())
         ui.rotationMenu:SetShown(not ui.rotationMenu:IsShown())
         render()
     end,nil,"Rotation")
-    ui.rotation:SetPoint("TOPLEFT",PAD+72,-44)
+    ui.rotation:SetPoint("TOPLEFT",PAD+FIELD,-ROW.rotation)
     ui.rotation.icon=glyph(ui.rotation,"down",12,Theme.muted)
     ui.rotation.icon:SetPoint("RIGHT",-6,0)
+    ui.rotation.label:ClearAllPoints()
+    ui.rotation.label:SetPoint("LEFT",8,0)
+    ui.rotation.label:SetPoint("RIGHT",-22,0)
     ui.rotation.label:SetJustifyH("LEFT")
     ui.rotationMenu=boxed(ui.rotation,Theme.input,Theme.borderControl)
     ui.rotationMenu:SetPoint("TOPLEFT",ui.rotation,"BOTTOMLEFT",0,-2)
@@ -1165,34 +975,36 @@ local function createWindow()
     ui.moreShards=button(ui.demons,"+",40,24,function() shards(1) end)
     ui.lessShards:SetPoint("BOTTOMLEFT")
     ui.moreShards:SetPoint("BOTTOMRIGHT")
-    field(form,"Compare",76)
-    field(form,"Speed",108)
+    field("Compare",ROW.compare)
+    field("Speed",ROW.speed)
     ui.speeds={}
-    local widthsBySpeed={eco=98,balanced=136,fast=98}
-    local offset=PAD+72
+    local widthsBySpeed={eco=92,balanced=122,fast=92}
+    local offset=PAD+FIELD
     for _,key in ipairs({"eco","balanced","fast"}) do
         local mode=ns.Speeds[key]
-        local btn=button(form,mode.label,widthsBySpeed[key],24,function()
+        local btn=button(form,mode.label,widthsBySpeed[key],28,function()
             ns.db.speed=key
             renderOptions()
         end,key,mode.label)
         btn.reason=format("Targets %g%% of frame time, up to %g ms.\nSame fight count and accuracy.",mode.percent,mode.cap)
-        btn:SetPoint("TOPLEFT",offset,-108)
+        btn:SetPoint("TOPLEFT",offset,-ROW.speed)
         ui.speeds[key]=btn
-        offset=offset+widthsBySpeed[key]+2
+        offset=offset+widthsBySpeed[key]+4
     end
-    ui.monitor=button(form,"",36,24,function()
+    ui.monitor=button(form,"",36,28,function()
         ns.db.monitor=not ns.db.monitor
         renderOptions()
     end,"monitor","Performance monitor")
-    ui.monitor:SetPoint("TOPRIGHT",-PAD,-108)
+    ui.monitor:SetPoint("TOPLEFT",PAD+COLUMN-36,-ROW.speed)
     ui.monitor.reason=debugprofilestop and "Track simulation time per frame. Hover here after a run for details." or "Timing unavailable on this client."
-    field(form,"Reports",152)
-    ui.options,ui.views={},{}
-    local widths={damage=88,buffs=94,bags=112,consumes=142}
+    separator(form,PAD,294,COLUMN,1)
+    local reportTitle=text(form,13)
+    reportTitle:SetPoint("TOPLEFT",PAD,-310)
+    reportTitle:SetText("Reports")
+    ui.options={}
     for i,report in ipairs(reports) do
-        local key,label,icon=unpack(report)
-        local opt=makeCheck(form,label,PAD+72+(i-1)%2*108,152+floor((i-1)/2)*24,i%2==1 and 108 or 148)
+        local key,label=unpack(report)
+        local opt=makeCheck(form,label,PAD+(i-1)%2*224,338+floor((i-1)/2)*29,215)
         opt.tip,opt.toggle=label,true
         opt:SetScript("OnClick",function(self)
             if self.disabled then return end
@@ -1201,30 +1013,18 @@ local function createWindow()
             if GameTooltip:IsOwned(self) then showButtonTip(self) end
         end)
         ui.options[key]=opt
-        ui.views[key]=button(body,label,widths[key],26,function()
-            state.view,state.scroll=key,0
-            render()
-        end,icon)
     end
-    ui.run=button(settings,"Run sim",114,46,function()
-        local plan={}
-        for key,opt in pairs(ui.options) do plan[key]=opt.selected end
-        startRun("plan",nil,plan)
-    end,"run")
-    ui.run:SetPoint("TOPRIGHT",-PAD,-184)
-    ui.heading=text(body,13,Theme.text)
-    ui.heading:SetPoint("TOPLEFT",PAD,-17)
-    ui.resim=button(body,"Resim",78,24,function()
-        local r=state.result
-        if r and r.snapshot then startRun(r.plan and "plan" or r.mode,nil,r.plan,r) end
-    end,"resim","Resim")
-    ui.resim:SetPoint("TOPLEFT",PAD,-48)
-    ui.nextRun=text(body,11,Theme.muted)
-    ui.nextRun:SetPoint("TOPLEFT",PAD+86,-54)
-    ui.nextRun:SetWidth(141)
+    separator(form,PAD,411,COLUMN,1)
+    ui.run=button(form,"Run sim",172,42,startPlan,"run")
+    ui.run:SetPoint("TOPLEFT",PAD+COLUMN-172,-427)
+    ui.fights=text(form,12)
+    ui.fights:SetPoint("TOPLEFT",PAD,-430)
+    local duration=text(form,11,Theme.muted)
+    duration:SetPoint("TOPLEFT",PAD,-452)
+    duration:SetText("Single target   ·   Level 63")
     local sources=CreateFrame("Frame",nil,settings)
-    sources:SetSize(248,24)
-    sources:SetPoint("TOPLEFT",PAD+72,-12)
+    sources:SetSize(CONTROL,28)
+    ui.sources=sources
     local function closePicker()
         state.picking=false
         render()
@@ -1239,7 +1039,7 @@ local function createWindow()
         ui.picker:Open(focus)
         render()
     end
-    ui.source=button(sources,"Live",210,24,function() openPicker(false) end,nil,"Profiles")
+    ui.source=button(sources,"Live",CONTROL-42,28,function() openPicker(false) end,nil,"Profiles")
     ui.source:SetPoint("LEFT")
     ui.source.label:ClearAllPoints()
     ui.source.label:SetPoint("LEFT",8,0)
@@ -1247,40 +1047,32 @@ local function createWindow()
     ui.source.label:SetJustifyH("LEFT")
     ui.source.icon=glyph(ui.source,"down",12,Theme.muted)
     ui.source.icon:SetPoint("RIGHT",-6,0)
-    ui.save=button(sources,"",32,24,function() openPicker(true) end,"save","Save profile")
+    ui.save=button(sources,"",36,28,function() openPicker(true) end,"save","Save profile")
     ui.save.toggle=false
     ui.save:SetPoint("RIGHT")
 
     local anchor
     for _, key in ipairs(PRESETS) do
-        local btn = button(settings, PRESET_LABELS[key], 72, 24, function()
+        local btn = button(form, PRESET_LABELS[key], 68, 28, function()
             local _, consumables = currentConfig()
             setConfig(key, consumables)
         end,nil,PRESET_LABELS[key])
         btn.reason=PRESET_TIPS[key].."\nConsumables are set separately."
         if anchor then btn:SetPoint("LEFT",anchor,"RIGHT",2,0)
-        else btn:SetPoint("TOPLEFT",PAD+72,-44) end
+        else btn:SetPoint("TOPLEFT",PAD+FIELD,-ROW.buffs) end
         ui.presetBtns[key] = btn
         anchor = btn
     end
-    ui.consumables = button(settings,"Consumables",148,24,function()
+    ui.consumables = button(form,"Consumables",138,28,function()
         local preset, consumables = currentConfig()
         setConfig(preset, not consumables)
     end,"flask","Consumables")
     ui.consumables.toggle=true
     ui.consumables:SetPoint("LEFT",anchor,"RIGHT",8,0)
-    ui.target = button(settings,"Encounter",120,24,function()
-        state.picking=false
-        if not ui.panel then createConditions(settings) end
-        state.expanded=not state.expanded
-        render()
-    end,"skull","Encounter")
-    ui.target.toggle=false
-    ui.target:SetPoint("TOPRIGHT",-PAD,-12)
 
     local compare = boxed(body, Theme.input, Theme.borderControl)
     ui.compare=compare
-    compare:SetHeight(24)
+    compare:SetHeight(28)
     glyph(compare,"compare",14,Theme.muted):SetPoint("LEFT",9,0)
 
     compare:EnableMouse(true)
@@ -1311,86 +1103,46 @@ local function createWindow()
     box:SetScript("OnMouseDown", dropCursorItem)
     ui.compareBox = box
 
-    local divider = body:CreateTexture(nil, "ARTWORK")
-    ui.divider=divider
-    divider:SetColorTexture(unpack(Theme.hairline))
-    divider:SetHeight(1)
-
-    -- Status row: idle hint / error, or progress bar + cancel
-    ui.status = text(body, 11, Theme.muted)
-    ui.status:SetPoint("TOPLEFT", PAD, -94)
-    ui.status:SetWidth(WIDTH-2*PAD)
+    local work=CreateFrame("Frame",nil,body)
+    ui.work=work
+    work:SetSize(530,82)
+    work:SetPoint("CENTER")
+    ui.workTitle=text(work,16,Theme.text,"CENTER")
+    ui.workTitle:SetPoint("TOP")
+    ui.workTitle:SetWidth(530)
+    ui.status=text(work,12,Theme.bad,"CENTER")
+    ui.status:SetPoint("TOP",0,-36)
+    ui.status:SetWidth(530)
     ui.status:SetWordWrap(true)
+    ui.cancel=button(work,"Cancel",94,26,cancelRun,"stop")
+    ui.cancel:SetPoint("TOPRIGHT",0,-36)
+    local progress=boxed(work,Theme.input,Theme.borderControl)
+    progress:SetSize(428,26)
+    progress:SetPoint("TOPLEFT",0,-36)
+    progress.fill=progress:CreateTexture(nil,"ARTWORK")
+    progress.fill:SetPoint("TOPLEFT",1,-1)
+    progress.fill:SetPoint("BOTTOMLEFT",1,1)
+    progress.text=text(progress,11,Theme.text,"CENTER")
+    progress.text:SetPoint("LEFT",4,0)
+    progress.text:SetPoint("RIGHT",-4,0)
+    ui.progress=progress
 
-    ui.cancel = button(body, "Cancel", 78, 18, cancelRun, "stop")
-    ui.cancel:SetPoint("TOPRIGHT", -PAD, -92)
-    ui.cancel:Hide()
-
-    local progress = boxed(body, Theme.input, Theme.borderControl)
-    progress:SetPoint("TOPLEFT", PAD, -92)
-    progress:SetPoint("TOPRIGHT", ui.cancel, "TOPLEFT", -8, 0)
-    progress:SetHeight(18)
-    progress.fill = progress:CreateTexture(nil, "ARTWORK")
-    progress.fill:SetPoint("TOPLEFT", 1, -1)
-    progress.fill:SetPoint("BOTTOMLEFT", 1, 1)
-    progress.text = text(progress, 10, Theme.text, "CENTER")
-    progress.text:SetPoint("LEFT", 4, 0)
-    progress.text:SetPoint("RIGHT", -4, 0)
-    progress:Hide()
-    ui.progress = progress
-
-    -- Results area
-    local results = CreateFrame("Frame", nil, body)
-    results:SetPoint("TOPLEFT", PAD, -94)
-    results:SetPoint("BOTTOMRIGHT", -PAD, PAD)
-    results:EnableMouseWheel(true)
-    results:SetScript("OnMouseWheel", function(_, delta)
-        state.scroll = state.scroll - delta * SCROLL_STEP
-        renderResults()
+    local widgets={button=button,text=text,solid=solid,gearLabel=gearLabel,showTip=showButtonTip,performanceText=performanceText}
+    ui.results=ns.CreateResults(body,widgets,reports,function(key)
+        state.view=key
+        render()
+    end,function()
+        local r=state.result
+        if r and r.snapshot then startRun(r.plan and "plan" or r.mode,nil,r.plan,r) end
+    end,function(row)
+        local ok,err=ns.ChangeLoadout("item",row.index,row.link)
+        if ok then switchTab(true,true) end
+        if err then print("EZSim – "..err) end
     end)
-    ui.results = results
-    results:Hide()
 
-    ui.hDps = text(results, 20, Theme.text)
-    ui.hDps:SetPoint("TOPLEFT", 0, 0)
-    ui.hCi = text(results, 11, Theme.muted)
-    ui.hCi:SetPoint("BOTTOMLEFT", ui.hDps, "BOTTOMRIGHT", 8, 2)
-    ui.hMode = text(results, 11, Theme.muted, "RIGHT")
-    ui.hMode:SetPoint("TOPRIGHT", 0, -4)
-    ui.hMode:SetWidth(235)
-    ui.resultInfo=CreateFrame("Frame",nil,results)
-    ui.resultInfo:SetSize(235,22)
-    ui.resultInfo:SetPoint("TOPRIGHT")
-    ui.resultInfo:EnableMouse(true)
-    ui.resultInfo:SetScript("OnEnter",showButtonTip)
-    ui.resultInfo:SetScript("OnLeave",rowOnLeave)
-
-    ui.barsTitle = text(results, 11, Theme.accent,"RIGHT")
-    ui.barsTitle:SetPoint("TOPLEFT",0,-39)
-    ui.rowsTitle = text(results, 11, Theme.muted)
-
-    for i = 1, MAX_ROWS do
-        local row = CreateFrame("Button", nil, results)
-        row:SetHeight(ROW_HEIGHT)
-        local hover = row:CreateTexture(nil, "HIGHLIGHT")
-        hover:SetAllPoints()
-        hover:SetColorTexture(1, 1, 1, 0.06)
-        row.delta = text(row, 11, Theme.text, "RIGHT")
-        row.delta:SetPoint("RIGHT", -4, 0)
-        row.delta:SetWidth(120)
-        row.slot = text(row, 11, Theme.muted, "RIGHT")
-        row.slot:SetPoint("RIGHT", -128, 0)
-        row.slot:SetWidth(96)
-        row.name = text(row, 11, Theme.text)
-        row.icon=thumbnail(row,18)
-        row.name:SetPoint("LEFT", 27, 0)
-        row.name:SetPoint("RIGHT", -230, 0)
-        row:SetScript("OnEnter", rowOnEnter)
-        row:SetScript("OnLeave", rowOnLeave)
-        row:Hide()
-        ui.rows[i] = row
-    end
-
+    frame:RegisterEvent("UI_SCALE_CHANGED")
+    frame:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    frame:SetScript("OnEvent",function(self) if self:IsShown() then fitWindow() end end)
     frame:SetScript("OnHide",function() state.picking=false ui.rotationMenu:Hide() end)
     frame:SetScript("OnShow", render)
     Theme.OnChange(function()
@@ -1411,7 +1163,7 @@ function ns.ResetView(keepLast)
     else
         state.result,state.stale,state.general=nil,false,true
     end
-    state.err,state.scroll=nil,0
+    state.err=nil
     render()
 end
 
@@ -1465,7 +1217,8 @@ function ns.Finish(result, err)
     if result and previous then
         state.general=false
         result.source,result.preset,result.setup,result.seals=previous.source,previous.preset,previous.setup,previous.seals
-        state.result,state.scroll=result,0
+        result.encounter=previous.encounter
+        state.result=result
     elseif result then
         state.general,state.stale=false,false
         state.view="damage"
@@ -1475,7 +1228,7 @@ function ns.Finish(result, err)
             end
         end
         result.model=result.model or select(2,ns.CurrentModel())
-        result.source=ns.ProfileLabel(ns.db.activeProfile)
+        result.source=loadoutLabel()
         local preset,consumables=currentConfig()
         result.preset=PRESET_LABELS[preset]
         result.setup=result.preset.."  ·  "..(consumables and "Consumables on" or "Consumables off")
@@ -1489,14 +1242,20 @@ function ns.Finish(result, err)
             end
         end
         local c=result.snapshot
+        if c and c.original then
+            result.setup=result.setup.."\n"..describeEdits(c)
+            if ns.MissingWeapon(c.original) then result.setup=result.setup.."\nOriginal DPS unavailable. A required weapon is missing." end
+            if result.change and result.change.sets~="" then result.setup=result.setup.."\n"..result.change.sets end
+        end
         if c and c.model=="Enhancement" then
             result.setup=result.setup.."\nMain-hand imbue · "..(c.imbue or "Windfury")
         elseif c and c.model=="Hunter" and c.hunterPet~=nil then
             result.setup=result.setup.."\nHunter pet · "..(c.hunterPet and "Active" or "None")
         end
         local encounter=encounterSummary(false)
+        result.encounter=encounter
         if encounter then result.setup=result.setup.."\n"..encounter end
-        state.result,state.scroll=result,0
+        state.result=result
     elseif not state.err and not state.result then
         state.general=true
     end
@@ -1657,14 +1416,14 @@ function ns.RegisterMinimap()
     icons:Register("EZSim",launcher,ns.db.minimap)
 end
 
--- With the window open and no chat edit box active, shift-clicked item links
--- (bags, chat, AtlasLoot, loot) go straight into a compare run.
+-- With no chat edit box active, Shift-click fills an open slot picker.
+-- Otherwise it starts the usual comparison.
 if type(ChatEdit_InsertLink)=="function" then
     hooksecurefunc("ChatEdit_InsertLink",function(link)
         if ui and ui.frame:IsShown() and not state.minimized and IsShiftKeyDown()
             and not (ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()) then
             local item=extractItemLink(link)
-            if item then startRun("compare",item) end
+            if item then insertItem(item) end
         end
     end)
 end

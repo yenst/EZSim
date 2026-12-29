@@ -1,8 +1,14 @@
 local _, ns = ...
 local slots = {{1},{2},{3},{15},{5},{9},{10},{6},{7},{8},{11,12},{13,14},{16},{18}}
 local offhand,dual = {17},{16,17}
-local names = {"Head","Neck","Shoulders","","Chest","Waist","Legs","Feet","Wrists","Hands",
-    "Ring 1","Ring 2","Trinket 1","Trinket 2","Back","Main hand","Off hand","Ranged / Relic"}
+local slotType={[17]=13}
+for kind,positions in ipairs(slots) do
+    for _,slot in ipairs(positions) do slotType[slot]=kind end
+end
+ns.SlotType=slotType
+local names = {"Head","Neck","Shoulders","Shirt","Chest","Waist","Legs","Feet","Wrists","Hands",
+    "Ring 1","Ring 2","Trinket 1","Trinket 2","Back","Main hand","Off hand","Ranged / Relic","Tabard"}
+ns.SlotNames=names
 
 function ns.Parse(link)
     if type(link)~="string" then return end
@@ -52,9 +58,11 @@ local function readTalents(ranks,class)
             assert(nodes and #nodes>0, loading)
             for i,nodeID in ipairs(nodes) do
                 local node = api.GetNodeInfo(id,nodeID)
-                local rank = node and (node.currentRank or node.ranksPurchased) or 0
-                if rank>0 and node.activeEntry then
-                    local entry = api.GetEntryInfo(id,node.activeEntry.entryID)
+                assert(node,loading)
+                local rank = node.currentRank or node.ranksPurchased or node.activeRank or 0
+                if rank>0 then
+                    local key=node.activeEntry and node.activeEntry.entryID or node.entryIDs and node.entryIDs[1]
+                    local entry = key and api.GetEntryInfo(id,key)
                     assert(entry and entry.definitionID, loading)
                     local name = ns.Classes[class].names[entry.definitionID]
                     if name then ranks[name]=rank end
@@ -120,6 +128,11 @@ function ns.RotationPreview()
     local c={model=model,class=class,rotation=ns.RotationChoice(model,saved or ns.db),
         talents=saved and saved.talents or {}}
     modelOptions(c,saved or ns.db)
+    if ns.draft then
+        c.talents=ns.draft.talents
+        local main=ns.draft.gear[16]
+        return c,main and ns.Items[main.id]
+    end
     if not ns.Rotations[model] then return c end
     if not saved and not pcall(readTalents,c.talents,class) then c.loading=true end
     local link
@@ -236,7 +249,7 @@ function ns.LiveHunterPet()
     return true
 end
 
-function ns.Snapshot(forceLive)
+function ns.ReadSource(forceLive)
     local saved=not forceLive and ns.profiles[ns.db.activeProfile]
     assert(forceLive or not ns.db.activeProfile or saved,"Waiting for character information.")
     local class,model=ns.CurrentModel(forceLive)
@@ -285,41 +298,42 @@ function ns.Snapshot(forceLive)
     return c
 end
 
-function ns.Candidates(c,link)
-    local list,seen = {},{}
+-- Use identical class, faction, hand, and paired-slot rules for catalog
+-- browsing, link edits, and bag scans. An item can fit up to two positions.
+function ns.SlotFilter(c,onlySlot)
     local class=c.class or "PALADIN"
     local canDualWield=class=="ROGUE" or class=="WARRIOR" or class=="HUNTER"
     local restrictions=ns.ItemRestrictions
     local side=restrictions.races[c.race=="Scourge" and "Undead" or c.race]
-    local function consider(raw)
-        local g = ns.Parse(raw)
-        local item = g and ns.Items[g.id]
-        if not item or seen[g.key] then return end
+    local function targetSlots(item)
+        if not item then return end
+        local targets=item[5]==3 and offhand or slots[item[1]]
+        if item[5]==2 and canDualWield then targets=dual end
+        if not onlySlot or targets[1]==onlySlot or targets[2]==onlySlot then return targets end
+    end
+    local function eligible(id,item)
+        local targets=targetSlots(item)
+        if not targets then return end
         if item[10] and math.floor(item[10]/ns.Classes[class].bit)%2==0 then return end
         -- Forever filters opposite-faction drops by race. Old snapshots
         -- without a known faction should still be able to compare them.
-        local faction=restrictions.faction[g.id]
+        local faction=restrictions.faction[id]
         if side and faction and faction~=side then
-            if link then error("This item is available to the "..faction.." only.",0) end
-            return
+            return nil,nil,"This item is available to the "..faction.." only."
         end
         -- Off-hand weapons require dual wield even if the class can use
         -- their weapon type in the main hand. Frills and shields are exempt.
         if item[5]==3 and item[4]~=5 and item[4]~=7 and not canDualWield then return end
-        seen[g.key]=true
-        local targets = item[5]==3 and offhand or slots[item[1]]
-        if item[5]==2 and canDualWield then targets=dual end
         if item[1]==13 and item[5]~=3 and item[6]<=0 then return end
         if class=="HUNTER" and item[1]==14 and (item[11]>3 or item[6]<=0) then return end
-        local group=ns.EquipGroups[g.id]
+        local group=ns.EquipGroups[id]
         -- Crafted bind-on-pickup gear may predate a profession change.
-        local profession=restrictions.profession[g.id]
-        local warning
+        local profession=restrictions.profession[id]
+        local first,second,warning
         if profession and not (c.professions and c.professions[profession]) then
             warning="Crafting requires "..profession..", which is missing from this loadout."
         end
         for _,slot in ipairs(targets) do
-            local old = c.gear[slot]
             local other = #targets==2 and c.gear[targets[1]+targets[2]-slot]
             local blocked = slot==17 and c.gear[16] and ns.Items[c.gear[16].id][5]==4
             -- An unmodelled item is not an empty slot. Avoid overstating gains
@@ -328,14 +342,41 @@ function ns.Candidates(c,link)
                 blocked=true
             end
             if other and group and group==ns.EquipGroups[other.id] then blocked=true end
-            if not blocked and not (other and other.id==g.id and item[9]==1)
-                and (link or not old or old.key~=g.key) then
-                list[#list+1]={gear=g,index=slot,slot=names[slot],link=raw,warning=warning}
+            if (not onlySlot or slot==onlySlot) and not blocked and not (other and other.id==id and item[9]==1) then
+                if first then second=slot else first=slot end
             end
         end
+        if first then return first,second,warning end
+    end
+    return eligible,targetSlots
+end
+
+function ns.Candidates(c,link,onlySlot,waiting)
+    local list,seen = {},{}
+    local eligible,targetSlots=ns.SlotFilter(c,onlySlot)
+    local function add(slot,g,warning)
+        local old=c.gear[slot]
+        if link or not old or old.key~=g.key then
+            list[#list+1]={gear=g,index=slot,slot=names[slot],link=g.link,warning=warning}
+        end
+    end
+    local function consider(raw)
+        local g=ns.Parse(raw)
+        if not g or seen[g.key] then return end
+        seen[g.key]=true
+        local first,second,warning=eligible(g.id,ns.Items[g.id])
+        if not first then
+            if link and warning then error(warning,0) end
+            return
+        end
+        add(first,g,warning)
+        if second then add(second,g,warning) end
     end
     if link then
         consider(link)
+        if onlySlot and #list==0 then
+            error("Use a supported item that fits "..names[onlySlot].." in this loadout.",0)
+        end
         assert(#list>0,"Use a supported item link that fits your loadout.")
     else
         local bags = C_Container or _G
@@ -344,8 +385,11 @@ function ns.Candidates(c,link)
                 local raw=bags.GetContainerItemLink(bag,index)
                 if not raw and bags.GetContainerItemID then
                     local id=bags.GetContainerItemID(bag,index)
-                    if id and ns.Items[id] then
-                        error("Waiting for item data in bag "..bag..". Try again.",0)
+                    if id and targetSlots(ns.Items[id]) then
+                        -- The picker can display loaded rows while waiting.
+                        -- A sim must never silently omit a possible swap.
+                        if waiting then waiting[id]=true
+                        else error("Waiting for item data in bag "..bag..". Try again.",0) end
                     end
                 end
                 consider(raw)

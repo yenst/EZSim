@@ -8,6 +8,21 @@ local function changes(old,new)
     return table.concat(out,", ")
 end
 
+-- A draft can supply a required weapon that was missing from the source.
+-- Its own reports still work, but there is no original DPS to compare with.
+function ns.MissingWeapon(c)
+    local main=c.gear[16] and ns.Items[c.gear[16].id]
+    if not main or main[6]<=0 then return "a supported main-hand weapon" end
+    if c.model=="Hunter" then
+        local bow=c.gear[18] and ns.Items[c.gear[18].id]
+        if not bow or bow[6]<=0 or bow[11]>3 then return "a bow, gun or crossbow" end
+    end
+end
+
+local function comparable(c)
+    return c.original and not ns.MissingWeapon(c.original)
+end
+
 -- Cache each baseline fight once per job, including for paired extensions.
 function ns.Run(c,mode,list,cap,progress)
     local base = ns.Build(c)
@@ -15,7 +30,8 @@ function ns.Run(c,mode,list,cap,progress)
     local result = {model=c.model,mode=mode,rows={},breakdown={},partial=c.omitted~=nil}
     if c.model then result.rotationLabel=ns.RotationLabel(c,c.gear[16] and ns.Items[c.gear[16].id]) end
     local totals, baseline = {}, {}
-    local function sample(s,limit)
+    local compareOriginal=mode=="equipped" and comparable(c)
+    local function sample(s,limit,original)
         local mean,m2,ci = 0,0,0
         for i=1,limit do
             local seed = (i*104729+(c.seed or 7919))%2147483647
@@ -33,10 +49,12 @@ function ns.Run(c,mode,list,cap,progress)
             m2=m2+diff*(value-mean)
             if i%100==0 then
                 ci=1.96*sqrt(m2/(i*(i-1)))
-                if s and (abs(mean)>ci or ci==0) then
+                if s and not original and (abs(mean)>ci or ci==0) then
                     return mean,ci,i
                 end
-                if mode=="equipped" and not s then progress(i,limit) end
+                if mode=="equipped" and (not s or original) then
+                    progress(original and limit+i or i,compareOriginal and 2*limit or limit)
+                end
             end
         end
         return mean,ci,limit
@@ -46,6 +64,16 @@ function ns.Run(c,mode,list,cap,progress)
     if base.sliceHaste then result.sliceUptime=100*(totals.slice or 0)/n end
     if mode=="equipped" then
         result.profile,result.baseline=c,baseline
+        if compareOriginal then
+            -- The edited setup is the baseline for every report. Run the
+            -- original for all the same seeds, then show edited minus original.
+            local source=ns.Build(c.original)
+            ns.Checkpoint()
+            local diff,ci=sample(source,n,true)
+            local dps=result.dps+diff
+            result.change={dps=dps,delta=-diff,percent=dps>0 and -100*diff/dps or 0,ci=ci,
+                sets=changes(source.bonuses,base.bonuses)}
+        end
     end
     for i,name in ipairs(base.sources or ns.Sources) do
         if (totals[i] or 0)>0 then result.breakdown[name]=(result.breakdown[name] or 0)+totals[i]/n end
@@ -77,13 +105,14 @@ end
 -- adaptive swap and credit its unused fights when it finishes early.
 function ns.RunPlan(c,plan,list,cap,progress)
     local modes={"buffs","consumes"}
-    local offset=(1+#list)*cap
+    local baselines=comparable(c) and 2 or 1
+    local offset=(baselines+#list)*cap
     local total=offset
     for _,mode in ipairs(modes) do
         if plan[mode] then total=total+(#activeEffects(c,mode)+1)*cap end
     end
     local result=ns.Run(c,"equipped",list,cap,function(i,_,phase)
-        progress(phase=="swap" and (1+i)*cap or i,total)
+        progress(phase=="swap" and (baselines+i)*cap or i,total)
     end)
     result.plan=plan
     result.includesBags=plan.bags

@@ -11,6 +11,16 @@ end
 for op in ("SetTexture SetTexCoord SetVertexColor SetFont SetFrameLevel SetToplevel EnableMouseWheel SetSize SetWidth SetHeight SetPoint ClearAllPoints SetAllPoints SetColorTexture SetFontObject SetJustifyH SetWordWrap SetTextColor SetFrameStrata SetMovable SetClampedToScreen EnableMouse RegisterForDrag SetTextInsets SetAutoFocus SetFocus SetMaxLetters HighlightText ClearFocus StartMoving StopMovingOrSizing RegisterEvent UnregisterEvent HookScript"):gmatch("%S+") do methods[op]=noop end
 function methods:IsMouseOver() return self.hovered end
 function methods:SetTexture(path) self.path=path end
+function methods:SetDesaturated(v) self.gray=v end
+function methods:SetAlpha(v) self.alpha=v end
+function methods:SetScale(v) self.scale=v end
+function methods:GetScale() return self.scale or 1 end
+function methods:RegisterForClicks(...) self.clicks={...} end
+function methods:SetUnit(unit) self.unit=unit end
+function methods:CreateLine() return widget() end
+function methods:SetStartPoint(_,x,y) self.x,self.y=x,y end
+function methods:SetEndPoint(_,x,y) self.x2,self.y2=x,y end
+methods.SetThickness=noop
 function methods:SetScript(key,fn) self.scripts[key]=fn end
 function methods:RegisterEvent(key)
     self.events=self.events or {}
@@ -61,6 +71,12 @@ function UnitName() return "Tester","Realm" end
 function UnitClass() return "Paladin","PALADIN" end
 function UnitLevel() return 60 end
 function UnitRace() return "Human","Human" end
+local shiftClick
+ChatEdit_InsertLink=noop
+function hooksecurefunc(name,fn)
+    if name=="ChatEdit_InsertLink" then shiftClick=fn end
+end
+function IsShiftKeyDown() return true end
 -- Forever has no legacy GetNumTalentTabs / GetTalentInfo globals.
 C_ClassTalents={GetActiveConfigID=function() return 7 end}
 C_Traits={
@@ -287,10 +303,24 @@ C_SpecializationInfo=nil
 local ok,msg=pcall(ns.Snapshot)
 assert(not ok and msg:find("talents"),"missing config must explain why the sim stopped")
 C_ClassTalents.GetActiveConfigID=function() return 7 end
+local function chooseModel(name)
+    for _,w in ipairs(frames) do
+        if w.model==name and w.scripts.OnClick and visible(w) then
+            w.scripts.OnClick(w)
+            assert(ns.Snapshot().model==name)
+            return
+        end
+    end
+    error("Missing damage model "..name)
+end
+local function fixed()
+    assert(EZSimWindow.width==936 and EZSimWindow.height==514,"EZSim changed window dimensions")
+    return true
+end
 launcher.OnClick(nil,"LeftButton")
-assert(EZSimWindow.height==272)
+assert(fixed())
 if skinTest then
-    assert(shells==1 and closes==1 and buttons==34 and ns.Theme.font=="TestFont")
+    assert(shells==1 and closes==1 and buttons==40 and ns.Theme.font=="TestFont")
     local before=#widgets
     accent=.9
     refresh()
@@ -340,15 +370,14 @@ for label,detail in pairs({Raid="reduced armor",Party="185 attack power",Self="w
     end
     assert(found and ns.db.preset=="raid" and ns.db.consumables)
 end
-click("Damage model")
+chooseModel("Protection")
 assert(ns.Snapshot().model=="Protection" and ns.db.liveModel=="Protection")
-click("Damage model")
+chooseModel("Retribution")
 assert(ns.Snapshot().model=="Retribution")
 checkIcon("Consumables","flask")
 checkIcon("Encounter","skull")
 assert(ns.Snapshot().mob==8 and EZSimDB.undead==nil)
-click("Encounter")
-assert(EZSimWindow.height>300)
+assert(fixed())
 local created=#widgets
 click("Demon")
 click("Orc")
@@ -370,9 +399,7 @@ assert(not ns.db.areas[17] and ns.db.areas[8] and ns.db.areas[11])
 click("Night")
 click("Ogre")
 assert(ns.db.family==11 and ns.db.areas[12] and not ns.db.areas[11] and snapshot.areas[11])
-click("Done")
-assert(EZSimWindow.height==272)
-click("Encounter")
+assert(fixed())
 assert(#widgets==created)
 click("Demon")
 assert(ns.db.mob==0)
@@ -393,7 +420,6 @@ do
     assert(winged==3*strike(),"Secare'alas versus Winged")
 end
 click("Reset")
-click("Encounter")
 assert(not next(ns.db.areas) and ns.db.family==0 and ns.db.mounted==0)
 
 click("Party")
@@ -404,10 +430,10 @@ assert(ns.Snapshot().consumables==false)
 click("Consumables")
 click("Damage")
 click("Run sim")
-assert(EZSimWindow.height==272 and not ns.db.reports.damage)
+assert(fixed() and not ns.db.reports.damage)
 click("Consumable gains")
 click("Run sim")
-assert(EZSimWindow.height==152)
+assert(fixed())
 local scheduler=frames[#frames]
 local function tick()
     local before=time
@@ -450,8 +476,28 @@ local function displayedBars()
     end
     return count
 end
-assert(EZSimWindow.height==202+#ns.Consumes*22)
-assert(displayedBars()==#ns.Consumes,"Consumable gains omitted rows")
+-- Collect every visible row before and after paging. A fixed viewport
+-- must still expose the entire report, including the final gain.
+local function allGains(total)
+    local names={}
+    local function collect()
+        for _,w in ipairs(frames) do
+            if w.fill and w.name and w.val and visible(w) then names[w.name:GetText()]=true end
+        end
+        assert(fixed() and displayedBars()==math.min(total,14))
+    end
+    collect()
+    if total>14 then
+        click("Next")
+        collect()
+        click("Prev")
+        collect()
+    end
+    local n=0
+    for _ in pairs(names) do n=n+1 end
+    assert(n==total,"Missing gain rows")
+end
+allGains(#ns.Consumes)
 click("General")
 click("Damage")
 click("Buff gains")
@@ -470,13 +516,12 @@ drain()
 local cached=assert(ns.Cached("item:13098"))
 assert(cached.delta>0)
 SlashCmdList.EZSIM()
-assert(EZSimWindow:IsShown() and EZSimWindow.height>190)
+assert(EZSimWindow:IsShown() and fixed())
 click("Bag upgrades")
 assert(not scheduler.scripts.OnUpdate)
 click("Buff gains")
 assert(not scheduler.scripts.OnUpdate)
-assert(EZSimWindow.height==202+#ns.BuffsFor(ns.Snapshot())*22)
-assert(displayedBars()==#ns.BuffsFor(ns.Snapshot()),"Raid buff gains omitted rows")
+allGains(#ns.BuffsFor(ns.Snapshot()))
 assert(events.events.TRAIT_CONFIG_UPDATED and events.events.ACTIVE_COMBAT_CONFIG_CHANGED)
 events.scripts.OnEvent(events,"TRAIT_CONFIG_UPDATED",-1)
 assert(ns.Cached("item:13098")==cached)
@@ -495,20 +540,19 @@ click("Bag upgrades")
 click("Run sim")
 tick()
 click("Cancel")
-assert(not scheduler.scripts.OnUpdate and EZSimWindow.height>190)
+assert(not scheduler.scripts.OnUpdate and fixed())
 click("General")
 click("Run sim")
 drain()
-assert(EZSimWindow.height>190)
-local damageHeight=EZSimWindow.height
+assert(fixed())
 click("Resim")
 assert(scheduler.scripts.OnUpdate)
 drain()
-assert(EZSimWindow.height==damageHeight)
+assert(fixed())
 click("General")
-assert(EZSimWindow.height==272)
+assert(fixed())
 click("Profiles")
-assert(EZSimWindow.height==272)
+assert(fixed())
 local menu
 for _,w in ipairs(frames) do
     if w.parent and w.parent.tip=="Profiles" and w.scripts.OnEvent then menu=w end
@@ -519,18 +563,18 @@ menu.scripts.OnEvent(menu,"GLOBAL_MOUSE_DOWN")
 assert(visible(menu))
 menu.hovered=false
 menu.scripts.OnEvent(menu,"GLOBAL_MOUSE_DOWN")
-assert(not visible(menu) and EZSimWindow.height==272)
+assert(not visible(menu) and fixed())
 click("Profiles")
 click("Profiles")
 click("Results")
-assert(EZSimWindow.height==damageHeight and not scheduler.scripts.OnUpdate)
+assert(fixed() and not scheduler.scripts.OnUpdate)
 click("General")
 click("Raid")
 click("Consumables")
 click("Run sim")
 tick()
 click("Cancel")
-assert(not scheduler.scripts.OnUpdate and EZSimWindow.height==damageHeight)
+assert(not scheduler.scripts.OnUpdate and fixed())
 click("General")
 click("Run sim")
 click("–")
@@ -543,11 +587,10 @@ scheduler.scripts.OnEvent(scheduler,"PLAYER_REGEN_ENABLED")
 drain()
 SlashCmdList.EZSIM()
 click("Buff gains")
-local raidBuffHeight=202+#ns.BuffsFor(ns.Snapshot())*22
-assert(EZSimWindow.height==raidBuffHeight)
+assert(fixed())
 click("Consumable gains")
 assert(not scheduler.scripts.OnUpdate)
-assert(EZSimWindow.height==202+#ns.Consumes*22)
+assert(fixed())
 click("Buff gains")
 assert(not scheduler.scripts.OnUpdate)
 click("Damage")
@@ -557,19 +600,18 @@ local function visibleText(value)
     end
 end
 assert(visibleText("Command + Righteousness"))
-assert(EZSimWindow.height>damageHeight) -- Raid has more damage sources than Self
-damageHeight=EZSimWindow.height
+assert(fixed() and displayedBars()>0)
 click("General")
 click("Profiles")
 click("Profile 1")
 click("Party")
 click("Results")
-assert(EZSimWindow.height==damageHeight and not scheduler.scripts.OnUpdate)
+assert(fixed() and not scheduler.scripts.OnUpdate)
 assert(visibleText("Previous  ·  Live  ·  Raid"))
 click("Buff gains")
 click("Resim")
 drain()
-assert(visibleText("Previous  ·  Live  ·  Raid") and EZSimWindow.height==raidBuffHeight)
+assert(visibleText("Previous  ·  Live  ·  Raid") and fixed())
 assert(ns.db.preset=="party" and not ns.Cached("item:13098"))
 assert(not scheduler.scripts.OnUpdate)
 click("General")
@@ -577,7 +619,7 @@ click("Damage")
 click("Run sim")
 assert(scheduler.scripts.OnUpdate,"previous baseline must not be reused")
 drain()
-assert(EZSimWindow.height==202+3*22 and visibleText("Buff gains"))
+assert(fixed() and visibleText("Buff gains") and displayedBars()==3)
 click("General")
 click("Profiles")
 click("Live")
@@ -598,14 +640,10 @@ assert(scheduler.scripts.OnUpdate)
 drain()
 assert(ns.Cached("item:278960")~=original)
 click("General")
-click("Encounter")
-click("Done")
 assert(ns.Cached("item:278960"))
-click("Encounter")
 click("Beast")
 assert(not ns.Cached("item:278960"))
 click("Reset")
-click("Done")
 function GameTooltip:GetItem() return "Weapon","item:280206" end
 GameTooltip:Show()
 EZSimDrop()
@@ -779,12 +817,20 @@ equipped[16]="item:647:1900"
 local rows={}
 for i=1,16 do rows[i]={link="item:13098",slot="Ring",delta=i,percent=i,ci=1} end
 ns.Finish({mode="bags",dps=500,rows=rows})
-assert(EZSimWindow.height==430)
-for _,f in ipairs(frames) do
-    if f.scripts.OnMouseWheel then f.scripts.OnMouseWheel(f,-1) end
+do
+    local function rowVisible(row)
+        for _,f in ipairs(frames) do if f.data==row and visible(f) then return true end end
+    end
+    assert(fixed() and rowVisible(rows[1]) and not rowVisible(rows[16]))
+    for _,f in ipairs(frames) do
+        if visible(f) and f.scripts.OnMouseWheel then f.scripts.OnMouseWheel(f,-1) end
+    end
+    assert(fixed() and rowVisible(rows[16]) and not rowVisible(rows[1]))
+    click("Prev")
+    assert(rowVisible(rows[1]))
 end
 ns.ResetView()
-assert(EZSimWindow.height==272)
+assert(fixed())
 function GameTooltip:GetItem() return "Ring","item:13098" end
 GameTooltip.line=nil
 GameTooltip:Show()
@@ -864,7 +910,7 @@ events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 assert(not altDB.activeProfile and altDB.preset=="self")
 local function resultInfo()
     for _,w in ipairs(widgets) do
-        if visible(w) and w.tip and w.tip:find("^Comparison") then return w.reason end
+        if visible(w) and w.tip and w.tip:find("^Comparison") then return w.reason,w.tip end
     end
     error("Missing comparison details")
 end
@@ -876,6 +922,9 @@ do
     equipped[16]="item:12590"
     assert(ns.Snapshot().rotation=="auto")
     ns.ResetView()
+    for _,btn in ipairs(frames) do assert(not btn.model or not btn.tip or not visible(btn)) end
+    ns.SelectModel("Protection")
+    assert(ns.Snapshot().model=="Rogue")
     click("Rotation")
     click("Combat Backstab")
     assert(ns.Snapshot().rotation=="backstab")
@@ -954,13 +1003,13 @@ do
             assert(ns.EditProfile("delete"))
         end
         if case[1]=="WARRIOR" then
-            click("Damage model")
+            chooseModel("Prot Warrior")
             assert(ns.Snapshot().rotation=="auto" and visibleText("Generic"))
             assert(ns.EditProfile("save","Warrior models"))
-            click("Damage model")
+            chooseModel("DPS Warrior")
             assert(ns.Snapshot().rotation==case[3])
             assert(ns.EditProfile("delete"))
-            click("Damage model")
+            chooseModel("DPS Warrior")
             assert(ns.Snapshot().rotation==case[3])
         end
     end
@@ -1008,7 +1057,7 @@ do
     equipped[16]="item:278217"
     ns.ResetView()
     assert(ns.Snapshot().model=="Elemental" and not visible(imbue))
-    click("Damage model")
+    chooseModel("Enhancement")
     assert(ns.Snapshot().model=="Enhancement" and visible(imbue) and visibleText("Default"))
     assert(ns.Snapshot().imbue=="Windfury")
     click("Main-hand imbue · Windfury")
@@ -1019,9 +1068,9 @@ do
         click("Main-hand imbue · "..value)
     end
     assert(ns.Snapshot().imbue=="Windfury")
-    click("Damage model")
+    chooseModel("Elemental")
     assert(not visible(imbue))
-    click("Damage model")
+    chooseModel("Enhancement")
     assert(ns.Snapshot().imbue=="Windfury")
     SlashCmdList.EZSIM("item:13098")
     drain()
@@ -1045,9 +1094,9 @@ do
     click("General")
     assert(ns.EditProfile("delete"))
     assert(ns.Snapshot().imbue=="Flametongue")
-    click("Damage model")
+    chooseModel("Elemental")
     assert(ns.EditProfile("save","Elemental"))
-    click("Damage model")
+    chooseModel("Enhancement")
     assert(ns.Snapshot().imbue=="Flametongue")
     local c=ns.Snapshot()
     c.preset,c.consumables,c.bookEarth,c.bookFlameShock="raid",true,true,true
@@ -1130,7 +1179,7 @@ end
 C_Traits.GetEntryInfo=function() return {definitionID=entryID} end
 equipped[16]="item:19323"
 assert(ns.Snapshot().model=="Balance")
-ns.NextModel()
+ns.SelectModel("Feral Cat")
 assert(ns.Snapshot().model=="Feral Cat")
 local oldKnown=IsSpellKnown
 -- Ignore unrelated spell and skill updates, cancel when an actual rank
@@ -1168,9 +1217,17 @@ events.scripts.OnEvent(events,"SPELLS_CHANGED")
 events.scripts.OnEvent(events,"SKILL_LINES_CHANGED")
 assert(ns.Cached("item:13098"))
 click("General")
-click("Damage model")
+chooseModel("Feral Bear")
 assert(not ns.Cached("item:13098") and ns.Snapshot().model=="Feral Bear")
 assert(selected().model=="Feral Cat")
+click("Results")
+local _,oldModel=resultInfo()
+assert(oldModel:find("Feral Cat",1,true) and fixed(),"previous sim must retain its model")
+click("Resim")
+drain()
+local _,replayed=resultInfo()
+assert(replayed==oldModel and ns.Snapshot().model=="Feral Bear")
+click("General")
 assert(ns.SelectProfile(nil) and ns.Snapshot().model=="Retribution")
 print("Manifest, UI, cross-class profiles, combat, cache and hover binding passed")
 
@@ -1182,13 +1239,15 @@ EZSimAccount.profiles[legacyID]={live={level=21},owner=ns.owner,name="Old Rogue"
 ns.db.activeProfile=legacyID
 events.scripts.OnEvent(events,"ADDON_LOADED","EZSim")
 ns.ResetView()
-assert(not ns.HasLoadout() and EZSimWindow.height==78)
+assert(not ns.HasLoadout() and fixed())
 assert(not ns.SelectProfile(legacyID) and EZSimAccount.profiles[legacyID])
 assert(not pcall(ns.Snapshot) and not ns.EditProfile("save","Too early"))
 assert(not ns.Start("quick","item:13098") and not scheduler.scripts.OnUpdate)
 assert(ns.SelectProfile(catID) and ns.HasLoadout() and ns.Snapshot().class=="DRUID")
-assert(EZSimWindow.height==272)
+assert(fixed())
 assert(ns.SelectProfile(nil))
 UnitLevel=originalLevel
 events.scripts.OnEvent(events,"PLAYER_LEVEL_UP",60)
-assert(ns.HasLoadout() and EZSimWindow.height==272)
+assert(ns.HasLoadout() and fixed())
+
+assert(loadfile("tests/test_loadout_ui.lua"))(ns,events,scheduler,frames,widgets,visible,click,drain,shiftClick)

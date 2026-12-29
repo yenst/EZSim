@@ -6,6 +6,8 @@ import re
 import subprocess
 import sys
 
+from catalog import build_catalog
+
 root = Path(sys.argv[1]).resolve()
 sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
 db = json.loads((root/'assets/database/db.json').read_text())
@@ -252,6 +254,9 @@ sides={int(value):name.title() for name,value in re.findall(
     r'FACTION_RESTRICTION_(\w+)_ONLY = (\d+)',(root/'proto/ui.proto').read_text())}
 skills={int(value):name for name,value in re.findall(
     r'(\w+) = (\d+)',proto.split('enum Profession {')[1].split('}')[0])}
+item_catalog, catalog_index = build_catalog(db, items, skills, enum)
+emit('ItemCatalog', item_catalog)
+emit('CatalogIndex', catalog_index)
 race_sides=dict(re.findall(r'\[Race\.Race(\w+)\]: Faction\.(Alliance|Horde)',
     (root/'ui/sim/proto/utils.ts').read_text()))
 assert set(race_sides)==set(enum('Race'))-{'Unknown'} and set(race_sides.values())==set(sides.values())
@@ -290,9 +295,28 @@ attrs, crit = rows(base,'Class'), rows(extra,'Class')
 store=(root/'sim/core/spelldata/spells_auto_gen.go').read_text()
 curves={int(k):json.loads(v.replace('{','[').replace('}',']'))
         for k,v in re.findall(r'^\s*(\d+):\s+({{.*?}})',store.split('var generatedCurves =')[1].split('\n}')[0],re.M)}
-catalog={}
+
+
+def talent_tree(tree):
+    # Resolve links within each tree. A saved character's class can differ
+    # from the one whose talent configuration the client currently exposes.
+    def position(loc):
+        return loc['rowIdx'],loc['colIdx']
+    ids={position(t['location']):t['definitionId'] for t in tree['talents']}
+    nodes=[]
+    for t in tree['talents']:
+        row,col=position(t['location'])
+        node=dict(id=t['definitionId'],spell=t['spellId'],row=row,col=col,cap=t['maxPoints'])
+        if 'prereqLocation' in t:
+            node['requires']=ids[position(t['prereqLocation'])]
+        nodes.append(node)
+    return dict(name=tree['name'],nodes=nodes)
+
+
+catalog,layout={},{}
 for name,(cid,*_) in classes.items():
     trees=json.loads((root/f'ui/sim/talents/trees/{name.lower()}.json').read_text())
+    layout[name]=[talent_tree(tree) for tree in trees]
     data={**attrs[name],**crit[name],'bit':1<<cid}
     for key in ('CritPerAgiMaxLevel','CritPerIntMaxLevel'):
         block=extra.split('var '+key)[1].split('}')[0]
@@ -303,6 +327,7 @@ for name,(cid,*_) in classes.items():
         data['trees']={t['fancyName']:tree['name'] for tree in trees for t in tree['talents']}
     catalog[name]=data
 emit('Classes',catalog)
+emit('TalentLayout',layout)
 emit('RaceStats',rows(base,'Race'))
 # Pet attacks come from the tamed family's triggered ladders. Like
 # hunter/pets.go, skip its multi-target abilities on a single target.

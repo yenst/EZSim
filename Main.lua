@@ -48,7 +48,9 @@ local function finish(result,err)
     running=false
     if result then
         hasResult=true
-        if not result.historical then remember(result) end
+        -- Slot reports can contain just one of two eligible ring/trinket
+        -- positions. They cannot answer a later whole-item comparison.
+        if not result.historical and result.mode~="slot" then remember(result) end
         if result.mode=="bags" or result.includesBags then
             local upgrades={}
             for _,row in ipairs(result.rows) do
@@ -71,6 +73,22 @@ local function invalidate()
     ns.Cancel()
     cache,count,hasResult,liveSnapshot={},0,false,nil
     ns.ResetView(true)
+end
+
+function ns.ChangeLoadout(action,key,value)
+    if running then return nil,"Simulation in progress." end
+    local draft,message
+    if action~="reset" then
+        local ok,c=pcall(ns.Snapshot)
+        if not ok then return nil,tostring(c):gsub("^.-:%d+: ","") end
+        draft,message=ns.MakeDraft(c,action,key,value)
+        if not draft and message then return nil,message end
+    end
+    if draft or ns.draft then
+        ns.draft=draft
+        invalidate()
+    end
+    return true,message
 end
 
 local function validProfile(p)
@@ -149,6 +167,7 @@ end
 function ns.SelectProfile(id)
     if running or (id and (not ns.profiles[id] or ns.profiles[id].live)) then return false end
     if ns.db.activeProfile~=id then
+        ns.draft=nil
         ns.db.activeProfile=id
         invalidate()
     end
@@ -206,6 +225,7 @@ function ns.EditProfile(action,raw)
     end
     local id=existing or allocateID()
     ns.profiles[id]=saved
+    ns.draft=nil
     if ns.db.profileModels then ns.db.profileModels[id]=nil end
     ns.db.activeProfile=id
     invalidate()
@@ -253,12 +273,12 @@ function ns.ChangeWarlockOption(key,delta)
     invalidate()
 end
 
-function ns.NextModel()
-    if running then return end
-    local class,_,index=ns.CurrentModel()
-    local models=ns.Models[class]
-    if not models or #models<2 then return end
-    local name=models[index%#models+1]
+-- Talent points alone cannot distinguish e.g. Feral Cat and Feral Bear.
+-- Keep the role independent of both the saved build and temporary edits.
+function ns.SelectModel(name)
+    if running or not name then return end
+    local class,current=ns.CurrentModel()
+    if current==name or ns.ModelFor(class,name)~=name then return end
     if ns.db.activeProfile then
         ns.db.profileModels=ns.db.profileModels or {}
         ns.db.profileModels[ns.db.activeProfile]=name
@@ -351,6 +371,17 @@ function ns.Start(mode,link,plan,replay,historical)
             end
         elseif mode=="plan" then
             if plan.bags then list=ns.Candidates(c) end
+        elseif mode=="slot" then
+            if plan.links then
+                -- Recheck only the explicitly marked catalog entries
+                -- against this snapshot. No bag scan or item cache needed.
+                for i,raw in ipairs(plan.links) do
+                    list[i]=ns.Candidates(c,raw,plan.slot)[1]
+                    if i%8==0 then ns.Checkpoint() end
+                end
+            else
+                list=ns.Candidates(c,nil,plan.slot)
+            end
         elseif mode~="equipped" then
             list=ns.Candidates(c,link)
         end
@@ -360,6 +391,11 @@ function ns.Start(mode,link,plan,replay,historical)
             if plan.bags then result.candidates=list end
         else
             result=ns.Run(c,mode,list,ns.db.cap,progress)
+            if mode=="slot" then
+                local selection=replay or plan
+                result.slot=selection.slot
+                result.catalog=selection.catalog or selection.links~=nil
+            end
         end
         result.snapshot=c
         result.historical=historical
@@ -383,6 +419,7 @@ end
 events:SetScript("OnEvent",function(self,event,value)
     if event=="ADDON_LOADED" then
         if value~=name then return end
+        ns.draft=nil
         self:UnregisterEvent(event)
         local db=EZSimDB or {}
         if not ns.Speeds[db.speed] then db.speed="balanced" end
@@ -428,8 +465,14 @@ events:SetScript("OnEvent",function(self,event,value)
             local active=ns.ActiveTalentConfig()
             if active and value~=active then return end
         end
-        -- The open rotation menu depends on talents and the main hand
-        -- even before the first simulation.
-        if event~="PLAYER_EQUIPMENT_CHANGED" or running or hasResult or value==16 then invalidate() end
+        -- An open editor also shows non-weapon changes before the first sim.
+        local edited=ns.draft~=nil
+        if edited and ns.DraftSourceChanged() then
+            ns.draft=nil
+            print("EZSim – Live gear or talents changed. Simulation edits reset.")
+        end
+        if event~="PLAYER_EQUIPMENT_CHANGED" or running or hasResult or value==16 or edited or ns.EditingLoadout() then
+            invalidate()
+        end
     end
 end)

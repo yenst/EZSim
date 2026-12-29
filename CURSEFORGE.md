@@ -18,17 +18,25 @@ Live sims and profile saves require **level 60**. On a lower-level alt, select a
 
 Click the **owl icon** on the minimap or type `/ezs` or `/ezsim` to open or close EZSim. If you use a minimap button collector, look for the owl in its menu.
 
-1. Choose **Live** on the **General** tab. Click the spec name at the top to switch roles if needed.
-2. Pick **Raid**, **Party** or **Self**. Hover each preset to see what it includes. Toggle **Consumables** separately and open **Encounter** to choose a target.
+1. Choose **Live** on **General**. If your class has multiple roles, choose a **Damage model** above Rotation. This keeps your current gear and talent choices.
+2. Pick **Raid**, **Party** or **Self**. Hover each preset to see what it includes. Toggle **Consumables** separately and choose a target under **Encounter** on the right.
 3. Select one or more reports and press **Run sim**.
 
-Minimize the window and keep playing. The sim pauses during combat and resumes afterward. Choose **Eco** for lighter background work, **Balanced** for everyday use or **Fast** for a quicker result.
+The window stays the same size across tabs and simulations. Scroll long reports with the mouse wheel or use **Prev** and **Next**. Click **–** to minimize the window and keep playing. The sim pauses during combat and resumes afterward. Choose **Eco** for lighter background work, **Balanced** for everyday use or **Fast** for a quicker result.
 
 Resave older profiles on the original character to include profession bonuses. Some procs and summons use average damage estimates.
 
 **Quick drop check** — Type `/ezs` followed by a space, Shift-click an item to insert its link, then press Enter. EZSim compares it against your selected loadout. The longer `/ezsim` command works the same way.
 
 You can also click the owl beside a Blizzard **Need / Greed** popup to check a drop. You still choose your roll, and the timer keeps running while you compare.
+
+### Try gear and talents
+
+Open **Gear & talents** to edit a temporary copy of Live or a saved profile. Click a slot and switch between **All gear** and **In bags** on the right. Your character stays visible on the left. Search by name, ID, type, boss or zone. **Phase 1** is the default. Choose **All phases** to include items with unknown availability.
+
+Click an item to try it. For gear with random stats, choose a suffix. Compatible enchants carry over unless you turn off **Keep enchant**. Check several items and press **Sim selected** to compare them in that exact position. On **In bags**, press **Sim bags** to rank all eligible items in the slot with their own enchants and suffixes. You can also drop an item on a slot, Shift-click a link while the picker is open, or paste an item ID.
+
+Left-click a talent to add a point and right-click to refund one. Click **Done** to return to General and keep your edits. **Run sim** compares the combined changes with the original setup. **Reset all** restores it. No items are equipped or talent points spent. Saving a profile still captures your actual live character.
 
 ### What’s giving you DPS?
 

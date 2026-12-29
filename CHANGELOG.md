@@ -1,3 +1,14 @@
+# EZSim 0.9.19
+
+Type `/ezs` and open **Gear & talents** to try a new build on a temporary copy of your character or a saved level 60 profile. Your equipped gear, learned talents and saved profile stay unchanged.
+
+- Click a slot to compare items in that exact position. Your character stays visible on the left while you switch between **All gear** and **In bags** on the right.
+- **All gear** searches 6,270 supported WoWSims Forever items by name, ID, type or source. Choose **All phases** to include items with unknown availability. Pick a random suffix when available, keep a compatible enchant or try the item unenchanted. Check several items and press **Sim selected** to rank them.
+- **Sim bags** compares every eligible item in your bags for that slot with its own enchant and suffix. Click a result to try the swap. You can also drop an item onto a slot or paste a link or item ID.
+- Left-click a talent to add a point and right-click to refund one. **Run sim** compares all your edits with the original build and shows the estimated DPS change and its 95% confidence interval. **Reset all** clears your edits.
+- The window stays the same size across tabs and simulations. **General** puts the damage model above Rotation and the encounter settings on the right. Switching roles keeps your edits.
+- **Results** shows the settings used for the run beside the report. Scroll or use **Prev** and **Next** for longer lists. **Resim** repeats the comparison with fresh rolls.
+
 # EZSim 0.9.16
 
 **Resave older profiles on the original character** to capture learned spell ranks, professions and Hunter pet details. Live scans now check 14 book upgrades.

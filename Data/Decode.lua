@@ -16,3 +16,17 @@ ns.Items = setmetatable({}, {__index=function(cache,id)
     cache[id]=item
     return item
 end})
+
+-- A slot browser only needs the equip rules. Reuse one scratch table
+-- instead of permanently decoding hundreds of stat maps on every browse.
+function ns.ItemHeader(id,header)
+    local loaded=rawget(ns.Items,id)
+    if loaded then return loaded end
+    local packed=ns.Packed[id]
+    if not packed then return end
+    local kind,weapon,hand,speed,unique,mask,ranged=packed:match(
+        "^(%d+),%d+,(%d+),(%d+),([^,]+),[^,]+,[^,]+,(%d+),(%d+),(%d+)")
+    header[1],header[4],header[5],header[6]=tonumber(kind),tonumber(weapon),tonumber(hand),tonumber(speed)
+    header[9],header[10],header[11]=tonumber(unique),tonumber(mask),tonumber(ranged)
+    return header
+end
