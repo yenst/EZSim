@@ -1,3 +1,8 @@
+# EZSim 0.9.21
+
+- EZSim now uses DaylightUI’s fonts, colors and window controls when Daylight is active. EllesmereUI and standalone layouts remain available.
+- Click the owl beside a supported item on a Daylight loot card to compare it with your gear. The comparison leaves your loot roll untouched.
+
 # EZSim 0.9.20
 
 - Choose **Presets** on **General** or **Gear & talents**. Try 44 WoWSims Forever builds, 40 talent presets and 60 gear sets across 14 damage models. EZSim also pairs Cat and Hybrid gear with the matching Feral talents.

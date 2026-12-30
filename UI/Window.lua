@@ -51,13 +51,14 @@ local PRESET_TIPS = {
 local Theme = ns.Theme
 local ACCENT_HEX = Theme.Hex(Theme.accent)
 local MEDIA = "Interface\\AddOns\\EZSim\\Media\\"
-local fonts = {}
+local fonts, buttons, accents = {}, {}, {}
 
 local function glyph(parent, name, size, color)
     local tex = parent:CreateTexture(nil, "OVERLAY")
     tex:SetTexture(MEDIA..name)
     tex:SetSize(size,size)
     tex:SetVertexColor(unpack(color or Theme.text))
+    if color == Theme.accent then accents[#accents+1] = tex end
     return tex
 end
 
@@ -313,10 +314,16 @@ local function button(parent, label, width, height, onClick, icon, tip)
         end
     end)
     paintButton(btn)
+    if Theme.daylight then buttons[#buttons+1] = btn end
     return btn
 end
 
 local function titleButton(bar, label, offsetX, onClick)
+    if label=="×" and Theme.daylight and Theme.daylight.Close then
+        local close = Theme.daylight.Close(bar, onClick, 20)
+        close:SetPoint("RIGHT", offsetX, 0)
+        return close
+    end
     local btn = CreateFrame("Button", nil, bar)
     btn:SetSize(20, 20)
     btn:SetPoint("RIGHT", offsetX, 0)
@@ -740,6 +747,7 @@ local function setMinimized(on)
     ui.body:SetShown(not state.minimized)
     ui.frame:SetSize(state.minimized and 236 or WIDTH,state.minimized and TITLE_BAR or HEIGHT)
     fitWindow()
+    if Theme.daylight then Theme.daylight.Skin(ui.frame,{window=true}) end
     renderTitle()
     ui.minBtn.icon:SetTexture(MEDIA..(state.minimized and "plus" or "minus"))
     if not state.minimized then
@@ -816,6 +824,7 @@ end
 local function createWindow()
     Theme.Load()
     ACCENT_HEX=Theme.Hex(Theme.accent)
+    ns.UI.ACCENT_HEX=ACCENT_HEX
     local frame = CreateFrame("Frame", WINDOW_NAME, UIParent)
     frame:SetSize(WIDTH, HEIGHT)
     frame:SetPoint("TOP",UIParent,"CENTER",0,HEIGHT/2)
@@ -828,7 +837,9 @@ local function createWindow()
     if type(UISpecialFrames) == "table" then
         UISpecialFrames[#UISpecialFrames + 1] = WINDOW_NAME
     end
-    if Theme.skin and Theme.skin.Shell then
+    if Theme.daylight then
+        Theme.daylight.Skin(frame, {window=true})
+    elseif Theme.skin and Theme.skin.Shell then
         Theme.skin.Shell(frame,{noTopBar=true})
     else
         frame.edge = solid(frame, Theme.border, "BACKGROUND", -8)
@@ -1169,13 +1180,17 @@ local function createWindow()
     frame:SetScript("OnEvent",function(self) if self:IsShown() then fitWindow() end end)
     frame:SetScript("OnHide",function() state.picking=false ui.rotationMenu:Hide() end)
     frame:SetScript("OnShow", render)
-    Theme.OnChange(function()
-        ACCENT_HEX=Theme.Hex(Theme.accent)
-        ns.UI.ACCENT_HEX=ACCENT_HEX
-        for fs,size in pairs(fonts) do setFont(fs,size) end
-        render()
-    end)
 end
+
+-- A loot roll can appear before the main window has ever been opened.
+Theme.OnChange(function()
+    ACCENT_HEX=Theme.Hex(Theme.accent)
+    ns.UI.ACCENT_HEX=ACCENT_HEX
+    for fs,size in pairs(fonts) do setFont(fs,size) end
+    for _,btn in ipairs(buttons) do paintButton(btn) end
+    for _,tex in ipairs(accents) do tex:SetVertexColor(unpack(Theme.accent)) end
+    if ui then render() end
+end)
 
 -- Engine-facing API --------------------------------------------------------------
 
@@ -1308,12 +1323,16 @@ end
 
 -- Blizzard reuses roll frames, including for queued drops. Keep the owl
 -- outside the roll controls and resolve the full item link again on click.
-local rollButtons,pendingLinks={},{}
+local rollButtons,pendingLinks,cardRolls={},{},{}
 local retryDelays={.1,.3,.6}
+local function rollID(frame)
+    return cardRolls[frame] or frame.rollID
+end
 local function rollLink(frame)
-    if not frame:IsShown() or not frame.rollID then return end
-    local link=GetLootRollItemLink(frame.rollID)
-    if not link then return nil,frame.rollID end
+    local id=rollID(frame)
+    if not frame:IsShown() or not id or not GetLootRollItemLink then return end
+    local link=GetLootRollItemLink(id)
+    if not link then return nil,id end
     local gear=ns.Parse(link)
     if gear and ns.Items[gear.id] then return link end
 end
@@ -1332,7 +1351,7 @@ local function updateRoll(frame,attempt)
             C_Timer.After(retryDelays[attempt],function()
                 if pendingLinks[frame]~=waiting then return end
                 pendingLinks[frame]=nil
-                if frame.rollID==waiting then updateRoll(frame,attempt+1) end
+                if rollID(frame)==waiting then updateRoll(frame,attempt+1) end
             end)
         end
         return
@@ -1349,6 +1368,30 @@ local function updateRoll(frame,attempt)
         rollButtons[frame]=owl
     end
     owl:Show()
+end
+
+-- Daylight's roll cards replace Blizzard's popups. Put the owl on an
+-- attachment and keep roll IDs private so reused cards have no stale state.
+local api=Theme.daylight
+if api and api.On and api.Attach and (api.minor or 0)>=13 then
+    local attachments={}
+    local function showCard(kind,card,id,preview)
+        if kind~="rollcard" or preview or (issecretvalue and issecretvalue(id)) or not id then return end
+        local anchor=api.Attach(card)
+        if not anchor then return end
+        attachments[card]=anchor
+        cardRolls[anchor]=id
+        updateRoll(anchor)
+    end
+    api.On("FrameMade",showCard,ADDON)
+    api.On("FrameUnitChanged",showCard,ADDON)
+    api.On("FrameRemoved",function(kind,card,id,preview)
+        if kind~="rollcard" or preview or (issecretvalue and issecretvalue(id)) then return end
+        local anchor=attachments[card]
+        if not anchor or cardRolls[anchor]~=id then return end
+        attachments[card],cardRolls[anchor],pendingLinks[anchor]=nil,nil,nil
+        if rollButtons[anchor] then rollButtons[anchor]:Hide() end
+    end,ADDON)
 end
 
 local pendingRollUpdate=false

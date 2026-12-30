@@ -102,10 +102,34 @@ local time,combat=0,false
 function GetTime() return time/1000 end
 function InCombatLockdown() return combat end
 function debugprofilestop() time=time+.4 return time end
-local skinTest=...
+local skinTest,daylight=...==true,...=="daylight"
 local buttons,shells,closes,refresh=0,0,0
 local accent=.05
-if skinTest then
+local dayEvents={}
+DaylightUI,EllesmereUI=nil,nil
+if daylight then
+    EllesmereUI={RegisterSkin=function() error("Only one theme should be active") end}
+    DaylightUI={API={
+        major=1,minor=33,
+        Accent=function() return accent,.82,.62 end,
+        Font=function() return "DaylightFont" end,
+        CardColors=function() return {control={.15,.16,.17,1}} end,
+        Colors=function() return {TEXT={.96,.95,.94},LABEL={.8,.7,.6}} end,
+        On=function(event,fn,addon)
+            assert(addon=="EZSim" and not dayEvents[event])
+            dayEvents[event]=fn
+        end,
+        Skin=function(f,opts) assert(opts.window and f==EZSimWindow) shells=shells+1 end,
+        Close=function(parent,fn,size)
+            closes=closes+1
+            local b=CreateFrame("Button",nil,parent)
+            b:SetSize(size,size)
+            b:SetScript("OnClick",fn)
+            return b
+        end,
+        Attach=function(card) return card.attachment end,
+    }}
+elseif skinTest then
     EllesmereUI={RegisterSkin=function(name,ready)
         assert(name=="EZSim")
         ready({
@@ -141,6 +165,7 @@ for path in io.lines("EZSim.toc") do
     if path:match("%.lua$") then assert(loadfile(path))("EZSim",ns) end
 end
 assert(SLASH_EZSIM1=="/ezsim" and SLASH_EZSIM2=="/ezs")
+if daylight then dayEvents.Login() end
 local launcher
 local libs={
     ["LibDataBroker-1.1"]={NewDataObject=function(_,name,obj)
@@ -320,7 +345,14 @@ local function fixed()
 end
 launcher.OnClick(nil,"LeftButton")
 assert(fixed())
-if skinTest then
+if daylight then
+    assert(shells==1 and closes==1 and ns.Theme.font=="DaylightFont")
+    assert(ns.Theme.muted[2]==.7 and ns.Theme.bgRaised[1]==.15)
+    local before=#widgets
+    accent=.9
+    dayEvents.StyleChanged()
+    assert(#widgets==before and ns.Theme.accent[1]==.9 and ns.UI.ACCENT_HEX==ns.Theme.Hex(ns.Theme.accent))
+elseif skinTest then
     assert(shells==1 and closes==1 and buttons==43 and ns.Theme.font=="TestFont")
     local before=#widgets
     accent=.9
@@ -664,6 +696,25 @@ do
     end}
     function GetLootRollItemLink(id) return links[id] end
     function RollOnLoot() error("Comparing must never roll") end
+    if daylight then
+        local card={attachment=widget()}
+        local before=#frames
+        dayEvents.FrameMade("rollcard",card,21,true)
+        dayEvents.FrameMade("party",card,21,false)
+        assert(#frames==before)
+        dayEvents.FrameMade("rollcard",card,21,false)
+        local owl=frames[before+1]
+        assert(owl and owl.parent==card.attachment and owl:IsShown())
+        dayEvents.FrameRemoved("rollcard",card,21,false)
+        assert(not owl:IsShown())
+        dayEvents.FrameUnitChanged("rollcard",card,24,false)
+        dayEvents.FrameRemoved("rollcard",card,24,false)
+        dayEvents.FrameUnitChanged("rollcard",card,22,false)
+        table.remove(retries,1)()
+        assert(owl:IsShown() and #frames==before+1 and not card.attachment.rollID)
+        dayEvents.FrameUnitChanged("rollcard",card,23,false)
+        assert(not owl:IsShown())
+    end
     local function refresh()
         events.scripts.OnEvent(events,"START_LOOT_ROLL",21)
         ns.RefreshLootRolls()

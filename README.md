@@ -168,7 +168,9 @@ Combine terrain flags with water, a season and either day or night. Winged is an
 
 ## Appearance
 
-EZSim uses the EllesmereUI skin when enabled, including its font, window, buttons and accent. Standalone mode uses charcoal panels and gold highlights. The great horned owl icon and control glyphs can be rebuilt with `python3 tools/icons.py` using librsvg and ImageMagick 7. Ability and item thumbnails come from the game client.
+With DaylightUI enabled, EZSim follows its window style, controls, font and accent. Its owl also appears beside supported items on Daylight loot cards. Clicking the owl compares the drop without rolling. EZSim uses the EllesmereUI skin when Daylight is absent, and charcoal panels with gold highlights when running alone.
+
+The great horned owl icon and control glyphs can be rebuilt with `python3 tools/icons.py` using librsvg and ImageMagick 7. Ability and item thumbnails come from the game client.
 
 ## Install
 
