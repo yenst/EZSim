@@ -19,11 +19,14 @@ end
 
 -- Shiftkit's four-column grid, rank badges and prerequisite links. Read the
 -- pinned layout by definition ID so another character's trees work offline.
-function ns.CreateTalentPanel(parent,ui,edit)
+function ns.CreateTalentPanel(parent,ui,edit,openPresets)
     local panel=CreateFrame("Frame",nil,parent)
     panel:SetPoint("TOPRIGHT",-12,-12)
     panel:SetSize(600,426)
-    local heading=ui.label(panel,0,4,363,13)
+    local heading=ui.label(panel,0,4,271,13)
+    local presets=ui.button(panel,"Presets",94,24,openPresets,nil,"Presets")
+    presets.reason="Try a full build, talent preset or gear set in this simulation."
+    presets:SetPoint("TOPRIGHT",-222,0)
     local clear=ui.button(panel,"Clear points",100,24,function() edit("clearTalents") end,nil,"Refund all simulated talent points")
     clear:SetPoint("TOPRIGHT",-116,0)
     local reset=ui.button(panel,"Reset talents",110,24,function() edit("resetTalents") end,nil,"Restore the original talent ranks")
@@ -107,7 +110,7 @@ function ns.CreateTalentPanel(parent,ui,edit)
         local left=51-total
         local remaining=left==1 and "1 point left" or left.." points left"
         heading:SetText("Talents    "..Theme.Hex(Theme.accent)..table.concat(split," / ").."|r    ·    "..remaining)
-        reset:SetDisabled(not c.changedTalents)
+        reset:SetDisabled(not c.changedTalents and not c.talentPreset)
         clear:SetDisabled(total==0)
         for i,tree in ipairs(ns.TalentLayout[c.class]) do drawTree(trees[i],tree,c,split[i]) end
     end

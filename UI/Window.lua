@@ -84,7 +84,12 @@ end
 
 local function describeEdits(c)
     local split=ns.TalentTotals(c.class,c.talents)
-    local lines={"Sim talents   "..table.concat(split," / ")}
+    local lines={}
+    local base=c.options and c.options.name
+    if base then lines[#lines+1]="Starting build · "..base end
+    if c.gearPreset and c.gearPreset~=base then lines[#lines+1]="Gear set · "..c.gearPreset end
+    if c.talentPreset and c.talentPreset~=base then lines[#lines+1]="Talent preset · "..c.talentPreset end
+    lines[#lines+1]="Sim talents   "..table.concat(split," / ")
     if c.changedTalents then
         local changes={}
         for _,tree in ipairs(ns.TalentLayout[c.class]) do
@@ -437,8 +442,10 @@ local function renderRotation()
         if option then
             row.id,row.tip=option[1],option[2]
             local resolved,required,help,pair=ns.RotationLabel(c,main,row.id)
-            row.label:SetText(required and option[2] or caption(option[2],row.id,pair))
-            row.reason=required and ("Requires "..required..".") or
+            local name=required and option[2] or caption(option[2],row.id,pair)
+            if option.hint then name=name.."   "..Theme.Hex(Theme.muted).."·  "..option.hint.."|r" end
+            row.label:SetText(name)
+            row.reason=required and ("Requires "..required..". Use Presets to try a matching build.") or
                 (row.id=="auto" and resolved.."\n" or "")..help
             row:SetDisabled(required~=nil)
             row:SetSelected(c.rotation==row.id)
@@ -453,6 +460,7 @@ local function renderOptions()
     ui.resultsTab:SetDisabled(not state.result or state.running)
     local ready=ns.HasLoadout()
     ui.editTab:SetDisabled(not ready or state.running)
+    ui.presets:SetDisabled(not ready or state.running)
     ui.editTab:SetSelected(state.editing==true)
     ui.editTab.label:SetText(ns.draft and "Gear & talents *" or "Gear & talents")
     ui.editTab.reason=ns.draft and describeEdits(ns.draft) or "Try different items and talent ranks for the sim."
@@ -486,9 +494,19 @@ local function renderOptions()
         ui.compare:SetWidth(300)
     end
     local source=ready and loadoutLabel() or "Select level 60 profile"
-    ui.source.label:SetText(ns.SpecIcon(ns.ProfileSpec(ns.profiles[ns.db.activeProfile]))..source)
+    local draft=ns.draft
+    local build=draft and draft.options and draft.options.name
+    if build then
+        source="From · "..build
+    elseif draft and draft.talentPreset and not draft.gearPreset then
+        source="Talents · "..draft.talentPreset
+    elseif draft and draft.gearPreset and not draft.talentPreset then
+        source="Gear · "..draft.gearPreset
+    end
+    local icon=draft and select(2,ns.CurrentModel()) or ns.ProfileSpec(ns.profiles[ns.db.activeProfile])
+    ui.source.label:SetText(ns.SpecIcon(icon)..source)
     ui.source.profile=ns.db.activeProfile
-    ui.source.reason=ns.draft and "Switching profiles clears your simulation edits." or nil
+    ui.source.reason=draft and ("Original · "..ns.ProfileLabel(ns.db.activeProfile).."\nSwitching profiles clears your simulation edits.") or nil
     ui.source:SetSelected(state.picking or ns.db.activeProfile~=nil or ns.draft~=nil)
     ui.source:SetDisabled(state.running)
     ui.save:SetShown(UnitLevel("player")==60)
@@ -900,8 +918,14 @@ local function createWindow()
     heading:SetPoint("TOPLEFT",PAD+22,-16)
     heading:SetText("Simulation")
     ui.character=text(form,11,Theme.muted,"RIGHT")
-    ui.character:SetPoint("TOPLEFT",PAD+154,-17)
-    ui.character:SetWidth(COLUMN-154)
+    ui.character:SetPoint("TOPLEFT",PAD+116,-17)
+    ui.character:SetWidth(COLUMN-220)
+    ui.presets=button(form,"Presets",92,24,function()
+        switchTab(true,true)
+        ui.editor:OpenPresets()
+    end,nil,"Presets")
+    ui.presets.reason="Try a full build, talent preset or gear set in this simulation."
+    ui.presets:SetPoint("TOPLEFT",PAD+COLUMN-92,-11)
     field("Loadout",ROW.loadout)
     field("Damage model",ROW.model)
     ui.fixedModel=text(form,11)

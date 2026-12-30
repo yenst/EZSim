@@ -16,17 +16,39 @@ Live sims and profile saves require level 60. On an alt, choose a saved level 60
 
 **Book ranks** — Live scans check 14 learned upgrades. These cover Warrior Revenge, Heroic Strike and Battle Shout, Druid Ferocious Bite and Starfire, Rogue Backstab and Eviscerate, Hunter Serpent Sting and Aspect of the Hawk, Mage Frostbolt, Arcane Missiles and Fireball, and Shaman Flame Shock and Strength of Earth Totem. Replace older profiles on their original characters to capture these ranks, professions and Hunter pet state.
 
-**Rogue rotations** — Use **General → Rotation** to select from the [WoWSims Rotation tab](https://www.wowsims.com/forever/rogue/dps/) settings. The [build presets](https://github.com/wowsims/forever/blob/master/ui/specs/rogue/dps/presets.ts) share settings across Pre-raid and BiS. EZSim keeps your own gear and talents. With consumables enabled, Combat Sinister Strike, Backstab and Death Mark use Deadly Poison on the main hand. Mutilate, Venom and Seal Fate use Instant Poison there. Both weapons receive Elemental Sharpening Stone.
+## Rotations and presets
 
-| Rotation | WoWSims builds | Slice and Dice |
+In **/ezs → General**, choose your character and damage model. **Rotation** changes the priority used with your current gear and talents. Hover a disabled choice to see which talent or weapon it needs. If an item swap or talent change makes a selection unavailable, the simulator falls back to Auto.
+
+Open **Presets** from **General** or **Gear & talents**. Click a row to apply it to a temporary copy of Live or your selected level 60 profile. You can still change individual slots and ranks before pressing **Run sim**.
+
+| Picker | What changes |
+|---|---|
+| Full builds | Gear, enchants, talent ranks, rotation and supported class choices such as Hunter pets, Warlock demons, sacrifices and shards, or an Enhancement imbue |
+| Talents only | The 51 talent points. Your gear and rotation selection stay in place. |
+| Gear only | Combat items, random suffixes and enchants. Your talents and rotation selection stay in place. |
+
+The [WoWSims Forever presets](https://github.com/wowsims/forever/tree/30d602ae319d20f5af5ba4a708874035738d548d/ui/specs) provide 44 full builds, 40 talent presets and 60 gear sets. EZSim also pairs the separate Feral Cat and Hybrid sets with their matching talents and Adaptive Cat priority. Both sides of a comparison use your character's race, professions, learned book ranks, buff and consumable settings, and encounter. WoWSims stat weights, custom action lists, mid-fight gear swaps and individual configurable switches are outside these presets.
+
+While editing, changes to rotation, demon, shard and imbue settings apply to the simulation copy. **Reset all** restores the original setup. Switching profiles or changing your actual Live gear or talents clears the corresponding edits. The addon never equips a preset or spends talent points.
+
+### Rogue example
+
+**General → Rotation → Subtlety Death Mark** requires Death Mark and skips Slice and Dice. **Death Mark with Slice** maintains it. To try the spec without having the talent, load **Presets → Full builds → Subtlety Death Mark · Pre-raid** or **BiS**. Both use the 13/7/31 no-Slice build. To test 14/6/31 on your own gear, select **Talents only → Death Mark with Slice**, then choose **Auto** or **Death Mark with Slice** on General.
+
+The [Rogue Rotation tab](https://www.wowsims.com/forever/rogue/dps/) has Configurable and Direct APL. EZSim adds named shortcuts for the [Rogue builds](https://github.com/wowsims/forever/blob/30d602ae319d20f5af5ba4a708874035738d548d/ui/specs/rogue/dps/presets.ts).
+
+| Rotation | Builder or requirement | Slice and Dice |
 |---|---|---|
-| Configurable (default) | Mutilate, Combat Venom, Combat Sinister Strike, Hemo Seal Fate, Subtlety Death Mark | With 3/3 Improved Slice and Dice |
-| Combat Backstab | Combat Backstab | On |
-| Direct APL | Raw action list. Subtlety Death Mark uses the same no-Slice settings | Off |
+| Auto, Configurable | Mutilate with the talent and two daggers, otherwise Hemorrhage if learned, then Sinister Strike | With 3/3 Improved Slice and Dice |
+| Mutilate | Mutilate talent and two daggers | With 3/3 |
+| Combat Venom, Combat Sinister Strike | Sinister Strike. Venom requires its talent. | With 3/3 |
+| Combat Backstab | Backstab with a main-hand dagger | On |
+| Subtlety Death Mark, Death Mark with Slice | Death Mark talent with Hemorrhage if learned | Off, on respectively |
+| Hemo Seal Fate | Hemorrhage and Seal Fate talents | With 3/3 |
+| Direct APL | Same builder selection as Configurable | Off |
 
-Backstab needs a main-hand dagger. Otherwise the builder follows your talents and weapons, using Mutilate with two daggers, Hemorrhage if learned, or Sinister Strike. The selection is saved separately for live and saved loadouts. Old profiles start on Configurable. Results show the rotation and Slice uptime when enabled.
-
-These are local estimates of the [priority list](https://github.com/wowsims/forever/blob/46742a71/ui/specs/rogue/dps/apls/default.apl.json). Death Mark estimates bleed overlap and excludes extra attack procs. Energy pooling, stealth sequences, cooldowns and talent effects remain approximate. Consumables include Instant Poison VI, Deadly Poison IV with an off hand, and Thistle Tea.
+These are single-target estimates of the [Rogue priority list](https://github.com/wowsims/forever/blob/30d602ae319d20f5af5ba4a708874035738d548d/ui/specs/rogue/dps/apls/default.apl.json). Death Mark estimates bleed overlap and counts extra white swings. Windfury hits are excluded. Energy pooling, stealth sequences, cooldowns and talent effects remain approximate. With consumables enabled, Combat Sinister Strike, Backstab and Death Mark builds use Deadly Poison on the main hand. Mutilate, Venom and Seal Fate use Instant Poison there. Both weapons receive Elemental Sharpening Stone. Consumables include Thistle Tea.
 
 ## Level 60 damage models
 
@@ -40,18 +62,19 @@ EZSim covers the 14 Alpha simulations in [WoWSims Forever](https://github.com/wo
 
 ### Rotation coverage
 
-The [live Rotation tabs](https://www.wowsims.com/forever/) separate saved rotations from build configurations. The table summarizes the December 2026 check against [upstream presets](https://github.com/wowsims/forever/tree/46742a71/ui/specs). Use **General → Rotation** to override Auto on the six models with multiple choices. Auto shows the priority selected for the equipped setup. It follows your talents and weapon, so it can pick a different rotation from the WoWSims Auto setting for Hunter, Mage, Warlock and DPS Warrior. Hover over the rotation or a menu option to see which abilities it uses. For Retribution, the menu and the Damage results show the seals for that loadout. Switching models preserves each selection. Live and saved profiles remember separate choices. An unavailable talent or weapon can disable a choice. If a saved choice becomes unavailable the panel shows the fallback. Other models display their single rotation.
+The [live Rotation tabs](https://www.wowsims.com/forever/) separate saved rotations from build configurations. The December 2026 check covered 34 named rotation entries, including the Configurable and Simple presets that use shared action lists. EZSim models their default priorities. Use **General → Rotation** to override Auto on the six models with multiple choices. Auto shows the priority selected for the equipped setup. It follows your talents and weapon, so it can pick a different rotation from the WoWSims Auto setting for Hunter, Mage, Warlock and DPS Warrior. Hover over the rotation or a menu option to see which abilities it uses. For Retribution, the menu and the Damage results show the seals for that loadout. Switching models preserves each selection. Outside a temporary edit, Live and saved profiles remember separate choices. An unavailable talent or weapon can disable a choice. If a saved choice becomes unavailable the panel shows the fallback. Other models display their single rotation.
 
 | Model | WoWSims rotations | EZSim coverage |
 |---|---|---|
 | Balance, Feral Cat, Feral Bear | Default, Adaptive Cat, Adaptive Bear respectively | One simplified priority per form |
-| Hunter | Simple, Melee Weave (Max and Normal), Clean Weave, Turret (base, Multi-Shot and Hawks), Melee | Auto uses Max weave. All seven playstyles are selectable. Travel time and hawk swings are estimates. Multi-Shot takes priority when Raptor Strike is ready and shares a cooldown with Aimed Shot. |
+| Hunter | Simple, Melee Weave (Max and Normal), Clean Weave, Turret (base, Multi-Shot and Hawks), Melee | Auto and Simple use Max weave. All seven playstyles are selectable. Travel time and hawk swings are estimates. Multi-Shot takes priority when Raptor Strike is ready and shares a cooldown with Aimed Shot. |
 | Mage | Arcane, Arcane Fire, FFB, Fire, Frost | Auto follows the dominant tree. Arcane Fire and Frostfire Bolt (FFB) are explicit options. Proc timing and mana use are approximate. |
-| Retribution | Simple, Default, Unsealed Wrath SoR/SoF, Holy Shock | Auto follows talents. Without Seal of Command it keeps Righteousness up, and with Holy Shock it skips the seal twist. Select the Righteousness/Fury twist to use it. Both options require their respective talents. |
-| Protection Paladin, DPS Priest, Elemental, Enhancement | Default for each | One priority per model. Shadow Word: Pain precedes Devouring Plague. |
-| Rogue | Configurable, Direct APL | See the build settings above, including the Backstab variant. |
+| Retribution | Simple, Default, Unsealed Wrath SoR/SoF, Holy Shock | Auto and Simple follow talents. Without Seal of Command the sim keeps Righteousness up, and with Holy Shock it skips the seal twist. Select the Righteousness/Fury twist to use it. Both options require their respective talents. |
+| Protection Paladin, Elemental, Enhancement | Default for each | One priority per model |
+| [DPS Priest](https://www.wowsims.com/forever/priest/dps/) | Default | Shadow build, Standard talents. Smite appears under stat weights. |
+| Rogue | Configurable, Direct APL | Includes the six named build priorities and Death Mark with Slice. |
 | Warlock | Demo (Fire Brand), Demo (Shadow Brand), Destro, Aff (Wrack) | Auto follows talents. EZSim adds Destro (Pet) and the legacy SM/Ruin. Overrides also select the matching demon and weapon stone. |
-| DPS Warrior | Simple, Fury, Arms | Heroic Strike queues at 35 rage for Fury and 80 for Arms before Execute. Arms stays in Battle Stance, skips Whirlwind and prioritizes Improved Slam at 30 rage or more during Execute. EZSim retains the legacy Fury 2H choice with a 70-rage threshold. |
+| DPS Warrior | Simple, Fury, Arms | Simple defaults to Fury. Heroic Strike queues at 35 rage for Fury and 80 for Arms before Execute. Arms stays in Battle Stance, skips Whirlwind and prioritizes Improved Slam at 30 rage or more during Execute. EZSim retains the legacy Fury 2H choice with a 70-rage threshold. |
 | Protection Warrior | Generic | One simplified priority |
 
 **Warrior Auto** selects Arms with Mortal Strike and Fury with Bloodthirst. With neither talent, a two-handed weapon selects Arms. WoWSims Auto selects Arms for any two-hander. EZSim follows the [Simple Fury preset](https://github.com/wowsims/forever/blob/46742a71/ui/specs/warrior/dps/spec.ts) for Bloodthirst builds so a weapon comparison keeps the same Fury priority.
@@ -163,8 +186,11 @@ From the repository root, use Lua 5.1 and Python 3.
 
 Keep the reference checkout in the ignored `.upstream/forever` folder. Clone once with `git clone https://github.com/wowsims/forever.git .upstream/forever`. To reproduce this audit use `git -C .upstream/forever checkout --detach 46742a71b2bac3092d252ede0d7c838b494cc514` in a clean checkout. For an update, fetch the new revision and review the changed Go sources, live Rotation tabs, presets and raw APLs before refreshing the fixtures.
 
+The preset importer reads the live UI revision directly from Git objects. This includes the two P1 Realistic Retribution sets added after the combat reference. If that commit is missing, run `git -C .upstream/forever fetch --no-tags origin 30d602ae319d20f5af5ba4a708874035738d548d`. Leave the engine checkout at the reference revision above.
+
 ```sh
 python3 tools/harvest.py .upstream/forever
+python3 tools/build_presets.py .upstream/forever
 lua5.1 tools/coverage.lua
 lua5.1 tests/run_all.lua
 lua5.1 tests/test_parity.lua

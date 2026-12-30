@@ -82,7 +82,7 @@ for model,choices in pairs(ns.Rotations) do
             found=true
             assert(damage==auto,model)
         end
-        if ns.RotationRequirement(option,c.talents,main) then
+        if ns.RotationRequirement(option,c.talents,main,c.gear[17] and ns.Items[c.gear[17].id]) then
             assert(damage==auto,model.." "..option[1])
         end
     end

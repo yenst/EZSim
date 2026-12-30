@@ -47,7 +47,6 @@ C_Item={
     GetItemQualityColor=function() return .1,.1,.9,"ff0000" end,
     GetDetailedItemLevelInfo=function() return 65 end,
 }
-C_PaperDollInfo={GetInventorySlotInfo=function(name) return nil,"empty"..name end}
 UIParent:SetSize(800,600)
 EZSimWindow:SetScale(.95)
 ns.db.reports={damage=true}

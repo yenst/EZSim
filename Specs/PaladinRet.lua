@@ -29,6 +29,12 @@ function ns.RampAP(p,expires,time)
     return min(stacks,p.duration/ramp.period)*ramp.ap,start+stacks*ramp.period
 end
 
+-- Sacred Arbiter scales the weapon and spell power together, before
+-- Judgement of the Crusader adds its full coefficient.
+function ns.HolyStrikeFactor(t)
+    return .5*(1+.2*(t["Sacred Arbiter"] or 0))
+end
+
 -- Prepare once per loadout. Mutable arrays belong to this loadout, never the
 -- shared item descriptors. Fights can alternate between two prepared profiles.
 function ns.Prepare(s)
@@ -40,7 +46,7 @@ function ns.Prepare(s)
     s.physical = 5500 / (5500 + max(0,s.armor))
     s.general = s.damageMult * (1 + (s.two and .02*(t["Two-Handed Weapon Specialization"] or 0) or 0))
     s.improved = 1 + .03*(t["Improved Seals"] or 0)
-    s.arbiter = .5 * (1 + .2*(t["Sacred Arbiter"] or 0))
+    s.arbiter = ns.HolyStrikeFactor(t)
     s.vengeance = .01*(t.Vengeance or 0)
     s.ground = 1 + .05*(t["Consecrated Ground"] or 0)
     local curves=ns.Classes.PALADIN.curves

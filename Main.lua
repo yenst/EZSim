@@ -236,8 +236,8 @@ function ns.SelectRotation(id)
     if running then return false end
     local _,model=ns.CurrentModel()
     if not ns.Rotations[model] or (id~="auto" and not ns.RotationOption(model,id)) then return false end
-    local settings=ns.profiles[ns.db.activeProfile] or ns.db
-    if ns.RotationChoice(model,settings)==id then return true end
+    if ns.RotationChoice(model,ns.ModelSettings(model))==id then return true end
+    local settings=ns.ModelSettings(model,true)
     settings.rotations=settings.rotations or {}
     settings.rotations[model]=id
     invalidate()
@@ -247,7 +247,7 @@ end
 local nextImbue={Windfury="Flametongue",Flametongue="Frostbrand",Frostbrand="Rockbiter",Rockbiter="None",None="Windfury"}
 function ns.NextImbue()
     if running or select(2,ns.CurrentModel())~="Enhancement" then return end
-    local settings=ns.profiles[ns.db.activeProfile] or ns.db
+    local settings=ns.ModelSettings("Enhancement",true)
     settings.imbue=nextImbue[settings.imbue or "Windfury"] or "Windfury"
     invalidate()
 end
@@ -255,7 +255,7 @@ end
 local nextDemon={Auto="Imp",Imp="Succubus",Succubus="Voidwalker",Voidwalker="Felhunter",Felhunter="None",None="Auto"}
 function ns.ChangeWarlockOption(key,delta)
     if running or select(2,ns.CurrentModel())~="Warlock" then return end
-    local settings=ns.profiles[ns.db.activeProfile] or ns.db
+    local settings=ns.ModelSettings("Warlock",true)
     if key=="soulShards" then
         settings.soulShards=math.max(0,math.min(32,(tonumber(settings.soulShards) or 32)+delta))
     elseif key=="demon" or key=="sacrifice" then
@@ -354,7 +354,7 @@ function ns.Start(mode,link,plan,replay,historical)
             c.seed=((c.seed or 7919)+500*104729)%2147483647
         else
             c=ns.Snapshot()
-            if not ns.db.activeProfile then liveSnapshot=c end
+            if not ns.db.activeProfile then liveSnapshot=c.original or c end
         end
         if c.omitted then
             local slots={}
@@ -471,7 +471,7 @@ events:SetScript("OnEvent",function(self,event,value)
             ns.draft=nil
             print("EZSim – Live gear or talents changed. Simulation edits reset.")
         end
-        if event~="PLAYER_EQUIPMENT_CHANGED" or running or hasResult or value==16 or edited or ns.EditingLoadout() then
+        if event~="PLAYER_EQUIPMENT_CHANGED" or running or hasResult or value==16 or value==17 or edited or ns.EditingLoadout() then
             invalidate()
         end
     end

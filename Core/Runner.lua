@@ -31,6 +31,7 @@ function ns.Run(c,mode,list,cap,progress)
     if c.model then result.rotationLabel=ns.RotationLabel(c,c.gear[16] and ns.Items[c.gear[16].id]) end
     local totals, baseline = {}, {}
     local compareOriginal=mode=="equipped" and comparable(c)
+    if compareOriginal and c.original.omitted then result.partial=true end
     local function sample(s,limit,original)
         local mean,m2,ci = 0,0,0
         for i=1,limit do

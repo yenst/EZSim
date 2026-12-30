@@ -10,6 +10,39 @@ local function actions(slot,id)
     return byName
 end
 local disk=actions()
+-- The public Protection builds include three Retribution talents which
+-- aren't in the combat reference's original Protection fixture.
+do
+    local prior=c.talents
+    c.talents=assert(ns.LoadPreset(c,"talents",1)).talents
+    local trained=ns.Build(c)
+    local boosted=actions()
+    assert(trained.crusaderReturn==96 and trained.furyReturn==120 and trained.judgementChance==1)
+    c.talents["Sanctified Judgement"]=nil
+    local dry=ns.Build(c)
+    assert(not dry.judgementChance and not dry.furyReturn)
+    local full,empty=0,0
+    for i=1,50 do
+        full=full+ns.Fight(trained,104729*i)
+        empty=empty+ns.Fight(dry,104729*i)
+    end
+    assert(full>empty)
+    c.talents.Conviction,c.talents["Sacred Arbiter"]=nil,nil
+    local untrained=actions()
+    -- This Human's only other physical crit aura is the 1% racial.
+    -- The level 63 target suppresses 1.8% with Conviction, 1% without.
+    for _,name in ipairs({"White","Seal of Fury","Holy Strike"}) do
+        assert(math.abs(boosted[name].crit-untrained[name].crit-.052)<1e-8,name)
+    end
+    for _,name in ipairs({"Consecration","Holy Shield"}) do
+        assert(math.abs(boosted[name].crit-untrained[name].crit-.06)<1e-8,name)
+    end
+    for _,name in ipairs({"Swift Judgement","Judgement of Fury"}) do
+        assert(math.abs(boosted[name].crit-untrained[name].crit)<1e-8,name)
+    end
+    assert(boosted["Holy Strike"].amount>untrained["Holy Strike"].amount)
+    c.talents=prior
+end
 assert(disk["Force Reactive Disk"] and disk["Holy Shield"])
 assert(disk["Swift Judgement"].cd==60 and disk["Swift Judgement"].cost==0)
 assert(disk["Seal of Fury"].cost==200 and disk["Seal of Fury"].dot==30)

@@ -39,6 +39,18 @@ function ns.Snapshot(forceLive)
     c.original=source
     c.gear,c.talents=copy(draft.gear),copy(draft.talents)
     c.changedSlots,c.changedTalents=draft.changedSlots,draft.changedTalents
+    c.replacesGear,c.gearPreset,c.talentPreset=draft.replacesGear,draft.gearPreset,draft.talentPreset
+    if c.replacesGear then c.omitted=nil end
+    if draft.options then
+        c.options=copy(draft.options)
+        c.options.rotations=copy(draft.options.rotations)
+    end
+    if c.options and c.options.rotations[c.model] then
+        ns.ApplyModelOptions(c,c.options)
+        if c.options.hunterPet~=nil then
+            c.hunterPet,c.hunterPetFamily=c.options.hunterPet,c.options.hunterPetFamily
+        end
+    end
     return c
 end
 
@@ -52,19 +64,30 @@ end
 function ns.MakeDraft(c,action,key,value)
     local original=c.original or c
     local gear,talents=copy(c.gear),c.talents
+    local replacesGear,gearPreset,talentPreset=c.replacesGear,c.gearPreset,c.talentPreset
+    local options=c.options
     local warning
-    if action=="talent" then
+    if action=="preset" then
+        local preset,err=ns.LoadPreset(c,key,value)
+        if not preset then return nil,err end
+        if preset.talents then talents,talentPreset=preset.talents,preset.name end
+        if preset.gear then gear,gearPreset,replacesGear=preset.gear,preset.name,true end
+        if preset.options then options=preset.options end
+    elseif action=="talent" then
         talents,warning=ns.EditTalent(c.class,talents,key,value)
         if not talents then return nil,warning end
-    elseif action=="clearTalents" then talents={}
-    elseif action=="resetTalents" then talents=original.talents
-    elseif action=="resetGear" then gear=original.gear
+        talentPreset=nil
+    elseif action=="clearTalents" then talents,talentPreset={},nil
+    elseif action=="resetTalents" then talents,talentPreset=original.talents,nil
+    elseif action=="resetGear" then gear,gearPreset,replacesGear=original.gear,nil,nil
     elseif action=="item" or action=="resetSlot" or action=="empty" then
         local slot=key
+        gearPreset=nil
         if not ns.SlotNames[slot] or slot==4 or slot==19 then return nil,"Select a combat slot." end
         if c.omitted and c.omitted[slot] then return nil,"This slot has an unsupported item." end
         if slot==17 and ns.TwoHanded(c) then return nil,"Choose a one-handed weapon first." end
         if action=="resetSlot" then
+            if original.omitted and original.omitted[slot] then return nil,"Use Reset gear to restore unsupported items." end
             local old=original.gear[slot]
             value=old and old.link
         elseif action=="empty" then
@@ -91,9 +114,14 @@ function ns.MakeDraft(c,action,key,value)
 
     local changed={}
     for slot=1,18 do
-        if not sameItem(gear[slot],original.gear[slot]) then changed[slot]=true end
+        if not sameItem(gear[slot],original.gear[slot]) or replacesGear and original.omitted and original.omitted[slot] then
+            changed[slot]=true
+        end
     end
     local ranksChanged=not sameRanks(talents,original.talents)
-    if not next(changed) and not ranksChanged then return end
-    return {class=c.class,original=original,gear=gear,talents=talents,changedSlots=changed,changedTalents=ranksChanged},warning
+    -- Choosing the same ranks or gear as the source still starts a sim
+    -- copy. A subsequent rotation change must leave the source alone.
+    if not next(changed) and not ranksChanged and not options and not talentPreset and not gearPreset then return end
+    return {class=c.class,original=original,gear=gear,talents=talents,changedSlots=changed,changedTalents=ranksChanged,
+        replacesGear=replacesGear,gearPreset=gearPreset,talentPreset=talentPreset,options=options},warning
 end

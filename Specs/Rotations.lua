@@ -1,32 +1,17 @@
 local _,ns=...
 local max=math.max
 
--- ui/specs/rogue/dps/presets.ts shares rotation settings across gear tiers.
--- The builder comes from the actual loadout, never from a preset talent import.
-ns.RoguePresets={
-    configurable={builds="Mutilate, Combat Venom, Combat Sinister Strike, Hemo Seal Fate, Subtlety Death Mark"},
-    backstab={slice=true,backstab=true,
-        builds="Combat Backstab (requires a main-hand dagger)"},
-    direct={slice=false,builds="Subtlety Death Mark"},
-}
-
-function ns.RoguePreset(c,dagger)
-    local id=c.rotation or c.roguePreset
-    -- Resolve the whole preset again when a swap removes the dagger.
-    if id=="backstab" and dagger==false then return "configurable" end
-    if ns.RoguePresets[id] then return id end
-    return "configurable"
-end
-
--- WoWSims turns Slice and Dice off in Configurable below 3/3 Improved Slice and Dice.
-function ns.RogueKeepsSlice(c,dagger)
-    local id=ns.RoguePreset(c,dagger)
-    if id=="configurable" then return c.talents["Improved Slice and Dice"]==3 end
-    return ns.RoguePresets[id].slice
+-- Configurable follows WoWSims' talent-derived setting. The two Death Mark
+-- variants and Direct APL explicitly choose whether to maintain Slice.
+function ns.RogueKeepsSlice(c,dagger,pair)
+    local _,option=ns.RoguePreset(c,dagger,pair)
+    if option.slice~=nil then return option.slice end
+    return c.talents["Improved Slice and Dice"]==3
 end
 
 function ns.RogueBuilder(c,dagger,pair)
-    if ns.RoguePresets[ns.RoguePreset(c)].backstab and dagger then return "Backstab" end
+    local _,option=ns.RoguePreset(c,dagger,pair)
+    if option.builder then return option.builder end
     if pair and (c.talents.Mutilate or 0)>0 then return "Mutilate" end
     if (c.talents.Hemorrhage or 0)>0 then return "Hemorrhage" end
     return "Sinister Strike"
@@ -50,7 +35,7 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair,offSpeed,physical)
     local ability=spells[name=="Backstab" and c.bookBackstab and "Backstab IX" or name] or ns.RogueRanks[name]
     -- Autocast other cooldowns is gated on Slice (or a Death Mark).
     -- The raw Direct APL never meets that condition on Combat builds.
-    if ns.RogueKeepsSlice(c,dagger) or (c.talents["Death Mark"] or 0)>0 then
+    if ns.RogueKeepsSlice(c,dagger,pair) or (c.talents["Death Mark"] or 0)>0 then
         if (c.talents["Adrenaline Rush"] or 0)>0 then
             local r=ns.Ranks[13750]
             local d=attack(r[1],0,300,r[2])
@@ -128,7 +113,7 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair,offSpeed,physical)
         d.dot,d.tickBase=r.period*d.ticks,r.base+.03*1.175*ap
         s.rupture=spender(d,mark and 4 or 3)
     end
-    local slice=ns.RogueKeepsSlice(c,dagger) and spells["Slice and Dice"]
+    local slice=ns.RogueKeepsSlice(c,dagger,pair) and spells["Slice and Dice"]
     if slice then
         local d=attack("Slice and Dice",0,0,slice.cost-((s.setCounts and s.setCounts[498] or 0)>=3 and 10 or 0))
         d.slice,d.miss,d.crit=true,0,0
@@ -191,6 +176,7 @@ function ns.RogueRotation(s,c,attack,swing,off,ap,dagger,pair,offSpeed,physical)
         end
     end
     if pct("Seal Fate")>0 then builder.sealFate=pct("Seal Fate") end
+    if name=="Hemorrhage" and ghost then builder.poolForGarrote=garrote end
     if fin or slice then builder.combo=name=="Mutilate" and 2 or 1 end
     builder.bonus=builder.bonus+pct("Lethality")
     if not slice and not mark and not s.rupture and name=="Sinister Strike" then s.builderCost=builder.cost end
@@ -239,6 +225,11 @@ function ns.RogueCooldowns(s,time,power)
         if s.shank then s.shank.ready=time end
         if s.ghost then s.ghost.ready=max(time,s.garrote.expires-4) end
         if s.premed then s.premed.ready=time end
+    end
+    -- Vanish can refresh a missing Garrote even while Ghostly Strike is
+    -- unavailable. The APL waits until one second after the pull.
+    if s.ghost and not s.garrote.vanishUsed then
+        s.garrote.ready=max(1,s.garrote.expires)
     end
 end
 

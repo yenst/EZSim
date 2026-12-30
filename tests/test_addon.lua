@@ -95,6 +95,7 @@ C_Traits={
 }
 local equipped={[16]="item:647:1900",[14]="item:12846:0"}
 function GetInventoryItemLink(_,i) return equipped[i] end
+C_PaperDollInfo={GetInventorySlotInfo=function(name) return nil,"empty"..name end}
 C_Container={GetContainerNumSlots=function() return 2 end,
     GetContainerItemLink=function(_,i) return i==1 and "item:13098" or "item:11815" end}
 local time,combat=0,false
@@ -320,7 +321,7 @@ end
 launcher.OnClick(nil,"LeftButton")
 assert(fixed())
 if skinTest then
-    assert(shells==1 and closes==1 and buttons==40 and ns.Theme.font=="TestFont")
+    assert(shells==1 and closes==1 and buttons==43 and ns.Theme.font=="TestFont")
     local before=#widgets
     accent=.9
     refresh()
@@ -917,7 +918,10 @@ end
 do
     function UnitClass() return "Rogue","ROGUE" end
     local oldEntry=C_Traits.GetEntryInfo
-    local id=next(ns.Classes.ROGUE.names)
+    local id
+    for definition,name in pairs(ns.Classes.ROGUE.names) do
+        if name=="Malice" then id=definition break end
+    end
     C_Traits.GetEntryInfo=function() return {definitionID=id} end
     equipped[16]="item:12590"
     assert(ns.Snapshot().rotation=="auto")
@@ -930,6 +934,7 @@ do
     assert(ns.Snapshot().rotation=="backstab")
     assert(ns.EditProfile("save","Dagger"))
     assert(ns.Snapshot().rotation=="backstab")
+    assert(loadfile("tests/test_presets_ui.lua"))(ns,frames,visible,click,drain,fixed,scheduler)
     click("Rotation")
     click("Direct APL")
     assert(ns.Snapshot().rotation=="direct" and ns.Snapshot(true).rotation=="backstab")

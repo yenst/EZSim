@@ -1,3 +1,11 @@
+# EZSim 0.9.20
+
+- Choose **Presets** on **General** or **Gear & talents**. Try 44 WoWSims Forever builds, 40 talent presets and 60 gear sets across 14 damage models. EZSim also pairs Cat and Hybrid gear with the matching Feral talents.
+- Rogues can pick **Subtlety Death Mark** or **Death Mark with Slice** directly under **Rotation**, alongside Mutilate, Combat Venom, Combat Sinister Strike, Combat Backstab and Hemo Seal Fate. Hover a disabled option for its requirements.
+- **Full builds** applies gear, talents, rotation and supported class settings to the sim. Use **Talents only** or **Gear only** for a smaller change. **Reset all** restores the original setup. Rotation and class settings changed while editing stay on the simulation copy.
+- Hunters, Retribution Paladins and DPS Warriors have a **Simple** rotation choice. DPS Priests can select the **Shadow** build with **Standard** talents and their single **Default** rotation.
+- Subtlety pools energy for Garrote and counts extra white swings toward Death Mark. Protection Paladin now accounts for Conviction, Sanctified Judgement, Sacred Arbiter and extra attacks from Seal of Fury.
+
 # EZSim 0.9.19
 
 Type `/ezs` and open **Gear & talents** to try a new build on a temporary copy of your character or a saved level 60 profile. Your equipped gear, learned talents and saved profile stay unchanged.

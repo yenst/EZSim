@@ -113,7 +113,8 @@ function ns.LiveRace()
     return token
 end
 
-local function modelOptions(c,settings)
+function ns.ApplyModelOptions(c,settings)
+    c.rotation=ns.RotationChoice(c.model,settings)
     if c.class=="SHAMAN" then c.imbue=settings.imbue or "Windfury" end
     if c.model~="Warlock" then return end
     c.demon=settings.demon or "Auto"
@@ -121,23 +122,25 @@ local function modelOptions(c,settings)
     c.soulShards=math.max(0,math.min(32,math.floor(tonumber(settings.soulShards) or 32)))
 end
 
--- General only needs talents and the main hand to explain Auto.
+-- General needs the weapon types for Backstab, Mutilate and Warrior Auto.
 function ns.RotationPreview()
     local class,model=ns.CurrentModel()
     local saved=ns.profiles[ns.db.activeProfile]
-    local c={model=model,class=class,rotation=ns.RotationChoice(model,saved or ns.db),
-        talents=saved and saved.talents or {}}
-    modelOptions(c,saved or ns.db)
+    local c={model=model,class=class,talents=saved and saved.talents or {}}
+    ns.ApplyModelOptions(c,ns.ModelSettings(model))
     if ns.draft then
-        c.talents=ns.draft.talents
+        c.talents,c.gear=ns.draft.talents,ns.draft.gear
         local main=ns.draft.gear[16]
         return c,main and ns.Items[main.id]
     end
     if not ns.Rotations[model] then return c end
     if not saved and not pcall(readTalents,c.talents,class) then c.loading=true end
-    local link
-    if saved then link=saved.links[16] else link=GetInventoryItemLink("player",16) end
-    local main=link and ns.Parse(link)
+    local function hand(slot)
+        if saved then return ns.Parse(saved.links[slot]) end
+        return ns.Parse(GetInventoryItemLink("player",slot))
+    end
+    if model=="Rogue" then c.gear={[17]=hand(17)} end
+    local main=hand(16)
     return c,main and ns.Items[main.id]
 end
 
@@ -293,8 +296,7 @@ function ns.ReadSource(forceLive)
         if saved then c.hunterPet,c.hunterPetFamily=saved.hunterPet,saved.hunterPetFamily
         else c.hunterPet,c.hunterPetFamily=ns.LiveHunterPet() end
     end
-    c.rotation=ns.RotationChoice(model,saved or ns.db)
-    modelOptions(c,saved or ns.db)
+    ns.ApplyModelOptions(c,saved or ns.db)
     return c
 end
 

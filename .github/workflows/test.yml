@@ -21,9 +21,19 @@ jobs:
           ref: 46742a71b2bac3092d252ede0d7c838b494cc514
           path: upstream
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: wowsims/forever
+          ref: 30d602ae319d20f5af5ba4a708874035738d548d
+          path: preset-source
+          sparse-checkout: |
+            ui/specs
+            sim/siml
+          persist-credentials: false
       - name: Verify generated data
         run: |
           python3 tools/harvest.py upstream
+          python3 tools/build_presets.py preset-source
           git diff --exit-code -- Data tests
       - run: sudo apt-get update -qq && sudo apt-get install -y lua5.1
       - run: lua5.1 tools/coverage.lua

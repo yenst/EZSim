@@ -96,6 +96,19 @@ local sub=ns.Build(c)
 assert(sub.shank.points==2 and sub.shank.maxCombo==3 and sub.shank.bonusPoint==1)
 assert(sub.garrote.dot==27 and sub.garrote.cost==30 and sub.garrote.bonusPoint==1)
 assert(sub.rupture.ticks==6 and sub.mark.cost==20 and sub.ghost.window==7)
+local hemo=actions().Hemorrhage
+assert(hemo.poolForGarrote and hemo.poolForGarrote.dot==27)
+-- A missed Ghostly Strike leaves Vanish as a fallback. When a bleed is
+-- active, the next Ghostly Strike can precede its expiry by four seconds.
+sub.ghost.ready,sub.garrote.ready,sub.garrote.expires=20,181,0
+ns.RogueCooldowns(sub,0,100)
+assert(sub.garrote.ready==1)
+sub.garrote.expires=27
+ns.RogueCooldowns(sub,2,100)
+assert(sub.ghost.ready==23 and sub.garrote.ready==27)
+sub.garrote.ready,sub.garrote.vanishUsed=181,true
+ns.RogueCooldowns(sub,3,100)
+assert(sub.garrote.ready==181)
 for _,application in ipairs({sub.garrote,sub.rupture,sub.mark}) do
     assert(application.wind and application.onHit and application.offhand==false)
 end

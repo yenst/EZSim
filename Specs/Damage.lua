@@ -42,6 +42,7 @@ local binary={
 -- once per swap. Only timers and accumulated damage change between fights.
 -- The priority list a DPS Warrior follows without an explicit choice.
 function ns.WarriorRotation(rotation,talents,two)
+    if rotation=="simple" then return "fury" end
     if rotation=="fury" or rotation=="fury2h" or rotation=="arms" then return rotation end
     if (talents["Mortal Strike"] or 0)>0 then return "arms" end
     -- Simple Fury now keeps the regular Fury APL when swapping to a
@@ -171,6 +172,13 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit,main,off)
                 up=min(1,rate*p.duration)
                 if model=="DPS Warrior" and (p.weapon or p.hand) then
                     up=1-math.exp(-rate*p.duration)
+                elseif model=="Protection" and p.id==1900 and p.hand==16 then
+                    -- Crusader can roll on a swing and its Seal of Fury hit.
+                    -- Holy Strike rolls once even with Shieldsworn.
+                    local autos=(1+a[19]/1000+a[60]/100)/s.speed
+                    local strikes=1/(10-4*rank("Shieldsworn"))
+                    local swings=(autos+pct("Reckoning")*.25)*(s.windfury and 1.2 or 1)
+                    up=1-math.exp(-rate*p.duration*s.speed*(2*swings+strikes))
                 elseif class=="ROGUE" and p.hand then
                     -- Crusader refreshes on landed attacks from the enchanted hand.
                     -- Estimate special attacks from energy income and Shank's cooldown.
@@ -291,7 +299,8 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit,main,off)
     local function axeCrit(weapon)
         return (weapon[4]==1 or weapon[4]==6) and pct("Weaponmaster") or 0
     end
-    local crit=a[18]/1400+raid("crit",.03)+pct("Nature's Majesty")
+    local conviction=model=="Protection" and pct("Conviction") or 0
+    local crit=a[18]/1400+raid("crit",.03)+pct("Nature's Majesty")+conviction
     -- Human racial in sim/core/racials.go applies to physical and spell crit.
     if c.race=="Human" then crit=crit+.01 end
     local castSpeed=(1+a[19]/1000+a[62]/100)*s.racialSpeed
@@ -309,9 +318,15 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit,main,off)
     end
     local meleeCrit=crit+b.PhysicalCritPercent/100+agi*b.CritPerAgiMaxLevel+a[54]/100
         +.01*(rank("Malice")+rank("Thundering Strikes")+rank("Cruelty"))+pct("Sharpened Claws")+pct("Lethal Attacks")
+    local judgementCrit
     if class=="ROGUE" then s.sheetCrit=meleeCrit end
     if class=="ROGUE" or model=="Prot Warrior" or model=="Protection" or model=="Enhancement" or hunter then
         local aura=meleeCrit-b.PhysicalCritPercent/100-agi*b.CritPerAgiMaxLevel
+        -- EV-0249 removes Conviction from ranged attacks before applying
+        -- level-based suppression. This matters on low-crit tank gear.
+        if model=="Protection" then
+            judgementCrit=max(0,meleeCrit-conviction-.03-min(.018,max(0,aura-conviction)))
+        end
         meleeCrit=max(0,meleeCrit-.03-min(.018,max(0,aura)))
     end
     if cat or bear then
@@ -1397,6 +1412,15 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit,main,off)
         local bulwark=rank("Templar's Bulwark")>0 and ranks[1311015][2] or 0
         local spent=max(0,furyCost-18.5*s.regen-13.5*s.rest)+ranks[20308][2]*instant
         s.start=max(0,s.start-max(0,spent-1.5*s.regen)-(judgeCost+bulwark)*instant)
+        -- Sanctified Judgement refunds a share of the active seal's cost,
+        -- including the opening Crusader judgement and Swift Judgement.
+        local sanctified=pct("Sanctified Judgement")
+        if sanctified>0 then
+            local fraction=pct("Sanctified Judgement",2)*instant
+            s.judgementChance=sanctified
+            s.crusaderReturn=ranks[20308][2]*fraction
+            s.furyReturn=200*fraction
+        end
         local relic=slot==18 and replacement or c.gear[18]
         local jotc=ns.Spells[20303][1][1]+(relic and relic.id==23203 and 33 or 0)
         -- Defense relative to the level 63 target. Each point adds
@@ -1421,6 +1445,9 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit,main,off)
         -- Below full mana coverage, Shield shares the remaining pool
         -- with Consecration after seals, judgements and Holy Strike.
         local budget=s.regen+s.start/180+strikeMana-instant*(200/30+judgeCost/(10+delay-rank("Improved Judgement"))+20*strikeRate)
+        if s.furyReturn then
+            budget=budget+sanctified*(s.crusaderReturn/180+s.furyReturn*(1/(10+delay-rank("Improved Judgement"))+rank("Swift Judgement")/60))
+        end
         local spend=240/10+565*(1+pct("Holy Conduit"))/8
         local blocks=0
         for i=1,3 do
@@ -1446,6 +1473,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit,main,off)
         -- landed swing until the seal expires.
         local hitDamage=(fury[1]+fury[2]*(sp+a[9]))*(1+pct("Improved Seals"))+fury[2]*jotc/s.magicTaken
         local seal=attack("Seal of Fury",0,30,200,0,true)
+        seal.offhand=false
         seal.miss,seal.crit,seal.dot,seal.bonus=0,meleeCrit,30,1
         seal.onSwing=hitDamage*s.magicTaken
         white.fury=seal
@@ -1469,7 +1497,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit,main,off)
         judge.seal,seal.judge=seal,judge
         s.furyJudge=judge
         judge.amount=judge.amount*(1+pct("Improved Seals"))+ranks[20414][5][2]*jotc
-        judge.miss,judge.crit,judge.bonus=max(0,missBase),meleeCrit,1
+        judge.miss,judge.crit,judge.bonus=max(0,missBase),judgementCrit,1
         if rank("Swift Judgement")>0 then
             local swift=passive("Swift Judgement",judge.amount/s.magicTaken,60,true)
             swift.miss,swift.crit,swift.bonus=judge.miss,judge.crit,1
@@ -1505,7 +1533,7 @@ function ns.PrepareDamage(s,c,a,slot,replacement,omit,main,off)
         local normalized=swing+((s.two and 3.3 or 2.4)-speed)*ap/14
         -- Holy Strike halves weapon, flat and personal spell power together.
         -- The opening Crusader judgement contributes the full coefficient.
-        strike.amount=.5*(strike.amount+normalized*s.magicTaken)+ranks[10333][5][2]*jotc
+        strike.amount=ns.HolyStrikeFactor(t)*(strike.amount+normalized*s.magicTaken)+ranks[10333][5][2]*jotc
         strike.miss,strike.crit,strike.bonus=miss,meleeCrit,1
         -- EV-0155. Even a shield strike can trigger main-hand weapon procs.
         strike.weaponStrike=true
@@ -2250,7 +2278,7 @@ function ns.PrepareActions(s,duration)
         d.readyOverride=d.combatBuff or s.destro or d==s.refreshRend or s.wrack and (d==s.wrack.coil or d==s.wrack)
             or d==s.pyro or s.mage or d==s.scorch or d==s.moonfire or d==s.blast and d.frostfire
         d.readyWindow=d.eclipse or d.delay or d.fireTotem or d.requireGround or d.period or s.fury or d.slice or d.spendAt
-            or d.endOnly or d.requireBleed or d==s.shank or d==s.garrote or d.visit or d.prey or d.raptor
+            or d.endOnly or d.requireBleed or d==s.shank or d==s.garrote or d.poolForGarrote or d.visit or d.prey or d.raptor
         d.costEffect=d.boot or s.mage or d.focus or d.castProc or d.totemCast or d.helpful or d.innerFocus
         d.castResource=d.prey or d.manaOnCast or d==s.overpower or d==s.reckless or d.stanceCap
         d.cooldownEffect=d.cooldownAfterCast or s.ghost and d==s.garrote or d.otherShock or d.totemCast
@@ -2337,6 +2365,17 @@ local function extraAttacks(s,d,time,totals,damage)
                         elseif roll>white.critRoll then amount=amount*white.critFactor end
                         damage=damage+amount
                         if totals then totals[p.index]=(totals[p.index] or 0)+amount/s.duration end
+                        -- An extra white swing can contribute to the active
+                        -- mark or seal. Do not recurse into another proc.
+                        if s.mark then
+                            local stored=ns.MarkDamage(s,white,time,amount)
+                            damage=damage+stored
+                            if totals then totals[s.mark.index]=(totals[s.mark.index] or 0)+stored/s.duration end
+                        elseif white.fury and time<white.fury.ready then
+                            local holy
+                            seed,holy=ns.FuryHit(s,white.fury,time,seed,totals,s.duration)
+                            damage=damage+holy
+                        end
                     end
                 end
             end
@@ -2619,6 +2658,10 @@ function ns.DamageFight(s,seed,totals)
     end
     local time,gcd,power,combo,sum,wind=0,0,s.start,0,0,0
     local sealSeed=s.furyJudge and seed*69621%M
+    if s.judgementChance then
+        sealSeed=sealSeed*16807%M
+        if sealSeed/M<s.judgementChance then power=min(s.pool,power+s.crusaderReturn) end
+    end
     local mana,manaAt,spent,innervate=s.catMana,0,-5,0
     local shift,restore,gem,lastSpend=0,s.restore,s.gems and 0 or 181,-5
     local eclipse,stacks,expiry,eclipseEnd=0,0,0,0
@@ -2881,6 +2924,11 @@ function ns.DamageFight(s,seed,totals)
                             if d.requireBleed and d.requireBleed.ready<ready+3 then ready=181 end
                             if shank and d==shank and power+(ready-time)*regen>80 then ready=181 end
                             if d.vanishUsed and ready>=d.ghostUntil then ready=181 end
+                            -- Hemo + Ghostly pools for the last six seconds
+                            -- of Garrote unless energy would reach 75.
+                            if d.poolForGarrote and d.poolForGarrote.expires-ready<6 then
+                                ready=max(ready,time+(75-power)/regen)
+                            end
                             if d.visit then ready=ns.HunterReady(d,ready,power) end
                             if d.prey and ready>=d.prey.preyEnd then ready=181 end
                             -- Max checks Raptor's current 400 ms queue window
@@ -3578,6 +3626,12 @@ function ns.DamageFight(s,seed,totals)
             end
             if s.ravager and d==s.ravager.tick then ns.AdvanceRavager(s.ravager) end
             if hunter and hunter.moves then ns.HunterMove(hunter,d,time,gcd) end
+            -- A failed hit still pays the refund. An expired seal above
+            -- defers the judgement until its recast and pays nothing.
+            if d.seal and s.judgementChance and time<d.seal.ready then
+                sealSeed=sealSeed*16807%M
+                if sealSeed/M<s.judgementChance then power=min(pool,power+s.furyReturn) end
+            end
             if landed then
                 if d.hitDamage then
                     if d.autoMana then
@@ -3592,6 +3646,9 @@ function ns.DamageFight(s,seed,totals)
                     if d.fury and time<d.fury.ready then
                         local damage
                         sealSeed,damage=ns.FuryHit(s,d.fury,time,sealSeed,totals,duration)
+                        -- 20418 is a main-hand special that rolls weapon
+                        -- procs independently of the triggering swing.
+                        if s.extra then damage=extraAttacks(s,d.fury,time,totals,damage) end
                         sum=sum+damage
                     end
                     if d.shieldCopy and time<protection.shieldEnd then

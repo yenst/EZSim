@@ -12,7 +12,7 @@ EZSim runs entirely in game on **WoW Forever**. No character export or external 
 
 Live sims and profile saves require **level 60**. On a lower-level alt, select a saved level 60 profile from Loadout.
 
-**Playing a Rogue?** Use **General → Rotation** to select from Configurable (default), Combat Backstab and Direct APL. The first two maintain Slice and Dice. Direct APL uses the no-Slice settings of Subtlety Death Mark. These estimates use your gear and talents. Backstab requires a main-hand dagger. Resave older profiles to capture Eviscerate IX if learned.
+**Playing a Rogue?** Choose **General → Rotation → Subtlety Death Mark** or **Death Mark with Slice** to use your current gear and talents. If you haven’t learned Death Mark, try **Presets → Full builds → Subtlety Death Mark · BiS**. You can also load the 14/6/31 talent preset and keep your gear. Auto uses Slice and Dice with 3/3 Improved Slice and Dice.
 
 ### Run your first level 60 sim
 
@@ -31,6 +31,8 @@ Resave older profiles on the original character to include profession bonuses. S
 You can also click the owl beside a Blizzard **Need / Greed** popup to check a drop. You still choose your roll, and the timer keeps running while you compare.
 
 ### Try gear and talents
+
+Choose **Presets** on **General** or **Gear & talents**. Click **Full builds** for gear, talents, rotation and supported class settings together, or use **Talents only** or **Gear only**. All 14 damage models have presets. EZSim includes 44 WoWSims builds, 40 talent presets and 60 gear sets, plus two EZSim combinations for Feral Cat. Buffs and encounter settings stay the same for the comparison.
 
 Open **Gear & talents** to edit a temporary copy of Live or a saved profile. Click a slot and switch between **All gear** and **In bags** on the right. Your character stays visible on the left. Search by name, ID, type, boss or zone. **Phase 1** is the default. Choose **All phases** to include items with unknown availability.
 

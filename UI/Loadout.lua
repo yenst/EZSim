@@ -135,7 +135,7 @@ function ns.CreateLoadoutEditor(body,ui,run,simSlot,done)
         status:SetTextColor(unpack(color or Theme.muted))
         status:SetText(value or "Simulation only. Your equipped items and learned talents stay unchanged.")
     end
-    local slot,context,catalog
+    local slot,context,catalog,presets,pickingPreset
     local function edit(action,key,value)
         message()
         local ok,reason=ns.ChangeLoadout(action,key,value)
@@ -144,6 +144,8 @@ function ns.CreateLoadoutEditor(body,ui,run,simSlot,done)
     end
     local function selectSlot(index)
         slot=index
+        pickingPreset=false
+        if presets then presets:Hide() end
         message()
         editor:Refresh()
     end
@@ -154,8 +156,24 @@ function ns.CreateLoadoutEditor(body,ui,run,simSlot,done)
     end
     function editor:ClosePicker()
         slot=nil
+        pickingPreset=false
+        if presets then presets:Hide() end
         if catalog then catalog:Close() end
         message()
+    end
+    function editor:OpenPresets()
+        self:ClosePicker()
+        if not presets then
+            presets=ns.CreatePresetPanel(content,ui,function(model,kind,index,name)
+                if model~=select(2,ns.CurrentModel()) then editor:Refresh() return end
+                if edit("preset",kind,index) then
+                    selectSlot(nil)
+                    message("Applied to the sim · "..name,Theme.accent)
+                end
+            end,function() selectSlot(nil) end)
+        end
+        pickingPreset=true
+        self:Refresh()
     end
     local heading=ui.label(content,12,16,203,13)
     local resetGear=ui.button(content,"Reset gear",92,24,function() edit("resetGear") end)
@@ -221,7 +239,7 @@ function ns.CreateLoadoutEditor(body,ui,run,simSlot,done)
         end
     end
     ui.label(content,12,415,300,11,Theme.muted):SetText("Pick a slot to browse gear. Right-click to restore.")
-    local talents=ns.CreateTalentPanel(content,ui,edit)
+    local talents=ns.CreateTalentPanel(content,ui,edit,function() editor:OpenPresets() end)
     local reset=ui.button(editor,"Reset all",86,30,function() edit("reset") end)
     reset:SetPoint("BOTTOMRIGHT",-222,12)
     local collapse=ui.button(editor,"Done",84,30,done,nil,"Return to General and keep simulation edits")
@@ -255,7 +273,7 @@ function ns.CreateLoadoutEditor(body,ui,run,simSlot,done)
         end
         local profile=ns.profiles[context]
         heading:SetText("Gear    "..Theme.Hex(Theme.accent)..ns.ProfileLabel(context).."|r")
-        resetGear:SetDisabled(not c.changedSlots or not next(c.changedSlots))
+        resetGear:SetDisabled(not c.gearPreset and (not c.changedSlots or not next(c.changedSlots)))
         local two=ns.TwoHanded(c)
         if slot==17 and two or c.omitted and c.omitted[slot] then slot=nil end
         for id,b in pairs(tiles) do
@@ -273,8 +291,10 @@ function ns.CreateLoadoutEditor(body,ui,run,simSlot,done)
             drawSlot(b)
         end
         character:Refresh(c)
-        talents:SetShown(not slot)
-        if slot then
+        talents:SetShown(not slot and not pickingPreset)
+        if pickingPreset then
+            presets:Refresh(c)
+        elseif slot then
             if not catalog then
                 catalog=ns.CreateCatalogPanel(content,ui,edit,simSlot,function() selectSlot(nil) end)
             end
